@@ -16,7 +16,7 @@ mkdir -p "$TRAVAIL/live" "$SRC/out"
 
 if [ "$NOYAU" = perso ]; then
   apt-get install -y build-essential bc bison flex libssl-dev libelf-dev libdw-dev \
-    dwarves rsync cpio kmod debhelper python3 linux-source-6.12 linux-config-6.12
+    dwarves rsync cpio kmod debhelper python3 linux-source-6.12 linux-config-6.12 zstd
   mkdir -p "$TRAVAIL/noyau"
   tar -C "$TRAVAIL/noyau" -xf /usr/src/linux-source-6.12.tar.xz
   cd "$TRAVAIL/noyau/linux-source-6.12"

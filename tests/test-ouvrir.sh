@@ -10,12 +10,12 @@ chmod +x "$t"/bin/*
 echec=0
 essai() { # fichier, texte attendu dans le journal
   : > "$t/log"; : > "$t/$1"
-  HOME="$t/home" PATH="$t/bin:$PATH" PASSERELLE_TERM=1 \
+  HOME="$t/home" PATH="$t/bin:$PATH" PASSERELLE_TERM=1 XDG_SESSION_TYPE=wayland \
     "$ici/config/includes.chroot/usr/local/bin/passerelle-ouvrir" "$t/$1" </dev/null >/dev/null 2>&1
   if grep -qF -- "$2" "$t/log"; then echo "ok    $1"; else echo "ÉCHEC $1"; cat "$t/log"; echec=1; fi
 }
 essai "Mon Jeu.EXE"          "wine start /wait /unix"
-essai setup.msi              "wine start /wait /unix"
+essai setup.msi              "wine msiexec /i"
 essai app.apk                "waydroid app install"
 essai outil.deb              "pkexec apt-get install -y"
 essai outil.rpm              "sudo dnf install -y"
