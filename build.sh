@@ -72,7 +72,7 @@ find config/bootloaders -name 'splash*' -print | while read -r f; do
   esac
 done
 # Depuis Windows, les droits d'exécution et les fins de ligne peuvent se perdre.
-find config/hooks config/package-lists config/includes.chroot -type f -exec sed -i 's/\r$//' {} +
+find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' -exec sed -i 's/\r$//' {} +
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/*
 if [ "$NOYAU" = perso ]; then
   mkdir -p config/includes.chroot/root/noyau
