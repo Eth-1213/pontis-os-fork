@@ -1,17 +1,53 @@
 #!/bin/sh
 set -e
 export DEBIAN_FRONTEND=noninteractive
+
 # Noyau compilé par nos soins (s'il est fourni)
 if [ -d /root/noyau ]; then
   dpkg -i /root/noyau/*.deb
   rm -rf /root/noyau
 fi
+
 # Wine 32 bits
 dpkg --add-architecture i386
 apt-get update
 apt-get install -y wine32:i386
-# Android
-apt-get install -y -t trixie-backports waydroid
+
+# Android : waydroid et python3-gbinder n'existent qu'en trixie-backports.
+# On les demande nommément et on plafonne backports, pour qu'il ne réécrive pas
+# le reste de la distribution (pipewire, pulseaudio, etc.).
+cat > /etc/apt/preferences.d/passerelle-backports <<'EOF'
+Package: *
+Pin: release a=trixie-backports
+Pin-Priority: 100
+EOF
+apt-get update
+apt-get install -y waydroid/trixie-backports python3-gbinder/trixie-backports
+
+# Locale suisse romande : le noyau reçoit locales=fr_CH.UTF-8, encore faut-il la générer.
+if ! grep -q '^fr_CH.UTF-8 UTF-8' /etc/locale.gen; then
+  sed -i 's/^# *fr_CH\.UTF-8 UTF-8/fr_CH.UTF-8 UTF-8/' /etc/locale.gen
+fi
+grep -q '^fr_CH.UTF-8 UTF-8' /etc/locale.gen || echo 'fr_CH.UTF-8 UTF-8' >> /etc/locale.gen
+locale-gen
+update-locale LANG=fr_CH.UTF-8 LANGUAGE=fr_CH:fr
+
+# Waydroid ne fonctionne que sous Wayland : la session live doit s'ouvrir en Wayland.
+session=plasmawayland
+for f in /usr/share/wayland-sessions/plasma*.desktop; do
+  if [ -e "$f" ]; then
+    session=$(basename "$f" .desktop)
+    break
+  fi
+done
+install -d /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/20-passerelle.conf <<EOF
+[Autologin]
+User=user
+Session=$session
+Relogin=false
+EOF
+
 # Catalogue Flathub
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 update-mime-database /usr/share/mime
