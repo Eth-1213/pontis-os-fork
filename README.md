@@ -2,7 +2,7 @@
 
 Debian 13 + KDE Plasma, avec un double-clic unique pour les logiciels d'autres systèmes.
 
-**État : recette de construction. L'ISO n'a encore jamais été construite ni démarrée.**
+**État : recette de construction. Une compilation est en cours ; aucune ISO n'a encore été construite ni démarrée.**
 Seul l'aiguillage des fichiers a été testé, avec de fausses commandes.
 
 ## Ce que fait le double-clic
@@ -40,5 +40,6 @@ Session live : utilisateur `user`, mot de passe `live`. L'installateur Calamares
 Pour une clé USB : balenaEtcher ou Ventoy.
 
 - Avec le noyau `perso`, désactivez **Secure Boot** (le noyau n'est pas signé).
+- Session Wayland obligatoire : c'est le choix par defaut, et les .apk ne marchent pas en X11.
 - Waydroid fonctionne sous Wayland, et mal dans certaines machines virtuelles ou avec NVIDIA.
 - Les couches de compatibilité ne sont pas des bacs à sable : un .exe malveillant peut toucher vos fichiers.
