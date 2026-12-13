@@ -19,13 +19,22 @@ Seul l'aiguillage des fichiers a été testé, avec de fausses commandes.
 | .dmg, .pkg | 7-Zip + Darling | **Très limité.** Darling n'est pas inclus ; presque aucune appli graphique ne marche |
 | .ipa (iPhone) | aucune | Non pris en charge |
 
-## Construire l'ISO avec GitHub (sans PC Linux)
+## Lancer une compilation
 
-1. Créez un dépôt GitHub (public : les minutes Actions sont gratuites) et envoyez-y tout ce dossier,
-   **y compris le dossier caché `.github`**.
-2. Onglet **Actions** > **Construire l'ISO** > **Run workflow**.
-3. Choisissez `debian` pour un premier essai rapide, puis `perso` pour le noyau compilé (plusieurs heures possibles).
-4. Téléchargez l'artefact `passerelle-os-iso`.
+Tout se fait depuis le navigateur, sans rien installer.
+
+1. Ouvrez l'onglet **Actions** du dépôt.
+2. Dans la liste de gauche, cliquez sur **Construire l'ISO**.
+3. À droite, bouton **Run workflow** : gardez la branche `main`.
+4. Choisissez le noyau :
+   - `debian` : noyau signé de Debian, environ une heure ;
+   - `perso` : noyau compilé avec nos options, plusieurs heures, et Secure Boot devra être désactivé.
+5. Cliquez sur **Run workflow** : la compilation apparaît en haut de la liste, avec un rond orange pendant qu'elle tourne.
+6. Quand le rond devient vert, ouvrez-la et téléchargez l'artefact **passerelle-os-iso** tout en bas de la page : il contient l'ISO et son empreinte SHA-256.
+
+En ligne de commande, avec GitHub CLI : `gh workflow run iso.yml -f noyau=debian`.
+
+À savoir : une compilation peut durer jusqu'à six heures, échouer faute d'espace disque sur le serveur gratuit, et son artefact expire au bout de 90 jours. Aucune version n'est publiée automatiquement, c'est l'artefact qu'il faut récupérer.
 
 ## Construire sur une machine Linux avec Docker
 
