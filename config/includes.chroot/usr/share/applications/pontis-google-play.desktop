@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Google Play (Pontis)
+Exec=konsole -e /usr/local/bin/pontis-android --play
+Icon=pontis-android
+Categories=System;
