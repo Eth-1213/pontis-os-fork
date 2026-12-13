@@ -1,0 +1,31 @@
+name: Construire l'ISO
+on:
+  push:
+    branches: [main]
+    paths: [build.sh, "config/**", .github/workflows/iso.yml]
+  workflow_dispatch:
+    inputs:
+      noyau:
+        description: "Noyau (perso = compilé, debian = signé et rapide)"
+        type: choice
+        options: [perso, debian]
+        default: perso
+permissions:
+  contents: read
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+      - name: Libérer de la place
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - name: Construire
+        env:
+          NOYAU: ${{ inputs.noyau || 'debian' }}
+        run: docker run --rm --privileged -e NOYAU -v "$PWD:/src" debian:trixie bash /src/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: passerelle-os-iso
+          path: out/
+          compression-level: 0

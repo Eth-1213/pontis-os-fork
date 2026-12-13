@@ -1,0 +1,114 @@
+#!/bin/bash
+# Point d'entrée unique du double-clic : choisit la bonne couche de compatibilité.
+set -uo pipefail
+
+[ $# -eq 1 ] && [ -f "$1" ] || { kdialog --error "Fichier introuvable."; exit 1; }
+fichier=$(realpath -- "$1")
+
+# Un terminal montre la progression et les erreurs.
+if [ -z "${PASSERELLE_TERM:-}" ]; then
+  exec konsole -e env PASSERELLE_TERM=1 "$0" "$fichier"
+fi
+
+nom=$(basename -- "$fichier")
+bas=${nom,,}
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/passerelle"
+mkdir -p "$cache"
+
+erreur() { kdialog --error "$1"; exit 1; }
+info()   { kdialog --msgbox "$1"; }
+confirmer() {
+  kdialog --warningyesno "$1 « $nom » ?
+
+N'installez que des fichiers dont vous connaissez la provenance." || exit 0
+}
+executer() {
+  "$@" || { echo; read -r -p "Échec. Lisez le message ci-dessus puis appuyez sur Entrée." _; exit 1; }
+}
+
+# Installe un paquet d'une autre distribution dans un conteneur Distrobox
+# et ajoute ses applications au menu.
+dans_boite() {
+  local boite=$1 image=$2 lister=$3; shift 3
+  local copie="$cache/$nom"
+  cp -f -- "$fichier" "$copie"
+  distrobox list | grep -qw -- "$boite" || executer distrobox create --yes --name "$boite" --image "$image"
+  executer distrobox enter --name "$boite" -- sudo "$@" "$copie"
+  distrobox enter --name "$boite" -- $lister "$copie" \
+    | grep -E '/usr/share/applications/[^/]+\.desktop$' \
+    | while read -r chemin; do
+        app=$(basename -- "${chemin##* }" .desktop)
+        distrobox enter --name "$boite" -- distrobox-export --app "$app" </dev/null
+      done
+  rm -f -- "$copie"
+}
+
+case "$bas" in
+  *.exe|*.msi)
+    confirmer "Lancer le programme Windows"
+    executer wine start /wait /unix "$fichier"
+    ;;
+  *.apk)
+    confirmer "Installer l'application Android"
+    if [ ! -f /var/lib/waydroid/waydroid.cfg ]; then
+      info "Première utilisation : Android va être téléchargé (connexion Internet requise)."
+      executer pkexec waydroid init
+      executer pkexec systemctl restart waydroid-container
+    fi
+    if ! waydroid status | grep -Eq '^Session:[[:space:]]*RUNNING'; then
+      setsid -f waydroid session start >"$cache/waydroid.log" 2>&1
+      for _ in $(seq 60); do
+        waydroid status | grep -Eq '^Session:[[:space:]]*RUNNING' && break
+        sleep 2
+      done
+    fi
+    executer waydroid app install "$fichier"
+    info "Fichier transmis à Android. Si l'application n'apparaît pas dans le menu, elle est peut-être réservée aux processeurs ARM."
+    ;;
+  *.deb)
+    confirmer "Installer (droits administrateur) le paquet"
+    executer pkexec apt-get install -y "$fichier"
+    info "Paquet installé."
+    ;;
+  *.rpm)
+    confirmer "Installer le paquet Fedora"
+    dans_boite passerelle-fedora registry.fedoraproject.org/fedora:latest "rpm -qlp" dnf install -y
+    info "Paquet installé."
+    ;;
+  *.pkg.tar.zst|*.pkg.tar.xz)
+    confirmer "Installer le paquet Arch"
+    dans_boite passerelle-arch docker.io/library/archlinux:latest "pacman -Qlp" pacman -U --noconfirm
+    info "Paquet installé."
+    ;;
+  *.flatpak|*.flatpakref)
+    confirmer "Installer l'application Flatpak"
+    executer flatpak install --user -y "$fichier"
+    info "Application installée."
+    ;;
+  *.appimage)
+    confirmer "Ajouter l'AppImage"
+    dest="$HOME/Applications"; menus="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    mkdir -p "$dest" "$menus"
+    sain=$(printf '%s' "${nom%.*}" | tr -c 'A-Za-z0-9._-' '_')
+    executer cp -- "$fichier" "$dest/$sain.AppImage"
+    chmod +x "$dest/$sain.AppImage"
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nIcon=application-x-executable\n' \
+      "$sain" "$dest/$sain.AppImage" > "$menus/passerelle-$sain.desktop"
+    info "AppImage ajoutée au menu."
+    ;;
+  *.dmg|*.pkg)
+    confirmer "Ouvrir (expérimental) le fichier macOS"
+    dossier=$(mktemp -d "$cache/mac.XXXXXX")
+    7z x -y -o"$dossier" "$fichier" >/dev/null || echo "Extraction partielle."
+    app=$(find "$dossier" -type d -name '*.app' -print -quit)
+    [ -n "$app" ] || erreur "Aucune application .app trouvée. Fichiers extraits dans $dossier"
+    command -v darling >/dev/null || erreur "Application extraite dans $app, mais Darling n'est pas installé : impossible de la lancer."
+    binaire=$(find "$app/Contents/MacOS" -maxdepth 1 -type f -print -quit)
+    [ -n "$binaire" ] || erreur "Exécutable macOS introuvable."
+    chmod +x "$binaire"
+    executer darling shell "/Volumes/SystemRoot$binaire"
+    ;;
+  *)
+    erreur "Format non pris en charge : $nom"
+    ;;
+esac

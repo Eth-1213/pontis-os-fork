@@ -1,0 +1,17 @@
+[Default Applications]
+application/x-ms-dos-executable=passerelle-ouvrir.desktop
+application/x-msdownload=passerelle-ouvrir.desktop
+application/vnd.microsoft.portable-executable=passerelle-ouvrir.desktop
+application/x-msi=passerelle-ouvrir.desktop
+application/x-ms-installer=passerelle-ouvrir.desktop
+application/vnd.android.package-archive=passerelle-ouvrir.desktop
+application/vnd.debian.binary-package=passerelle-ouvrir.desktop
+application/x-deb=passerelle-ouvrir.desktop
+application/x-rpm=passerelle-ouvrir.desktop
+application/x-passerelle-pacman=passerelle-ouvrir.desktop
+application/vnd.flatpak=passerelle-ouvrir.desktop
+application/vnd.flatpak.ref=passerelle-ouvrir.desktop
+application/vnd.appimage=passerelle-ouvrir.desktop
+application/x-iso9660-appimage=passerelle-ouvrir.desktop
+application/x-apple-diskimage=passerelle-ouvrir.desktop
+application/x-passerelle-macpkg=passerelle-ouvrir.desktop

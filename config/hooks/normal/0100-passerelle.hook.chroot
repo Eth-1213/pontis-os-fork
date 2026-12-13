@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+export DEBIAN_FRONTEND=noninteractive
+# Noyau compilé par nos soins (s'il est fourni)
+if [ -d /root/noyau ]; then
+  dpkg -i /root/noyau/*.deb
+  rm -rf /root/noyau
+fi
+# Wine 32 bits
+dpkg --add-architecture i386
+apt-get update
+apt-get install -y wine32:i386
+# Android
+apt-get install -y -t trixie-backports waydroid
+# Catalogue Flathub
+flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+update-mime-database /usr/share/mime
+update-desktop-database /usr/share/applications
