@@ -68,3 +68,23 @@ kwriteconfig6 --file /etc/xdg/kdeglobals --group Icons --key Theme Pontis
 gtk-update-icon-cache -f /usr/share/icons/Pontis || true
 plymouth-set-default-theme pontis
 update-initramfs -u -k all
+
+# Identité du système (fastfetch, « À propos », menu de démarrage).
+# ID=debian est conservé : apt, Distrobox et Waydroid s'y fient.
+dpkg-divert --local --rename --divert /usr/lib/os-release.debian --add /usr/lib/os-release
+sed -e 's|^PRETTY_NAME=.*|PRETTY_NAME="Pontis OS '"$(cat /etc/pontis/version)"'"|' \
+    -e 's|^NAME=.*|NAME="Pontis OS"|' \
+    -e 's|^HOME_URL=.*|HOME_URL="https://github.com/Gmo657/pontis-os"|' \
+    -e 's|^SUPPORT_URL=.*|SUPPORT_URL="https://github.com/Gmo657/pontis-os/issues"|' \
+    -e 's|^BUG_REPORT_URL=.*|BUG_REPORT_URL="https://github.com/Gmo657/pontis-os/issues"|' \
+    /usr/lib/os-release.debian > /usr/lib/os-release
+printf 'Pontis OS %s \\n \\l\n\n' "$(cat /etc/pontis/version)" > /etc/issue
+
+# Installateur au nom de Pontis OS
+marque=/etc/calamares/branding
+if [ -d "$marque/debian" ]; then
+  cp -a "$marque/debian" "$marque/pontis"
+  sed -i -e 's/^componentName:.*/componentName:  pontis/' \
+         -e 's/Debian GNU\/Linux/Pontis OS/g' "$marque/pontis/branding.desc"
+  sed -i 's/^branding:.*/branding: pontis/' /etc/calamares/settings.conf
+fi

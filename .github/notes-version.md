@@ -1,0 +1,20 @@
+Debian 13 + KDE Plasma, avec un double-clic unique pour les programmes Windows, Android et d'autres Linux.
+
+## Télécharger
+L'ISO dépasse la limite de 2 Go de GitHub : elle est découpée en morceaux. Téléchargez **tous** les fichiers `pontis-os-amd64.iso.part*` puis recollez-les.
+
+- Windows (invite de commandes, pas PowerShell) : `copy /b pontis-os-amd64.iso.part00+pontis-os-amd64.iso.part01 pontis-os-amd64.iso`
+- Linux et macOS : `cat pontis-os-amd64.iso.part* > pontis-os-amd64.iso`
+
+Vérifiez ensuite l'empreinte SHA-256 (`certutil -hashfile pontis-os-amd64.iso SHA256` sous Windows).
+
+## Nouveautés
+- Une application Android installée ou mise à jour n'est plus annoncée à tort comme absente.
+- Le système se présente comme « Pontis OS » (fastfetch, À propos, installateur, menu de démarrage).
+
+## À savoir
+Version d'essai : sa construction est automatique, mais elle n'a pas été démarrée ni testée sur une vraie machine. Android reste dépendant de la carte graphique ; le support macOS est très limité.
+
+Session live : utilisateur `user`, mot de passe `live`.
+
+Pontis OS est sous GPL-3.0. Les paquets Debian gardent leurs licences, et leurs sources sont disponibles sur https://sources.debian.org. Certains firmwares ne sont pas libres.

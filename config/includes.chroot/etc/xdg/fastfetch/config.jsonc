@@ -1,0 +1,5 @@
+{
+  "logo": { "type": "file", "source": "/etc/pontis/logo.txt", "color": { "1": "cyan" } },
+  "modules": ["title", "separator", "os", "host", "kernel", "uptime", "packages", "shell",
+              "display", "de", "wm", "icons", "terminal", "cpu", "gpu", "memory", "disk", "break", "colors"]
+}

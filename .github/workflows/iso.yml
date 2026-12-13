@@ -10,8 +10,12 @@ on:
         type: choice
         options: [perso, debian]
         default: debian
+      publier:
+        description: "Publier une release avec l'ISO"
+        type: boolean
+        default: false
 permissions:
-  contents: read
+  contents: write
 jobs:
   iso:
     runs-on: ubuntu-latest
@@ -29,3 +33,14 @@ jobs:
           name: pontis-os-iso
           path: out/
           compression-level: 0
+      - name: Publier la release
+        if: ${{ inputs.publier }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(cat config/includes.chroot/etc/pontis/version)"
+          sudo chown -R "$USER" out
+          cd out
+          split -b 1900M -d pontis-os-amd64.iso pontis-os-amd64.iso.part
+          gh release create "$version" pontis-os-amd64.iso.part* pontis-os-amd64.iso.sha256 \
+            --target "$GITHUB_SHA" --title "Pontis OS ${version#v}" --notes-file ../.github/notes-version.md

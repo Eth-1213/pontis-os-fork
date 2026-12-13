@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+# Affiche le nom de paquet d'un .apk (lu dans son AndroidManifest.xml binaire).
+import struct, sys, zipfile
+
+def paquet(chemin):
+    d = zipfile.ZipFile(chemin).read("AndroidManifest.xml")
+    pos, chaines = 8, []
+    while pos + 8 <= len(d):
+        genre, entete, taille = struct.unpack_from("<HHI", d, pos)
+        if taille < 8:
+            break
+        if genre == 0x0001:  # réserve de chaînes
+            n, _, drapeaux, debut = struct.unpack_from("<IIII", d, pos + 8)
+            utf8 = drapeaux & 0x100
+            for i in range(n):
+                p = pos + debut + struct.unpack_from("<I", d, pos + entete + 4 * i)[0]
+                if utf8:
+                    p += 2 if d[p] & 0x80 else 1
+                    long = d[p]; p += 1
+                    if long & 0x80:
+                        long = ((long & 0x7F) << 8) | d[p]; p += 1
+                    chaines.append(d[p:p + long].decode("utf-8", "replace"))
+                else:
+                    long = struct.unpack_from("<H", d, p)[0]; p += 2
+                    if long & 0x8000:
+                        long = ((long & 0x7FFF) << 16) | struct.unpack_from("<H", d, p)[0]; p += 2
+                    chaines.append(d[p:p + 2 * long].decode("utf-16le", "replace"))
+        elif genre == 0x0102:  # première balise : <manifest>
+            debut_attr, taille_attr, n = struct.unpack_from("<HHH", d, pos + 24)
+            for i in range(n):
+                _, nom, brut = struct.unpack_from("<III", d, pos + 16 + debut_attr + i * taille_attr)
+                if chaines[nom] == "package" and brut != 0xFFFFFFFF:
+                    return chaines[brut]
+            break
+        pos += taille
+    raise ValueError("nom de paquet introuvable")
+
+print(paquet(sys.argv[1]))

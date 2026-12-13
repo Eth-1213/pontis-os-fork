@@ -41,3 +41,4 @@ binfmt-support
 desktop-file-utils
 xdg-utils
 plymouth
+fastfetch
