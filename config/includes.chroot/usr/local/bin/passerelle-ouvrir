@@ -44,12 +44,19 @@ dans_boite() {
 }
 
 case "$bas" in
-  *.exe|*.msi)
+  *.msi)
+    confirmer "Installer le programme Windows"
+    executer wine msiexec /i "$fichier"
+    ;;
+  *.exe)
     confirmer "Lancer le programme Windows"
     executer wine start /wait /unix "$fichier"
     ;;
   *.apk)
     confirmer "Installer l'application Android"
+    if [ "${XDG_SESSION_TYPE:-}" != wayland ]; then
+      erreur "Android ne fonctionne que dans une session Wayland. Déconnectez-vous, puis choisissez « Plasma (Wayland) » à l'écran de connexion."
+    fi
     if [ ! -f /var/lib/waydroid/waydroid.cfg ]; then
       info "Première utilisation : Android va être téléchargé (connexion Internet requise)."
       executer pkexec waydroid init
