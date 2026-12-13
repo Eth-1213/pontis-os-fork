@@ -33,14 +33,28 @@ Seul l'aiguillage des fichiers a été testé, avec de fausses commandes.
 
 Prévoyez environ 40 Go libres. Résultat dans `out/`.
 
-## Les autres projets de l'auteur
+## Composants utilisés et licences
 
-- **Wafari**, navigateur pour Windows : https://github.com/Gmo657/wafari
-- **Le hub** qui rassemble les jeux : https://gmo657.github.io/
-- **Neon Snake** : https://gmo657.github.io/neon-snake/
-- **Neon Rift** : https://gmo657.github.io/neon-rift/
-- **HTML Front** : https://gmo657.github.io/html-front/
-- **Sky Hopper 3D**, **le quiz** et **le banc des langages** : accessibles depuis le hub
+Passerelle OS est distribué sous GNU GPLv3. Il assemble des projets libres, chacun régi par sa propre licence, dont le texte fait foi.
+
+| Composant | Rôle | Licence |
+|---|---|---|
+| Noyau Linux 6.12 | noyau | GPL-2.0 |
+| Debian 13 (trixie) | base du système | licences libres (GPL, LGPL, MIT, Apache-2.0, BSD) |
+| KDE Plasma, SDDM, Konsole, Dolphin | bureau et outils | GPL-2.0+ et LGPL-2.1+ |
+| Calamares | installateur | GPL-3.0+ |
+| live-build | construction de l'ISO | GPL-3.0+ |
+| Wine | exécution des .exe et .msi | LGPL-2.1+ |
+| Waydroid | conteneur Android | GPL-3.0 |
+| Android (AOSP) | image système Android téléchargée au premier usage | Apache-2.0, avec des composants sous d'autres licences |
+| Distrobox | conteneurs Fedora et Arch | GPL-3.0 |
+| Podman | moteur de conteneurs | Apache-2.0 |
+| Flatpak et Flathub | applications isolées | LGPL-2.1+ (Flathub est un service tiers) |
+| 7-Zip | extraction des .dmg et .pkg | LGPL-2.1+, avec la restriction unRAR |
+| Firefox ESR | navigateur | MPL-2.0 |
+| Darling | couche macOS, non incluse | GPL-3.0 |
+
+Aucun de ces projets n'est affilié à Passerelle OS et aucun ne cautionne cette distribution. Android et les autres marques citées appartiennent à leurs propriétaires.
 
 ## Essayer
 
