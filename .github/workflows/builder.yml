@@ -1,0 +1,44 @@
+name: Pontis Builder (Windows)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["builder/**", .github/workflows/builder.yml]
+permissions:
+  contents: write
+jobs:
+  builder:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compiler
+        shell: pwsh
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ `
+            /out:PontisBuilder.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll builder\PontisBuilder.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Process .\PontisBuilder.exe -ArgumentList '--capture', "$PWD\capture.png" -Wait
+      - name: Test réel (télécharge la release et crée l'ISO)
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\essai"; New-Item -ItemType Directory $d | Out-Null
+          $p = Start-Process .\PontisBuilder.exe -ArgumentList '--auto', $d -Wait -PassThru
+          Get-Content "$d\resultat.txt"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Select-String -Path "$d\resultat.txt" -Pattern 'verified|vérifiée' -Quiet)) { exit 1 }
+          if (Select-String -Path "$d\resultat.txt" -Pattern 'NOT|NON' -CaseSensitive -Quiet) { exit 1 }
+          Get-Item "$d\pontis-os-amd64.iso" | Format-List Name, Length
+      - name: Ajouter à la dernière release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = gh release view --json tagName --jq .tagName
+          gh release upload $v PontisBuilder.exe --clobber
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pontis-builder
+          path: |
+            PontisBuilder.exe
+            capture.png

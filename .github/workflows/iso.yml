@@ -42,5 +42,7 @@ jobs:
           sudo chown -R "$USER" out
           cd out
           split -b 1900M -d pontis-os-amd64.iso pontis-os-amd64.iso.part
-          gh release create "$version" pontis-os-amd64.iso.part* pontis-os-amd64.iso.sha256 \
+          # Reprend Pontis Builder de la version précédente.
+          gh release download --pattern PontisBuilder.exe --dir . || true
+          gh release create "$version" $(ls PontisBuilder.exe 2>/dev/null) pontis-os-amd64.iso.part* pontis-os-amd64.iso.sha256 \
             --target "$GITHUB_SHA" --title "Pontis OS ${version#v}" --notes-file ../.github/notes-version.md
