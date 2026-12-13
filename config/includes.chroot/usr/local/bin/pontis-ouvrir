@@ -6,13 +6,13 @@ set -uo pipefail
 fichier=$(realpath -- "$1")
 
 # Un terminal montre la progression et les erreurs.
-if [ -z "${PASSERELLE_TERM:-}" ]; then
-  exec konsole -e env PASSERELLE_TERM=1 "$0" "$fichier"
+if [ -z "${PONTIS_TERM:-}" ]; then
+  exec konsole -e env PONTIS_TERM=1 "$0" "$fichier"
 fi
 
 nom=$(basename -- "$fichier")
 bas=${nom,,}
-cache="${XDG_CACHE_HOME:-$HOME/.cache}/passerelle"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/pontis"
 mkdir -p "$cache"
 
 erreur() { kdialog --error "$1"; exit 1; }
@@ -54,7 +54,7 @@ case "$bas" in
     ;;
   *.apk)
     confirmer "Installer l'application Android"
-    executer passerelle-android "$fichier"
+    executer pontis-android "$fichier"
     ;;
   *.deb)
     confirmer "Installer (droits administrateur) le paquet"
@@ -63,12 +63,12 @@ case "$bas" in
     ;;
   *.rpm)
     confirmer "Installer le paquet Fedora"
-    dans_boite passerelle-fedora registry.fedoraproject.org/fedora:latest "rpm -qlp" dnf install -y
+    dans_boite pontis-fedora registry.fedoraproject.org/fedora:latest "rpm -qlp" dnf install -y
     info "Paquet installé."
     ;;
   *.pkg.tar.zst|*.pkg.tar.xz)
     confirmer "Installer le paquet Arch"
-    dans_boite passerelle-arch docker.io/library/archlinux:latest "pacman -Qlp" pacman -U --noconfirm
+    dans_boite pontis-arch docker.io/library/archlinux:latest "pacman -Qlp" pacman -U --noconfirm
     info "Paquet installé."
     ;;
   *.flatpak|*.flatpakref)
@@ -84,7 +84,7 @@ case "$bas" in
     executer cp -- "$fichier" "$dest/$sain.AppImage"
     chmod +x "$dest/$sain.AppImage"
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nIcon=application-x-executable\n' \
-      "$sain" "$dest/$sain.AppImage" > "$menus/passerelle-$sain.desktop"
+      "$sain" "$dest/$sain.AppImage" > "$menus/pontis-$sain.desktop"
     info "AppImage ajoutée au menu."
     ;;
   *.dmg|*.pkg)

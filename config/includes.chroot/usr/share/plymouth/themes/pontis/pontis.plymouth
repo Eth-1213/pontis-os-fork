@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Pontis
+Description=Démarrage de Pontis OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pontis
+ScriptFile=/usr/share/plymouth/themes/pontis/pontis.script

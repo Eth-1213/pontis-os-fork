@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Installer avec Pontis
+Exec=/usr/local/bin/pontis-ouvrir %f
+Icon=system-software-install
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-installer;application/vnd.android.package-archive;application/vnd.debian.binary-package;application/x-deb;application/x-rpm;application/x-pontis-pacman;application/vnd.flatpak;application/vnd.flatpak.ref;application/vnd.appimage;application/x-iso9660-appimage;application/x-apple-diskimage;application/x-pontis-macpkg;

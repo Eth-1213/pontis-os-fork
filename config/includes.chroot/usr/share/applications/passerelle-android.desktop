@@ -1,6 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Android (Passerelle)
-Exec=konsole -e /usr/local/bin/passerelle-android
-Icon=passerelle
-Categories=System;

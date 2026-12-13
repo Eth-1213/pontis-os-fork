@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dessine l'habillage de Passerelle OS (créations originales, GPL-3.0). Nécessite rsvg-convert."""
+"""Dessine l'habillage de Pontis OS (créations originales, GPL-3.0). Nécessite rsvg-convert."""
 import pathlib, random, subprocess
 
 R = pathlib.Path(__file__).resolve().parent.parent
@@ -45,31 +45,31 @@ def paysage(l, h, titre=True):
               f'height="{h*0.003:.1f}" rx="2" fill="{TURQ}" opacity="0.25"/>')
     if titre:
         c += (f'<text x="{l/2}" y="{h*0.22:.0f}" text-anchor="middle" font-family="DejaVu Sans" '
-              f'font-size="{l*0.04:.0f}" fill="#fff" letter-spacing="{l*0.004:.0f}">PASSERELLE OS</text>')
+              f'font-size="{l*0.04:.0f}" fill="#fff" letter-spacing="{l*0.004:.0f}">PONTIS OS</text>')
     return svg(l, h, c)
 
 logo = svg(128, 128, f'<rect x="4" y="4" width="120" height="120" rx="28" fill="{BLEU}"/>' + pont(14, 84, 0.25, 26))
 
 # Fonds d'écran
-W = I / "usr/share/wallpapers/Passerelle"
+W = I / "usr/share/wallpapers/Pontis"
 for l, h in ((1920, 1080), (3840, 2160)):
     png(paysage(l, h, titre=False), W / f"contents/images/{l}x{h}.png", l, h)
-ecrire(W / "metadata.json", '{"KPlugin": {"Id": "Passerelle", "Name": "Passerelle", "License": "GPL-3.0"}}\n')
+ecrire(W / "metadata.json", '{"KPlugin": {"Id": "Pontis", "Name": "Pontis", "License": "GPL-3.0"}}\n')
 
 # Démarrage : menu (ISO) et animation Plymouth
 ecrire(R / "artwork/splash.svg", paysage(800, 600))
 png(paysage(800, 600), R / "artwork/splash.png", 800, 600)
-P = I / "usr/share/plymouth/themes/passerelle"
+P = I / "usr/share/plymouth/themes/pontis"
 png(logo, P / "logo.png", 192, 192)
 png(svg(12, 12, '<circle cx="6" cy="6" r="6" fill="#fff"/>'), P / "point.png", 12, 12)
 
 # Thème d'icônes (complète Breeze)
-T = I / "usr/share/icons/Passerelle"
-ecrire(T / "index.theme", "[Icon Theme]\nName=Passerelle\nComment=Icônes de Passerelle OS\nInherits=breeze\n"
+T = I / "usr/share/icons/Pontis"
+ecrire(T / "index.theme", "[Icon Theme]\nName=Pontis\nComment=Icônes de Pontis OS\nInherits=breeze\n"
        "Directories=scalable/apps,scalable/places,scalable/mimetypes\n\n" + "".join(
        f"[scalable/{d}]\nSize=64\nMinSize=16\nMaxSize=512\nType=Scalable\nContext={c}\n\n"
        for d, c in (("apps", "Applications"), ("places", "Places"), ("mimetypes", "MimeTypes"))))
-for nom in ("passerelle", "system-software-install"):
+for nom in ("pontis", "system-software-install"):
     ecrire(T / f"scalable/apps/{nom}.svg", logo)
 for nom in ("start-here", "start-here-kde", "start-here-kde-symbolic"):
     ecrire(T / f"scalable/places/{nom}.svg", logo)
@@ -90,10 +90,10 @@ for etiquette, couleur, types in (
     ("APK", "#2e8b57", ("application-vnd.android.package-archive",)),
     ("DEB", "#b23a5e", ("application-vnd.debian.binary-package", "application-x-deb")),
     ("RPM", "#a84b2a", ("application-x-rpm",)),
-    ("ARCH", "#1c7ea6", ("application-x-passerelle-pacman",)),
+    ("ARCH", "#1c7ea6", ("application-x-pontis-pacman",)),
     ("FLAT", "#5b4fa0", ("application-vnd.flatpak", "application-vnd.flatpak.ref")),
     ("APP", "#8a6d1d", ("application-vnd.appimage", "application-x-iso9660-appimage")),
-    ("MAC", "#4a5568", ("application-x-apple-diskimage", "application-x-passerelle-macpkg")),
+    ("MAC", "#4a5568", ("application-x-apple-diskimage", "application-x-pontis-macpkg")),
 ):
     for t in types:
         ecrire(T / f"scalable/mimetypes/{t}.svg", fichier(etiquette, couleur))
@@ -107,6 +107,6 @@ def image(chemin, x, y, l, h):
 c = '<rect width="1000" height="760" fill="#e9ecf3"/>' + image(R / "artwork/splash.png", 100, 20, 800, 600)
 noms = ["ms-dos-executable", "vnd.android.package-archive", "vnd.debian.binary-package", "rpm", "apple-diskimage"]
 chemins = [next((T / "scalable/mimetypes").glob(f"application-*{n}.svg")) for n in noms]
-for i, p in enumerate([T / "scalable/apps/passerelle.svg"] + chemins):
+for i, p in enumerate([T / "scalable/apps/pontis.svg"] + chemins):
     c += image(p, 130 + i * 130, 640, 96, 96)
 png(svg(1000, 760, c), R / "artwork/apercu.png", 1000, 760)

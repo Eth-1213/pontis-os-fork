@@ -1,5 +1,5 @@
 #!/bin/bash
-# Construit l'ISO de Passerelle OS. À lancer en root dans un Debian 13 (conteneur privilégié).
+# Construit l'ISO de Pontis OS. À lancer en root dans un Debian 13 (conteneur privilégié).
 # NOYAU=perso  : compile le noyau Debian avec nos options (défaut, Secure Boot à désactiver)
 # NOYAU=debian : garde le noyau signé de Debian (beaucoup plus rapide)
 set -euo pipefail
@@ -47,7 +47,7 @@ if [ "$NOYAU" = perso ]; then
     echo "Debug du noyau toujours actif : le choix DEBUG_INFO_NONE n'a pas été retenu." >&2
     exit 1
   fi
-  make -j"$(nproc)" bindeb-pkg LOCALVERSION=-passerelle
+  make -j"$(nproc)" bindeb-pkg LOCALVERSION=-pontis
 fi
 
 cd "$TRAVAIL/live"
@@ -56,7 +56,7 @@ options=(
   --archive-areas "main contrib non-free non-free-firmware"
   --backports true --apt-recommends true
   --binary-images iso-hybrid --debian-installer none
-  --iso-volume PASSERELLE
+  --iso-volume PONTIS
   --bootappend-live "boot=live components quiet splash locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich"
 )
 [ "$NOYAU" = perso ] && options+=(--linux-packages none)
@@ -76,10 +76,10 @@ find config/hooks config/package-lists config/includes.chroot -type f ! -name '*
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/*
 if [ "$NOYAU" = perso ]; then
   mkdir -p config/includes.chroot/root/noyau
-  cp "$TRAVAIL"/noyau/linux-image-*-passerelle_*.deb config/includes.chroot/root/noyau/
+  cp "$TRAVAIL"/noyau/linux-image-*-pontis_*.deb config/includes.chroot/root/noyau/
 fi
 lb build
 iso=$(ls ./*.iso | head -n1)
-cp "$iso" "$SRC/out/passerelle-os-amd64.iso"
-(cd "$SRC/out" && sha256sum passerelle-os-amd64.iso > passerelle-os-amd64.iso.sha256)
-echo "ISO prête : out/passerelle-os-amd64.iso"
+cp "$iso" "$SRC/out/pontis-os-amd64.iso"
+(cd "$SRC/out" && sha256sum pontis-os-amd64.iso > pontis-os-amd64.iso.sha256)
+echo "ISO prête : out/pontis-os-amd64.iso"

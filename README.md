@@ -1,4 +1,4 @@
-# Passerelle OS
+# Pontis OS
 
 Debian 13 + KDE Plasma, avec un double-clic unique pour les logiciels d'autres systèmes.
 
@@ -30,7 +30,7 @@ Tout se fait depuis le navigateur, sans rien installer.
    - `debian` : noyau signé de Debian, environ une heure ;
    - `perso` : noyau compilé avec nos options, plusieurs heures, et Secure Boot devra être désactivé.
 5. Cliquez sur **Run workflow** : la compilation apparaît en haut de la liste, avec un rond orange pendant qu'elle tourne.
-6. Quand le rond devient vert, ouvrez-la et téléchargez l'artefact **passerelle-os-iso** tout en bas de la page : il contient l'ISO et son empreinte SHA-256.
+6. Quand le rond devient vert, ouvrez-la et téléchargez l'artefact **pontis-os-iso** tout en bas de la page : il contient l'ISO et son empreinte SHA-256.
 
 En ligne de commande, avec GitHub CLI : `gh workflow run iso.yml -f noyau=debian`.
 
@@ -44,7 +44,7 @@ Prévoyez environ 40 Go libres. Résultat dans `out/`.
 
 ## Composants utilisés et licences
 
-Passerelle OS est distribué sous GNU GPLv3. Il assemble des projets libres, chacun régi par sa propre licence, dont le texte fait foi.
+Pontis OS est distribué sous GNU GPLv3. Il assemble des projets libres, chacun régi par sa propre licence, dont le texte fait foi.
 
 | Composant | Rôle | Licence |
 |---|---|---|
@@ -63,7 +63,7 @@ Passerelle OS est distribué sous GNU GPLv3. Il assemble des projets libres, cha
 | Firefox ESR | navigateur | MPL-2.0 |
 | Darling | couche macOS, non incluse | GPL-3.0 |
 
-Aucun de ces projets n'est affilié à Passerelle OS et aucun ne cautionne cette distribution. Android et les autres marques citées appartiennent à leurs propriétaires.
+Aucun de ces projets n'est affilié à Pontis OS et aucun ne cautionne cette distribution. Android et les autres marques citées appartiennent à leurs propriétaires.
 
 ## Essayer
 

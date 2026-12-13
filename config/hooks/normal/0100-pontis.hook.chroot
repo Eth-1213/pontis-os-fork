@@ -16,7 +16,7 @@ apt-get install -y wine32:i386
 # Android : waydroid et python3-gbinder n'existent qu'en trixie-backports.
 # On les demande nommément et on plafonne backports, pour qu'il ne réécrive pas
 # le reste de la distribution (pipewire, pulseaudio, etc.).
-cat > /etc/apt/preferences.d/passerelle-backports <<'EOF'
+cat > /etc/apt/preferences.d/pontis-backports <<'EOF'
 Package: *
 Pin: release a=trixie-backports
 Pin-Priority: 100
@@ -51,7 +51,7 @@ for f in /usr/share/wayland-sessions/plasma*.desktop; do
   fi
 done
 install -d /etc/sddm.conf.d
-cat > /etc/sddm.conf.d/20-passerelle.conf <<EOF
+cat > /etc/sddm.conf.d/20-pontis.conf <<EOF
 [Autologin]
 User=user
 Session=$session
@@ -64,7 +64,7 @@ update-mime-database /usr/share/mime
 update-desktop-database /usr/share/applications
 
 # Habillage : icônes et animation de démarrage
-kwriteconfig6 --file /etc/xdg/kdeglobals --group Icons --key Theme Passerelle
-gtk-update-icon-cache -f /usr/share/icons/Passerelle || true
-plymouth-set-default-theme passerelle
+kwriteconfig6 --file /etc/xdg/kdeglobals --group Icons --key Theme Pontis
+gtk-update-icon-cache -f /usr/share/icons/Pontis || true
+plymouth-set-default-theme pontis
 update-initramfs -u -k all

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
-  <mime-type type="application/x-passerelle-pacman">
+  <mime-type type="application/x-pontis-pacman">
     <comment>Paquet Arch Linux</comment>
     <glob pattern="*.pkg.tar.zst" weight="80"/>
     <glob pattern="*.pkg.tar.xz" weight="80"/>
   </mime-type>
-  <mime-type type="application/x-passerelle-macpkg">
+  <mime-type type="application/x-pontis-macpkg">
     <comment>Installateur macOS</comment>
     <glob pattern="*.pkg" weight="80"/>
   </mime-type>

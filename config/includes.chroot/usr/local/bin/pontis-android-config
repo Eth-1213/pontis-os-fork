@@ -10,7 +10,7 @@ def lancer(*commande):
 if not CFG.exists():
     if shutil.disk_usage("/var/lib").free < 4 * 1024**3:
         sys.exit("Pas assez de place pour Android (4 Go nécessaires). En session live, "
-                 "installez d'abord Passerelle OS sur le disque, ou donnez 8 Go de RAM à la machine virtuelle.")
+                 "installez d'abord Pontis OS sur le disque, ou donnez 8 Go de RAM à la machine virtuelle.")
     lancer("waydroid", "init")
 
 # Dans une machine virtuelle ou avec NVIDIA, Android ne démarre pas avec la carte
