@@ -63,7 +63,7 @@ Session live : utilisateur `user`, mot de passe `live`. L'installateur Calamares
 Pour une clé USB : balenaEtcher ou Ventoy.
 
 - Avec le noyau `perso`, désactivez **Secure Boot** (le noyau n'est pas signé).
-- Session Wayland obligatoire : c'est le choix par defaut, et les .apk ne marchent pas en X11.
+- Session Wayland obligatoire : c'est le choix par défaut, et les .apk ne marchent pas en X11.
 - Claviers suisses et portugais, bascule par Alt+Maj.
 - Waydroid fonctionne sous Wayland, et mal dans certaines machines virtuelles ou avec NVIDIA.
 - Les couches de compatibilité ne sont pas des bacs à sable : un .exe malveillant peut toucher vos fichiers.
