@@ -57,11 +57,20 @@ options=(
   --backports true --apt-recommends true
   --binary-images iso-hybrid --debian-installer none
   --iso-volume PASSERELLE
-  --bootappend-live "boot=live components locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich"
+  --bootappend-live "boot=live components quiet splash locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich"
 )
 [ "$NOYAU" = perso ] && options+=(--linux-packages none)
 lb config "${options[@]}"
 cp -a "$SRC/config/." config/
+# Image du menu de démarrage : on remplace celles des modèles de live-build.
+mkdir -p config/bootloaders
+cp -aL /usr/share/live/build/bootloaders/. config/bootloaders/
+find config/bootloaders -name 'splash*' -print | while read -r f; do
+  case "$f" in
+    *.svg|*.svg.in) cp "$SRC/artwork/splash.svg" "$f"; echo "Habillage : $f" ;;
+    *.png) cp "$SRC/artwork/splash.png" "$f"; echo "Habillage : $f" ;;
+  esac
+done
 # Depuis Windows, les droits d'exécution et les fins de ligne peuvent se perdre.
 find config/hooks config/package-lists config/includes.chroot -type f -exec sed -i 's/\r$//' {} +
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/*

@@ -54,23 +54,7 @@ case "$bas" in
     ;;
   *.apk)
     confirmer "Installer l'application Android"
-    if [ "${XDG_SESSION_TYPE:-}" != wayland ]; then
-      erreur "Android ne fonctionne que dans une session Wayland. Déconnectez-vous, puis choisissez « Plasma (Wayland) » à l'écran de connexion."
-    fi
-    if [ ! -f /var/lib/waydroid/waydroid.cfg ]; then
-      info "Première utilisation : Android va être téléchargé (connexion Internet requise)."
-      executer pkexec waydroid init
-      executer pkexec systemctl restart waydroid-container
-    fi
-    if ! waydroid status | grep -Eq '^Session:[[:space:]]*RUNNING'; then
-      setsid -f waydroid session start >"$cache/waydroid.log" 2>&1
-      for _ in $(seq 60); do
-        waydroid status | grep -Eq '^Session:[[:space:]]*RUNNING' && break
-        sleep 2
-      done
-    fi
-    executer waydroid app install "$fichier"
-    info "Fichier transmis à Android. Si l'application n'apparaît pas dans le menu, elle est peut-être réservée aux processeurs ARM."
+    executer passerelle-android "$fichier"
     ;;
   *.deb)
     confirmer "Installer (droits administrateur) le paquet"

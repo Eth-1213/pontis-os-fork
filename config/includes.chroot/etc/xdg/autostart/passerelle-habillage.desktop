@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Habillage Passerelle
+Exec=/usr/local/bin/passerelle-habillage
+X-KDE-autostart-phase=2
+NoDisplay=true

@@ -62,3 +62,9 @@ EOF
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 update-mime-database /usr/share/mime
 update-desktop-database /usr/share/applications
+
+# Habillage : icônes et animation de démarrage
+kwriteconfig6 --file /etc/xdg/kdeglobals --group Icons --key Theme Passerelle
+gtk-update-icon-cache -f /usr/share/icons/Passerelle || true
+plymouth-set-default-theme passerelle
+update-initramfs -u -k all

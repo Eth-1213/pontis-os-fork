@@ -2,7 +2,7 @@ name: Construire l'ISO
 on:
   push:
     branches: [main]
-    paths: [build.sh, "config/**", .github/workflows/iso.yml]
+    paths: [build.sh, "config/**", "artwork/**", .github/workflows/iso.yml]
   workflow_dispatch:
     inputs:
       noyau:

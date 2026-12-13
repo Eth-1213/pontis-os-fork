@@ -1,0 +1,27 @@
+Window.SetBackgroundTopColor(0.04, 0.08, 0.19);
+Window.SetBackgroundBottomColor(0.11, 0.25, 0.45);
+logo = Sprite(Image("logo.png"));
+logo.SetPosition(Window.GetWidth() / 2 - 96, Window.GetHeight() / 2 - 130, 1);
+point = Image("point.png");
+for (i = 0; i < 5; i++) {
+  p[i] = Sprite(point);
+  p[i].SetPosition(Window.GetWidth() / 2 - 66 + i * 30, Window.GetHeight() / 2 + 100, 1);
+}
+t = 0;
+fun animer() {
+  t++;
+  for (i = 0; i < 5; i++) {
+    if (Math.Int(t / 8) % 5 == i) p[i].SetOpacity(1);
+    else p[i].SetOpacity(0.25);
+  }
+}
+Plymouth.SetRefreshFunction(animer);
+
+message = Sprite();
+fun mot_de_passe(invite, n) {
+  etoiles = "";
+  for (i = 0; i < n; i++) etoiles += "*";
+  message.SetImage(Image.Text(invite + " " + etoiles, 1, 1, 1));
+  message.SetPosition(Window.GetWidth() / 2 - message.GetImage().GetWidth() / 2, Window.GetHeight() / 2 + 140, 2);
+}
+Plymouth.SetDisplayPasswordFunction(mot_de_passe);

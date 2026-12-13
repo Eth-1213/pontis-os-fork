@@ -1,0 +1,32 @@
+#!/usr/bin/python3
+# Prépare Android (à lancer en root via pkexec) : téléchargement et rendu graphique.
+import configparser, os, pathlib, shutil, subprocess, sys
+
+CFG = pathlib.Path("/var/lib/waydroid/waydroid.cfg")
+
+def lancer(*commande):
+    subprocess.run(commande, check=True)
+
+if not CFG.exists():
+    if shutil.disk_usage("/var/lib").free < 4 * 1024**3:
+        sys.exit("Pas assez de place pour Android (4 Go nécessaires). En session live, "
+                 "installez d'abord Passerelle OS sur le disque, ou donnez 8 Go de RAM à la machine virtuelle.")
+    lancer("waydroid", "init")
+
+# Dans une machine virtuelle ou avec NVIDIA, Android ne démarre pas avec la carte
+# graphique : sans ce réglage on obtient « Failed to get service waydroidplatform ».
+virtuel = subprocess.run(["systemd-detect-virt", "--quiet", "--vm"]).returncode == 0
+if virtuel or os.path.exists("/sys/module/nvidia"):
+    cfg = configparser.ConfigParser(interpolation=None)
+    cfg.optionxform = str
+    cfg.read(CFG)
+    voulu = {"ro.hardware.gralloc": "default", "ro.hardware.egl": "swiftshader"}
+    if not cfg.has_section("properties"):
+        cfg.add_section("properties")
+    if any(cfg.get("properties", k, fallback=None) != v for k, v in voulu.items()):
+        cfg["properties"].update(voulu)
+        with CFG.open("w") as f:
+            cfg.write(f)
+        lancer("waydroid", "upgrade", "--offline")
+
+lancer("systemctl", "restart", "waydroid-container")

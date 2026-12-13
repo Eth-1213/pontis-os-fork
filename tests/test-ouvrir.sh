@@ -3,7 +3,7 @@
 set -u
 ici=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d); mkdir "$t/bin" "$t/home"
-for c in kdialog wine pkexec waydroid flatpak distrobox setsid 7z konsole; do
+for c in passerelle-android kdialog wine pkexec waydroid flatpak distrobox setsid 7z konsole; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/log"\n[ "%s $1" = "waydroid status" ] && echo "Session: RUNNING"\nexit 0\n' "$c" "$t" "$c" > "$t/bin/$c"
 done
 chmod +x "$t"/bin/*
@@ -16,7 +16,7 @@ essai() { # fichier, texte attendu dans le journal
 }
 essai "Mon Jeu.EXE"          "wine start /wait /unix"
 essai setup.msi              "wine msiexec /i"
-essai app.apk                "waydroid app install"
+essai app.apk                "passerelle-android /"
 essai outil.deb              "pkexec apt-get install -y"
 essai outil.rpm              "sudo dnf install -y"
 essai outil.pkg.tar.zst      "sudo pacman -U --noconfirm"

@@ -1,0 +1,29 @@
+#!/bin/bash
+# Démarre Android et attend qu'il soit vraiment prêt. Avec un fichier .apk, l'installe.
+set -uo pipefail
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/passerelle"; mkdir -p "$cache"
+erreur() { kdialog --error "$1"; exit 1; }
+pret() { timeout 8 waydroid app list 2>/dev/null | grep -q 'packageName'; }
+
+[ "${XDG_SESSION_TYPE:-}" = wayland ] || erreur "Android ne fonctionne que dans une session Wayland. Déconnectez-vous, puis choisissez « Plasma (Wayland) » à l'écran de connexion."
+
+if ! pret; then
+  echo "Préparation d'Android (le premier téléchargement peut être long)…"
+  waydroid session stop >/dev/null 2>&1
+  pkexec /usr/local/bin/passerelle-android-config 2>&1 | tee "$cache/android-config.log"
+  [ "${PIPESTATUS[0]}" = 0 ] || erreur "La préparation d'Android a échoué : $(tail -n 3 "$cache/android-config.log")"
+  setsid -f waydroid session start >"$cache/waydroid.log" 2>&1
+  echo "Démarrage d'Android, jusqu'à 5 minutes dans une machine virtuelle…"
+  fin=$((SECONDS + 300))
+  until pret; do
+    [ "$SECONDS" -lt "$fin" ] || erreur "Android n'a pas démarré. Journal : $cache/waydroid.log et la commande « sudo waydroid log »."
+    sleep 3
+  done
+fi
+
+if [ $# -eq 1 ]; then
+  waydroid app install "$1" || erreur "L'installation a échoué."
+  kdialog --msgbox "Fichier transmis à Android. Si l'application n'apparaît pas dans le menu, elle est peut-être réservée aux processeurs ARM."
+else
+  waydroid show-full-ui
+fi
