@@ -1,9 +1,19 @@
 # Pontis OS
 
-Debian 13 + KDE Plasma, avec un double-clic unique pour les logiciels d'autres systèmes.
+**One Linux desktop, apps from everywhere.** Debian 13 + KDE Plasma, with a single double-click for Windows, Android and other Linux software.
 
-**État : recette de construction. Une compilation est en cours ; aucune ISO n'a encore été construite ni démarrée.**
-Seul l'aiguillage des fichiers a été testé, avec de fausses commandes.
+Une seule distribution Linux pour ouvrir d'un double-clic les logiciels Windows, Android et d'autres Linux.
+
+## Télécharger / Download
+
+**[Dernière version / Latest release](https://github.com/Gmo657/pontis-os/releases/latest)**
+
+- **Windows :** téléchargez `PontisBuilder.exe`, ouvrez-le et cliquez sur « Créer l'ISO ». Il télécharge les morceaux, les réunit et vérifie le résultat (environ 7 Go libres).
+- **Linux, macOS :** téléchargez les fichiers `.part*` puis `cat pontis-os-amd64.iso.part* > pontis-os-amd64.iso`.
+
+Session live : utilisateur `user`, mot de passe `live`.
+
+**État : version d'essai.** L'ISO est construite automatiquement et Pontis Builder a été testé sous Windows. Le système n'a pas fait l'objet d'un test complet (démarrage, installation, applications Android) avant publication.
 
 ## Ce que fait le double-clic
 
@@ -34,7 +44,7 @@ Tout se fait depuis le navigateur, sans rien installer.
 
 En ligne de commande, avec GitHub CLI : `gh workflow run iso.yml -f noyau=debian`.
 
-À savoir : une compilation peut durer jusqu'à six heures, échouer faute d'espace disque sur le serveur gratuit, et son artefact expire au bout de 90 jours. Aucune version n'est publiée automatiquement, c'est l'artefact qu'il faut récupérer.
+À savoir : une compilation peut durer jusqu'à six heures, échouer faute d'espace disque sur le serveur gratuit, et son artefact expire au bout de 90 jours. Cochez **publier** pour créer une release avec l'ISO (le numéro de version vient de `config/includes.chroot/etc/pontis/version`).
 
 ## Construire sur une machine Linux avec Docker
 
