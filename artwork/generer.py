@@ -69,44 +69,117 @@ ecrire(T / "index.theme", "[Icon Theme]\nName=Pontis\nComment=Icônes de Pontis 
        "Directories=scalable/apps,scalable/places,scalable/mimetypes\n\n" + "".join(
        f"[scalable/{d}]\nSize=64\nMinSize=16\nMaxSize=512\nType=Scalable\nContext={c}\n\n"
        for d, c in (("apps", "Applications"), ("places", "Places"), ("mimetypes", "MimeTypes"))))
-for nom in ("pontis", "system-software-install"):
-    ecrire(T / f"scalable/apps/{nom}.svg", logo)
-for nom in ("start-here", "start-here-kde", "start-here-kde-symbolic"):
-    ecrire(T / f"scalable/places/{nom}.svg", logo)
 
-def fichier(etiquette, couleur):
-    return svg(64, 64,
-        '<path d="M12 4 H40 L54 18 V60 H12 Z" fill="#f4f6fb" stroke="#7b86a3" stroke-width="2"/>'
-        '<path d="M40 4 V18 H54" fill="none" stroke="#7b86a3" stroke-width="2"/>'
-        + pont(17, 29, 0.08, 30) +
-        f'<rect x="6" y="36" width="52" height="18" rx="4" fill="{couleur}"/>'
-        f'<text x="32" y="49.5" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold" '
-        f'font-size="12" fill="#fff">{etiquette}</text>')
+def degrade(nom, haut, bas):
+    return (f'<linearGradient id="{nom}" x1="0" y1="0" x2="0.35" y2="1">'
+            f'<stop offset="0" stop-color="{haut}"/><stop offset="1" stop-color="{bas}"/></linearGradient>')
 
-for etiquette, couleur, types in (
-    ("EXE", "#2563a8", ("application-x-ms-dos-executable", "application-x-msdownload",
-                        "application-vnd.microsoft.portable-executable")),
-    ("MSI", "#2563a8", ("application-x-msi", "application-x-ms-installer")),
-    ("APK", "#2e8b57", ("application-vnd.android.package-archive",)),
-    ("DEB", "#b23a5e", ("application-vnd.debian.binary-package", "application-x-deb")),
-    ("RPM", "#a84b2a", ("application-x-rpm",)),
-    ("ARCH", "#1c7ea6", ("application-x-pontis-pacman",)),
-    ("FLAT", "#5b4fa0", ("application-vnd.flatpak", "application-vnd.flatpak.ref")),
-    ("APP", "#8a6d1d", ("application-vnd.appimage", "application-x-iso9660-appimage")),
-    ("MAC", "#4a5568", ("application-x-apple-diskimage", "application-x-pontis-macpkg")),
+def trait(d, e=3):
+    return (f'<path d="{d}" fill="none" stroke="#fff" stroke-width="{e}" '
+            'stroke-linecap="round" stroke-linejoin="round"/>')
+
+# Symboles originaux, dessinés autour du centre (32, 26)
+FENETRE = trait("M20 17 H44 V36 H20 Z M20 23 H44") + '<circle cx="24" cy="20" r="1.2" fill="#fff"/><circle cx="28" cy="20" r="1.2" fill="#fff"/>'
+MSI = FENETRE + trait("M32 26 V32 M28.5 29.5 L32 33 L35.5 29.5", 2.4)
+TELEPHONE = trait("M24 14 H40 V39 H24 Z M30 36 H34") + trait("M32 19 V29 M28 25.5 L32 29.5 L36 25.5", 2.6)
+BOITE = trait("M32 14 L44 20 V33 L32 39 L20 33 V20 Z M20 20 L32 26 L44 20 M32 26 V39")
+RUBAN = BOITE + trait("M26 17 L38 23 V28", 2.4)
+COUCHES = trait("M32 14 L45 20 L32 26 L19 20 Z M19 27 L32 33 L45 27 M19 33 L32 39 L45 33")
+CUBE = trait("M32 13 L44 20 V33 L32 40 L20 33 V20 Z") + '<path d="M32 19 L39 23 V30 L32 34 L25 30 V23 Z" fill="#fff" opacity="0.85"/>'
+LECTURE = '<circle cx="32" cy="26" r="13" fill="none" stroke="#fff" stroke-width="3"/><path d="M28 19.5 L39 26 L28 32.5 Z" fill="#fff"/>'
+DISQUE = '<circle cx="32" cy="26" r="13" fill="none" stroke="#fff" stroke-width="3"/><circle cx="32" cy="26" r="3.5" fill="none" stroke="#fff" stroke-width="2.5"/>' + trait("M24 22 Q26 18 30 17", 2)
+
+def fichier(etiquette, haut, bas, symbole):
+    return svg(64, 64, f'<defs>{degrade("f", haut, bas)}</defs>'
+        '<rect x="11" y="6" width="44" height="56" rx="8" fill="#000" opacity="0.18"/>'
+        '<path d="M17 3 H40 L54 17 V52 Q54 60 46 60 H17 Q9 60 9 52 V11 Q9 3 17 3 Z" fill="url(#f)"/>'
+        '<path d="M40 3 L54 17 H45 Q40 17 40 12 Z" fill="#fff" opacity="0.45"/>'
+        + symbole +
+        '<rect x="14" y="43" width="35" height="12" rx="6" fill="#000" opacity="0.28"/>'
+        f'<text x="31.5" y="52" text-anchor="middle" font-family="DejaVu Sans" font-weight="bold" '
+        f'font-size="9" fill="#fff">{etiquette}</text>')
+
+for etiquette, haut, bas, symbole, types in (
+    ("EXE", "#4ea8f0", "#1d5396", FENETRE, ("application-x-ms-dos-executable", "application-x-msdownload",
+                                           "application-vnd.microsoft.portable-executable")),
+    ("MSI", "#6c8cf5", "#33389a", MSI, ("application-x-msi", "application-x-ms-installer")),
+    ("APK", "#4fd08a", "#17754a", TELEPHONE, ("application-vnd.android.package-archive",)),
+    ("DEB", "#f06a93", "#97244b", BOITE, ("application-vnd.debian.binary-package", "application-x-deb")),
+    ("RPM", "#f59a5b", "#a5431b", RUBAN, ("application-x-rpm",)),
+    ("ARCH", "#45c4e8", "#12678f", COUCHES, ("application-x-pontis-pacman",)),
+    ("FLAT", "#9d8cf0", "#4a3c97", CUBE, ("application-vnd.flatpak", "application-vnd.flatpak.ref")),
+    ("APP", "#f3c04d", "#98690d", LECTURE, ("application-vnd.appimage", "application-x-iso9660-appimage")),
+    ("MAC", "#98a6bd", "#3d4a63", DISQUE, ("application-x-apple-diskimage", "application-x-pontis-macpkg")),
 ):
     for t in types:
-        ecrire(T / f"scalable/mimetypes/{t}.svg", fichier(etiquette, couleur))
+        ecrire(T / f"scalable/mimetypes/{t}.svg", fichier(etiquette, haut, bas, symbole))
 
-# Planche d'aperçu
+def tuile(haut, bas, contenu):
+    return svg(64, 64, f'<defs>{degrade("t", haut, bas)}</defs>'
+        '<rect x="4" y="6" width="56" height="56" rx="15" fill="#000" opacity="0.18"/>'
+        '<rect x="4" y="3" width="56" height="56" rx="15" fill="url(#t)"/>'
+        '<path d="M4 26 V18 Q4 3 19 3 H45 Q60 3 60 18 V26 Q32 18 4 26 Z" fill="#fff" opacity="0.10"/>'
+        + contenu)
+
+marque = tuile("#2c62a8", "#0f1d45", pont(10, 41, 0.11, 30))
+ecrire(T / "scalable/apps/pontis.svg", marque)
+ecrire(T / "scalable/apps/system-software-install.svg", tuile("#3fd6c6", "#14807c",
+       trait("M32 14 V37 M22 29 L32 39 L42 29", 5) + trait("M18 48 H46", 5)))
+ecrire(T / "scalable/apps/pontis-android.svg", tuile("#4fd08a", "#17754a",
+       f'<g transform="translate(0,5)">{TELEPHONE}</g>'))
+for nom in ("start-here", "start-here-kde", "start-here-kde-symbolic"):
+    ecrire(T / f"scalable/places/{nom}.svg", marque)
+
+def dossier(symbole=""):
+    return svg(64, 64, f'<defs>{degrade("a", "#2f79b8", "#1d4a80")}{degrade("b", "#4fd8cb", "#2383a8")}</defs>'
+        '<path d="M5 14 Q5 9 10 9 H24 L30 15 H54 Q59 15 59 20 V50 H5 Z" fill="url(#a)"/>'
+        '<rect x="5" y="22" width="54" height="34" rx="6" fill="url(#b)"/>'
+        '<path d="M11 23 H53" stroke="#fff" stroke-width="1.5" opacity="0.5"/>'
+        + (f'<g transform="translate(16,23) scale(0.5)">{symbole}</g>' if symbole else ""))
+
+def grand(d):
+    return trait(d, 6)
+
+for noms, symbole in (
+    (("folder", "inode-directory"), ""),
+    (("folder-documents",), grand("M18 8 H38 L48 18 V56 H18 Z M25 28 H41 M25 40 H41")),
+    (("folder-download", "folder-downloads"), grand("M32 8 V40 M18 28 L32 42 L46 28 M16 54 H48")),
+    (("folder-music", "folder-sound"), grand("M26 46 V14 L48 10 V42") +
+        '<circle cx="19" cy="47" r="8" fill="#fff"/><circle cx="41" cy="43" r="8" fill="#fff"/>'),
+    (("folder-pictures", "folder-images"), grand("M8 12 H56 V52 H8 Z M12 46 L26 30 L36 40 L44 33 L54 44")),
+    (("folder-videos", "folder-video"), grand("M10 12 H54 V52 H10 Z") + '<path d="M26 22 L44 32 L26 42 Z" fill="#fff"/>'),
+    (("user-home",), grand("M10 30 L32 10 L54 30 M17 27 V54 H47 V27")),
+    (("user-desktop",), grand("M8 10 H56 V42 H8 Z M24 54 H40 M32 42 V54")),
+):
+    for n in noms:
+        ecrire(T / f"scalable/places/{n}.svg", dossier(symbole))
+
+def corbeille(pleine):
+    papiers = ('<path d="M20 18 L27 7 L36 16 Z M31 17 L43 8 L47 18 Z" fill="#f4f6fb"/>' if pleine else "")
+    return svg(64, 64, f'<defs>{degrade("c", "#8fa3c4", "#3d4a63")}</defs>' + papiers +
+        '<path d="M14 18 H50 L46 56 Q45.5 60 41 60 H23 Q18.5 60 18 56 Z" fill="url(#c)"/>'
+        '<rect x="10" y="14" width="44" height="7" rx="3.5" fill="#2f3b55"/>'
+        + trait("M25 28 L26.5 50 M32 28 V50 M39 28 L37.5 50", 2.5))
+
+ecrire(T / "scalable/places/user-trash.svg", corbeille(False))
+ecrire(T / "scalable/places/user-trash-full.svg", corbeille(True))
+
+# Planches d'aperçu
 import base64
 def image(chemin, x, y, l, h):
     d = base64.b64encode(chemin.read_bytes()).decode()
     mime = "svg+xml" if chemin.suffix == ".svg" else "png"
     return f'<image x="{x}" y="{y}" width="{l}" height="{h}" href="data:image/{mime};base64,{d}"/>'
-c = '<rect width="1000" height="760" fill="#e9ecf3"/>' + image(R / "artwork/splash.png", 100, 20, 800, 600)
-noms = ["ms-dos-executable", "vnd.android.package-archive", "vnd.debian.binary-package", "rpm", "apple-diskimage"]
-chemins = [next((T / "scalable/mimetypes").glob(f"application-*{n}.svg")) for n in noms]
-for i, p in enumerate([T / "scalable/apps/pontis.svg"] + chemins):
-    c += image(p, 130 + i * 130, 640, 96, 96)
-png(svg(1000, 760, c), R / "artwork/apercu.png", 1000, 760)
+m, a, pl = T / "scalable/mimetypes", T / "scalable/apps", T / "scalable/places"
+rangees = (
+    [m / f"application-{n}.svg" for n in ("x-ms-dos-executable", "x-msi", "vnd.android.package-archive",
+        "vnd.debian.binary-package", "x-rpm", "x-pontis-pacman", "vnd.flatpak", "vnd.appimage", "x-apple-diskimage")],
+    [pl / f"{n}.svg" for n in ("folder", "user-home", "user-desktop", "folder-documents", "folder-download",
+        "folder-music", "folder-pictures", "folder-videos", "user-trash-full")],
+    [a / f"{n}.svg" for n in ("pontis", "system-software-install", "pontis-android")],
+)
+c = '<rect width="1000" height="400" fill="#e9ecf3"/>'
+for y, rangee in zip((30, 160, 290), rangees):
+    for i, chemin in enumerate(rangee):
+        c += image(chemin, 20 + i * 108, y, 96, 96)
+png(svg(1000, 400, c), R / "artwork/apercu.png", 1000, 400)

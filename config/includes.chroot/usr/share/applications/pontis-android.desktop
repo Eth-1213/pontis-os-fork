@@ -2,5 +2,5 @@
 Type=Application
 Name=Android (Pontis)
 Exec=konsole -e /usr/local/bin/pontis-android
-Icon=pontis
+Icon=pontis-android
 Categories=System;
