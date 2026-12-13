@@ -14,6 +14,10 @@ on:
         description: "Publier une release avec l'ISO"
         type: boolean
         default: false
+      supprimer_anciennes:
+        description: "Après publication, supprimer les anciennes releases"
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -43,6 +47,17 @@ jobs:
           cd out
           split -b 1900M -d pontis-os-amd64.iso pontis-os-amd64.iso.part
           # Reprend Pontis Builder de la version précédente.
-          gh release download --pattern PontisBuilder.exe --dir . || true
-          gh release create "$version" $(ls PontisBuilder.exe 2>/dev/null) pontis-os-amd64.iso.part* pontis-os-amd64.iso.sha256 \
+          gh release download --pattern PontisBuilder.exe --dir . || { echo "PontisBuilder.exe introuvable : publication annulée." >&2; exit 1; }
+          gh release create "$version" PontisBuilder.exe pontis-os-amd64.iso.part* pontis-os-amd64.iso.sha256 \
             --target "$GITHUB_SHA" --title "Pontis OS ${version#v}" --notes-file ../.github/notes-version.md
+      # Exécutée seulement si la publication ci-dessus a réussi.
+      - name: Supprimer les anciennes releases
+        if: ${{ inputs.publier && inputs.supprimer_anciennes }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="v$(cat config/includes.chroot/etc/pontis/version)"
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r ancienne; do
+            [ "$ancienne" = "$version" ] || gh release delete "$ancienne" --yes --cleanup-tag
+          done
