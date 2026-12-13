@@ -29,14 +29,24 @@ if [ "$NOYAU" = perso ]; then
   $c --enable IA32_EMULATION --module BINFMT_MISC
   # Conteneurs (Distrobox)
   $c --enable USER_NS --module OVERLAY_FS --module FUSE_FS
-  # Compilation plus légère, sans les clés de signature de Debian
-  $c --disable DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT --disable DEBUG_INFO_DWARF5 \
-     --disable DEBUG_INFO_BTF --enable DEBUG_INFO_NONE
+  # Sans les clés de signature de Debian
   $c --set-str SYSTEM_TRUSTED_KEYS "" --set-str SYSTEM_REVOCATION_KEYS ""
+  # Compilation légère : DEBUG_INFO est un « choice » du noyau et scripts/config ne
+  # sait pas décocher les autres branches. On réécrit donc le choix dans .config,
+  # sinon olddefconfig revient à DWARF5 (noyau énorme, compilation interminable).
+  for s in DEBUG_INFO DEBUG_INFO_DWARF DEBUG_INFO_DWARF4 DEBUG_INFO_DWARF5 \
+           DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT DEBUG_INFO_BTF DEBUG_INFO_BTF_MODULES; do
+    sed -i "/^CONFIG_$s=/d" .config
+  done
+  echo "CONFIG_DEBUG_INFO_NONE=y" >> .config
   make olddefconfig
-  for o in ANDROID_BINDER_IPC ANDROID_BINDERFS BINFMT_MISC IA32_EMULATION; do
+  for o in ANDROID_BINDER_IPC ANDROID_BINDERFS BINFMT_MISC IA32_EMULATION DEBUG_INFO_NONE; do
     grep -Eq "^CONFIG_$o=(y|m)$" .config || { echo "Option noyau absente : $o" >&2; exit 1; }
   done
+  if grep -Eq "^CONFIG_DEBUG_INFO_(DWARF|BTF)" .config; then
+    echo "Debug du noyau toujours actif : le choix DEBUG_INFO_NONE n'a pas été retenu." >&2
+    exit 1
+  fi
   make -j"$(nproc)" bindeb-pkg LOCALVERSION=-passerelle
 fi
 
