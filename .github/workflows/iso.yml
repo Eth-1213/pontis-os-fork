@@ -9,7 +9,7 @@ on:
         description: "Noyau (perso = compilé, debian = signé et rapide)"
         type: choice
         options: [perso, debian]
-        default: perso
+        default: debian
 permissions:
   contents: read
 jobs:
