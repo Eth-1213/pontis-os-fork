@@ -64,11 +64,11 @@ lb config "${options[@]}"
 cp -a "$SRC/config/." config/
 # Image du menu de démarrage : on remplace celles des modèles de live-build.
 mkdir -p config/bootloaders
-cp -aL /usr/share/live/build/bootloaders/. config/bootloaders/
+cp -a /usr/share/live/build/bootloaders/. config/bootloaders/
 find config/bootloaders -name 'splash*' -print | while read -r f; do
   case "$f" in
-    *.svg|*.svg.in) cp "$SRC/artwork/splash.svg" "$f"; echo "Habillage : $f" ;;
-    *.png) cp "$SRC/artwork/splash.png" "$f"; echo "Habillage : $f" ;;
+    *.svg|*.svg.in) rm -f "$f"; cp "$SRC/artwork/splash.svg" "$f"; echo "Habillage : $f" ;;
+    *.png) rm -f "$f"; cp "$SRC/artwork/splash.png" "$f"; echo "Habillage : $f" ;;
   esac
 done
 # Depuis Windows, les droits d'exécution et les fins de ligne peuvent se perdre.
