@@ -57,5 +57,7 @@ p, x = QPainter(planche), 20
 for c in captures:
     p.drawPixmap(x, 20, c); x += c.width() + 20
 p.end()
-planche.save(str(racine / "docs/fenetre-installation.png"))
+(racine / "docs").mkdir(exist_ok=True)
+if not planche.save(str(racine / "docs/fenetre-installation.png")):
+    print("ÉCHEC enregistrement de l'aperçu"); echec = 1
 sys.exit(echec)
