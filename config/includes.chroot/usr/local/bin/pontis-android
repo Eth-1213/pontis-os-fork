@@ -9,14 +9,6 @@ paquets() { timeout 20 waydroid app list 2>/dev/null | grep 'packageName' | sort
 
 [ "${XDG_SESSION_TYPE:-}" = wayland ] || erreur "Android ne fonctionne que dans une session Wayland. Déconnectez-vous, puis choisissez « Plasma (Wayland) » à l'écran de connexion."
 
-play=
-if [ "${1:-}" = --play ]; then
-  shift; play=1
-  kdialog --warningyesno "Installer la version d'Android avec Google Play ? Elle sera téléchargée (plus de 1 Go)." || exit 0
-  waydroid session stop >/dev/null 2>&1
-  pkexec "$config" play || erreur "Le téléchargement de Google Play a échoué."
-fi
-
 if ! pret; then
   echo "Préparation d'Android (le premier téléchargement peut être long)…"
   waydroid session stop >/dev/null 2>&1
@@ -31,17 +23,7 @@ if ! pret; then
   done
 fi
 
-if [ -n "$play" ]; then
-  waydroid show-full-ui &
-  id=
-  for _ in $(seq 20); do
-    sleep 6
-    id=$(pkexec "$config" identifiant 2>/dev/null | tr -cd '0-9')
-    [ -n "$id" ] && break
-  done
-  [ -n "$id" ] || erreur "Identifiant introuvable. Ouvrez Google Play une fois, puis relancez « Google Play (Pontis) »."
-  kdialog --title "Certification Google" --inputbox "Copiez ce numéro, ouvrez https://www.google.com/android/uncertified avec votre compte Google, enregistrez-le, patientez 20 minutes puis redémarrez Android." "$id" >/dev/null
-elif [ $# -eq 1 ]; then
+if [ $# -eq 1 ]; then
   avant=$(paquets)
   waydroid app install "$1"
   for _ in $(seq 10); do
@@ -56,7 +38,7 @@ elif [ $# -eq 1 ]; then
   case "$reponse" in
     *Success*) kdialog --msgbox "Application installée (ou mise à jour)." ;;
     *NO_MATCHING_ABIS*) erreur "Refusé : cette application est faite pour un autre processeur (souvent ARM). Il faut une version x86_64." ;;
-    *MISSING_SPLIT*) erreur "Refusé : ce fichier n'est qu'un morceau de l'application. Installez-la depuis Google Play (menu « Google Play (Pontis) »)." ;;
+    *MISSING_SPLIT*) erreur "Refusé : ce fichier n'est qu'un morceau de l'application. Il faut un fichier .apk complet, fourni par l'éditeur." ;;
     *) erreur "Android n'a pas installé l'application : ${reponse:-raison inconnue}" ;;
   esac
 else

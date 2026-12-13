@@ -14,16 +14,6 @@ if action == "installer":
     donnees = sys.stdin.buffer.read()
     sys.exit(subprocess.run(["waydroid", "shell", "--", "pm", "install", "-r", "-S", str(len(donnees))],
                             input=donnees).returncode)
-if action == "identifiant":
-    sys.exit(subprocess.run(["waydroid", "shell", "--", "sh", "-c",
-        "ANDROID_RUNTIME_ROOT=/apex/com.android.runtime ANDROID_DATA=/data "
-        "ANDROID_TZDATA_ROOT=/apex/com.android.tzdata ANDROID_I18N_ROOT=/apex/com.android.i18n "
-        "sqlite3 /data/data/com.google.android.gsf/databases/gservices.db "
-        "'select value from main where name = \"android_id\";'"]).returncode)
-if action == "play":
-    # Remplace l'image Android par celle avec Google Play (les données sont conservées).
-    lancer("waydroid", "init", "-f", "-s", "GAPPS")
-
 if not CFG.exists():
     if shutil.disk_usage("/var/lib").free < 4 * 1024**3:
         sys.exit("Pas assez de place pour Android (4 Go nécessaires). En session live, "
