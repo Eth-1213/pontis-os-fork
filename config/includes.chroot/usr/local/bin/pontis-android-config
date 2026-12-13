@@ -4,6 +4,8 @@ import configparser, os, pathlib, shutil, subprocess, sys
 
 CFG = pathlib.Path("/var/lib/waydroid/waydroid.cfg")
 
+os.environ["PYTHONUNBUFFERED"] = "1"  # progression du téléchargement en direct
+
 def lancer(*commande):
     subprocess.run(commande, check=True)
 

@@ -42,3 +42,4 @@ desktop-file-utils
 xdg-utils
 plymouth
 fastfetch
+python3-pyqt6

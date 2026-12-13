@@ -2,21 +2,21 @@
 # Démarre Android et attend qu'il soit vraiment prêt. Avec un fichier .apk, l'installe.
 set -uo pipefail
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/pontis"; mkdir -p "$cache"
-erreur() { kdialog --error "$1"; exit 1; }
+. "$(dirname "$(realpath "$0")")/../lib/pontis/dialogue.sh"
 pret() { timeout 8 waydroid app list 2>/dev/null | grep -q 'packageName'; }
 config=/usr/local/bin/pontis-android-config
 installee() { timeout 20 waydroid app list 2>/dev/null | grep -Eq "^packageName:[[:space:]]*${paquet//./\\.}[[:space:]]*$"; }
-reussite() { kdialog --msgbox "Application installée. Elle est dans le menu, catégorie Waydroid."; exit 0; }
+reussite() { info "Application installée. Elle est dans le menu, catégorie Waydroid."; exit 0; }
 
 [ "${XDG_SESSION_TYPE:-}" = wayland ] || erreur "Android ne fonctionne que dans une session Wayland. Déconnectez-vous, puis choisissez « Plasma (Wayland) » à l'écran de connexion."
 
 if ! pret; then
-  echo "Préparation d'Android (le premier téléchargement peut être long)…"
+  etape "Préparation d'Android (le premier téléchargement peut être long)…"
   waydroid session stop >/dev/null 2>&1
   pkexec /usr/local/bin/pontis-android-config 2>&1 | tee "$cache/android-config.log"
   [ "${PIPESTATUS[0]}" = 0 ] || erreur "La préparation d'Android a échoué : $(tail -n 3 "$cache/android-config.log")"
   setsid -f waydroid session start >"$cache/waydroid.log" 2>&1
-  echo "Démarrage d'Android, jusqu'à 5 minutes dans une machine virtuelle…"
+  etape "Démarrage d'Android, jusqu'à 5 minutes dans une machine virtuelle…"
   fin=$((SECONDS + 300))
   until pret; do
     [ "$SECONDS" -lt "$fin" ] || erreur "Android n'a pas démarré. Journal : $cache/waydroid.log et la commande « sudo waydroid log »."
@@ -28,6 +28,7 @@ if [ $# -eq 1 ]; then
   # On vérifie la présence du paquet lui-même : une réinstallation ou une mise à jour
   # réussie ne doit jamais être annoncée comme un échec.
   paquet=$(pontis-apk-paquet "$1" 2>/dev/null)
+  etape "Installation de l'application dans Android…"
   waydroid app install "$1"
   if [ -n "$paquet" ]; then
     for _ in $(seq 20); do
@@ -42,8 +43,9 @@ if [ $# -eq 1 ]; then
     *NO_MATCHING_ABIS*) erreur "Refusé : cette application est faite pour un autre processeur (souvent ARM). Il faut une version x86_64." ;;
     *MISSING_SPLIT*) erreur "Refusé : ce fichier n'est qu'un morceau de l'application. Il faut un fichier .apk complet, fourni par l'éditeur." ;;
     *INSTALL_*) erreur "Android a refusé l'application : $reponse" ;;
-    *) kdialog --sorry "Impossible de confirmer l'installation. Regardez dans le menu, catégorie Waydroid." ;;
+    *) doute "Impossible de confirmer l'installation. Regardez dans le menu, catégorie Waydroid." ;;
   esac
 else
   waydroid show-full-ui
+  info "Android est ouvert."
 fi

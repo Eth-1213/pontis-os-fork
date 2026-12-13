@@ -1,0 +1,29 @@
+name: Tester la fenêtre d'installation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["tests/test-fenetre.py", "config/includes.chroot/usr/local/**", .github/workflows/test-fenetre.yml]
+permissions:
+  contents: write
+jobs:
+  fenetre:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 15
+    steps:
+      - name: Outils
+        run: apt-get update -q && apt-get install -qy git python3-pyqt6 qt6-svg-plugins fonts-dejavu-core
+      - uses: actions/checkout@v6
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LANG: C.UTF-8
+        run: python3 tests/test-fenetre.py
+      - name: Enregistrer l'aperçu
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/fenetre-installation.png
+          git diff --cached --quiet || { git commit -m "Aperçu de la fenêtre d'installation [skip ci]" && git push; }

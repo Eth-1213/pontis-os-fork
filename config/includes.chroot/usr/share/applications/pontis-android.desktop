@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Android (Pontis)
-Exec=konsole -e /usr/local/bin/pontis-android
+Exec=/usr/local/bin/pontis-installer --android
 Icon=pontis-android
 Categories=System;

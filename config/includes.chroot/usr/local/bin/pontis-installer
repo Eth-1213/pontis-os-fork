@@ -1,0 +1,179 @@
+#!/usr/bin/python3
+# Fenêtre d'installation de Pontis OS : confirmation, barre de progression, résultat.
+import os, re, signal, sys
+from PyQt6.QtCore import Qt, QProcess, QProcessEnvironment
+from PyQt6.QtGui import QIcon, QFontDatabase
+from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QPlainTextEdit,
+                             QProgressBar, QPushButton, QVBoxLayout, QWidget)
+
+ICI = os.path.dirname(os.path.realpath(__file__))
+TYPES = [((".exe",), "Programme Windows", "application-x-ms-dos-executable"),
+         ((".msi",), "Installateur Windows", "application-x-msi"),
+         ((".apk",), "Application Android", "application-vnd.android.package-archive"),
+         ((".deb",), "Paquet Debian", "application-vnd.debian.binary-package"),
+         ((".rpm",), "Paquet Fedora", "application-x-rpm"),
+         ((".pkg.tar.zst", ".pkg.tar.xz"), "Paquet Arch Linux", "application-x-pontis-pacman"),
+         ((".flatpak", ".flatpakref"), "Application Flatpak", "application-vnd.flatpak"),
+         ((".appimage",), "Application AppImage", "application-vnd.appimage"),
+         ((".dmg", ".pkg"), "Fichier macOS (expérimental)", "application-x-apple-diskimage")]
+
+
+class Fenetre(QWidget):
+    def __init__(self, fichier=None):
+        super().__init__()
+        self.fichier = fichier  # None : ouvrir Android
+        self.tampon = ""
+        self.resultat = None
+        self.processus = None
+        if fichier:
+            nom = os.path.basename(fichier)
+            genre, icone = next(((g, i) for ext, g, i in TYPES if nom.lower().endswith(ext)),
+                                ("Fichier", "system-software-install"))
+        else:
+            nom, genre, icone = "Android", "Démarrage d'Android", "pontis-android"
+        self.setWindowTitle("Installation — Pontis OS" if fichier else "Android — Pontis OS")
+        self.setWindowIcon(QIcon.fromTheme("pontis"))
+        self.setMinimumWidth(520)
+
+        image = QLabel()
+        image.setPixmap(QIcon.fromTheme(icone).pixmap(72, 72))
+        self.titre = QLabel(nom)
+        self.titre.setStyleSheet("font-size: 17pt; font-weight: bold;")
+        self.titre.setWordWrap(True)
+        self.titre.setTextFormat(Qt.TextFormat.PlainText)
+        textes = QVBoxLayout()
+        textes.addWidget(self.titre)
+        textes.addWidget(QLabel(genre))
+        haut = QHBoxLayout()
+        haut.addWidget(image)
+        haut.addLayout(textes, 1)
+
+        self.etat = QLabel("N'installez que des fichiers dont vous connaissez la provenance.")
+        self.etat.setWordWrap(True)
+        self.etat.setTextFormat(Qt.TextFormat.PlainText)
+        self.barre = QProgressBar()
+        self.barre.setVisible(False)
+        self.details = QPlainTextEdit(readOnly=True)
+        self.details.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.details.setMaximumBlockCount(2000)
+        self.details.setMinimumHeight(180)
+        self.details.setVisible(False)
+
+        self.voir = QPushButton("Afficher les détails")
+        self.voir.clicked.connect(lambda: self.montrer_details(not self.details.isVisible()))
+        self.voir.setVisible(False)
+        self.annuler = QPushButton("Annuler")
+        self.annuler.clicked.connect(self.close)
+        self.valider = QPushButton("Installer")
+        self.valider.setDefault(True)
+        self.valider.clicked.connect(self.demarrer)
+        boutons = QHBoxLayout()
+        boutons.addWidget(self.voir)
+        boutons.addStretch(1)
+        boutons.addWidget(self.annuler)
+        boutons.addWidget(self.valider)
+
+        page = QVBoxLayout(self)
+        page.setContentsMargins(22, 22, 22, 18)
+        page.setSpacing(14)
+        for element in (haut, self.etat, self.barre, self.details, boutons):
+            page.addLayout(element) if isinstance(element, QHBoxLayout) else page.addWidget(element)
+
+    def montrer_details(self, oui):
+        self.details.setVisible(oui)
+        self.voir.setText("Masquer les détails" if oui else "Afficher les détails")
+        self.adjustSize()
+
+    def demarrer(self):
+        self.valider.setVisible(False)
+        self.voir.setVisible(True)
+        self.barre.setRange(0, 0)  # barre animée tant que la durée est inconnue
+        self.barre.setVisible(True)
+        self.etat.setText("Démarrage de l'installation…" if self.fichier else "Démarrage d'Android…")
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("PONTIS_GUI", "1")
+        env.insert("PONTIS_TERM", "1")
+        self.processus = QProcess(self)
+        self.processus.setProcessEnvironment(env)
+        self.processus.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.processus.readyReadStandardOutput.connect(self.lire)
+        self.processus.finished.connect(self.finir)
+        self.processus.errorOccurred.connect(self.panne)
+        commande = [os.path.join(ICI, "pontis-ouvrir"), self.fichier] if self.fichier else [os.path.join(ICI, "pontis-android")]
+        # setsid : tout le groupe peut être arrêté avec le bouton Annuler.
+        self.processus.start("setsid", ["--wait"] + commande)
+
+    def lire(self, fin=False):
+        self.tampon += bytes(self.processus.readAllStandardOutput()).decode("utf-8", "replace")
+        morceaux = re.split(r"[\r\n]", self.tampon)
+        self.tampon = "" if fin else morceaux.pop()
+        for ligne in morceaux:
+            self.traiter(ligne)
+
+    def traiter(self, ligne):
+        if not ligne.strip():
+            return
+        marque, _, texte = ligne.partition(" ")
+        if marque == "@@ETAPE":
+            self.etat.setText(texte)
+            self.barre.setRange(0, 0)
+        elif marque in ("@@OK", "@@DOUTE", "@@ERREUR"):
+            if not (self.resultat and self.resultat[0] == "@@ERREUR"):  # la première erreur compte
+                self.resultat = (marque, texte)
+        else:
+            mesure = re.search(r"\[Downloading\]\s+([\d.]+) MB/([\d.]+) MB", ligne)
+            if mesure and float(mesure[2]) > 0:
+                self.barre.setRange(0, 100)
+                self.barre.setValue(min(100, int(100 * float(mesure[1]) / float(mesure[2]))))
+                self.etat.setText(f"Téléchargement d'Android : {mesure[1]} Mo sur {mesure[2]} Mo")
+            else:
+                self.details.appendPlainText(re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", ligne))
+
+    def panne(self, erreur):
+        if erreur == QProcess.ProcessError.FailedToStart:
+            self.resultat = ("@@ERREUR", "Impossible de lancer l'installation.")
+            self.finir(1)
+
+    def finir(self, code, *_):
+        self.lire(fin=True)
+        if self.resultat is None:
+            self.resultat = ("@@OK", "Terminé.") if code == 0 else ("@@ERREUR", "L'installation a échoué. Voir les détails.")
+        marque, texte = self.resultat
+        signe, couleur = {"@@OK": ("✓", "#1f9d55"), "@@DOUTE": ("?", "#b7791f"), "@@ERREUR": ("✗", "#c53030")}[marque]
+        self.etat.setText(f"{signe}  {texte}")
+        self.etat.setStyleSheet(f"color: {couleur}; font-weight: bold;")
+        self.barre.setRange(0, 100)
+        self.barre.setValue(100)
+        self.barre.setVisible(marque == "@@OK")
+        self.annuler.setText("Fermer")
+        if marque == "@@ERREUR":
+            self.montrer_details(True)
+
+    def closeEvent(self, evenement):
+        if self.processus and self.processus.state() != QProcess.ProcessState.NotRunning:
+            self.processus.finished.disconnect()
+            try:
+                os.killpg(self.processus.processId(), signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                self.processus.terminate()
+            self.processus.waitForFinished(3000)
+        evenement.accept()
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setDesktopFileName("pontis-ouvrir")
+    arguments = app.arguments()[1:]
+    if arguments == ["--android"]:
+        fenetre = Fenetre()
+        fenetre.demarrer()
+    elif len(arguments) == 1 and os.path.isfile(arguments[0]):
+        fenetre = Fenetre(os.path.abspath(arguments[0]))
+    else:
+        sys.exit("Usage : pontis-installer FICHIER | --android")
+    fenetre.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()
