@@ -33,6 +33,15 @@ Seul l'aiguillage des fichiers a été testé, avec de fausses commandes.
 
 Prévoyez environ 40 Go libres. Résultat dans `out/`.
 
+## Les autres projets de l'auteur
+
+- **Wafari**, navigateur pour Windows : https://github.com/Gmo657/wafari
+- **Le hub** qui rassemble les jeux : https://gmo657.github.io/
+- **Neon Snake** : https://gmo657.github.io/neon-snake/
+- **Neon Rift** : https://gmo657.github.io/neon-rift/
+- **HTML Front** : https://gmo657.github.io/html-front/
+- **Sky Hopper 3D**, **le quiz** et **le banc des langages** : accessibles depuis le hub
+
 ## Essayer
 
 Testez d'abord dans une machine virtuelle (VirtualBox, virt-manager) avec 4 Go de RAM ou plus.
@@ -41,5 +50,6 @@ Pour une clé USB : balenaEtcher ou Ventoy.
 
 - Avec le noyau `perso`, désactivez **Secure Boot** (le noyau n'est pas signé).
 - Session Wayland obligatoire : c'est le choix par defaut, et les .apk ne marchent pas en X11.
+- Claviers suisses et portugais, bascule par Alt+Maj.
 - Waydroid fonctionne sous Wayland, et mal dans certaines machines virtuelles ou avec NVIDIA.
 - Les couches de compatibilité ne sont pas des bacs à sable : un .exe malveillant peut toucher vos fichiers.
