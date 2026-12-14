@@ -12,14 +12,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - name: Compiler
+      - name: Build
         shell: pwsh
         run: |
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ `
             /out:PontisBuilder.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll builder\PontisBuilder.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Start-Process .\PontisBuilder.exe -ArgumentList '--capture', "$PWD\capture.png" -Wait
-      - name: Test réel (télécharge la release et crée l'ISO)
+      - name: Real test (downloads the release and builds the ISO)
         shell: pwsh
         run: |
           $d = "$env:RUNNER_TEMP\essai"; New-Item -ItemType Directory $d | Out-Null
@@ -29,7 +29,7 @@ jobs:
           if (-not (Select-String -Path "$d\resultat.txt" -Pattern 'verified|vérifiée' -Quiet)) { exit 1 }
           if (Select-String -Path "$d\resultat.txt" -Pattern 'NOT|NON' -CaseSensitive -Quiet) { exit 1 }
           Get-Item "$d\pontis-os-amd64.iso" | Format-List Name, Length
-      - name: Ajouter à la dernière release
+      - name: Add to the latest release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
