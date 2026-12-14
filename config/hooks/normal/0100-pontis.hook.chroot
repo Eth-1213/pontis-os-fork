@@ -26,12 +26,12 @@ grep -q '^fr_CH.UTF-8 UTF-8' /etc/locale.gen || echo 'fr_CH.UTF-8 UTF-8' >> /etc
 locale-gen
 update-locale LANG=fr_CH.UTF-8 LANGUAGE=fr_CH:fr
 
-# Claviers : suisse-français par défaut, portugais en option, bascule par Alt+Maj.
+# Claviers : suisse-français par défaut, portugais disponible dans les paramètres.
 cat > /etc/default/keyboard <<'EOF'
 XKBMODEL="pc105"
 XKBLAYOUT="ch,pt"
 XKBVARIANT="fr,"
-XKBOPTIONS="grp:alt_shift_toggle"
+XKBOPTIONS=""
 BACKSPACE="guess"
 EOF
 dpkg-reconfigure -f noninteractive keyboard-configuration || true

@@ -58,7 +58,6 @@ No terminal: a window asks for confirmation, shows progress and tells you whethe
 Start in a virtual machine (VirtualBox, virt-manager) with 4 GB of RAM or more (8 GB to try Android in the live session). For a USB stick, use balenaEtcher or Ventoy. The Calamares installer is included.
 
 - 🪟 Android needs a Wayland session (the default). It may fail in some virtual machines or with NVIDIA cards.
-- ⌨️ Swiss and Portuguese keyboard layouts, switch with Alt+Shift.
 - 🛡️ Compatibility layers are not sandboxes: a malicious `.exe` can touch your files.
 
 ## 🛠️ Build it yourself
