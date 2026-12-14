@@ -12,8 +12,8 @@ L'ISO dépasse la limite de 2 Go de GitHub : elle est découpée en morceaux. T�
 Vérifiez ensuite l'empreinte SHA-256 (`certutil -hashfile pontis-os-amd64.iso SHA256` sous Windows).
 
 ## Nouveautés
-- Une fenêtre d'installation avec barre de progression remplace le terminal.
-- Le démarrage d'Android s'affiche dans la même fenêtre.
+- Seul le noyau signé de Debian est utilisé.
+- Le clavier ne change plus avec Alt+Maj ; le portugais reste disponible dans les paramètres.
 
 ## À savoir
 Version d'essai : sa construction est automatique, mais elle n'a pas été démarrée ni testée sur une vraie machine. Android reste dépendant de la carte graphique ; le support macOS est très limité.
