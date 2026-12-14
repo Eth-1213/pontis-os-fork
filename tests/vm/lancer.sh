@@ -1,10 +1,10 @@
 #!/bin/bash
 # Démarre l'ISO dans QEMU/KVM, exécute invite.sh dans l'invité et prend des captures d'écran.
 set -euo pipefail
-iso=$1; ici=$(cd "$(dirname "$0")" && pwd); mkdir -p resultats; t=$(mktemp -d)
+iso=$1; invite=${2:-invite.sh}; ici=$(cd "$(dirname "$0")" && pwd); mkdir -p resultats; t=$(mktemp -d)
 xorriso -osirrox on -indev "$iso" -extract /live "$t/live" >/dev/null 2>&1
 noyau=$(ls "$t"/live/vmlinuz* | head -n1); initrd=$(ls "$t"/live/initrd* | head -n1)
-{ cat "$ici/invite.sh"; echo; } > "$t/script.img"; truncate -s 1M "$t/script.img"
+{ cat "$ici/$invite"; echo; } > "$t/script.img"; truncate -s 1M "$t/script.img"
 
 qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 12G -cdrom "$iso" \
   -kernel "$noyau" -initrd "$initrd" \
@@ -21,6 +21,9 @@ import socket, sys, time
 s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); time.sleep(0.3)
 s.sendall(f"screendump {sys.argv[2]} -f png\n".encode()); time.sleep(1.5)
 PY
+  # Garde sous son nom la dernière capture prise pendant une étape « CAPTURE nom ».
+  nom=$(grep -a "^=== CAPTURE" resultats/console.log | tail -n 1 | awk '{print $3}' || true)
+  [ -z "$nom" ] || cp "resultats/ecran-$(printf %02d $n).png" "resultats/$nom.png" || true
   grep -a "=== " resultats/console.log | tail -n 1 || true
 done
 kill $q 2>/dev/null || true

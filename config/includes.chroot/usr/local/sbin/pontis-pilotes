@@ -1,0 +1,5 @@
+#!/bin/sh
+# Installe les firmwares manquants, seulement si « Détection automatique » a été cochée.
+command -v isenkram-autoinstall-firmware >/dev/null || exit 0
+timeout 600 isenkram-autoinstall-firmware || true
+update-initramfs -u

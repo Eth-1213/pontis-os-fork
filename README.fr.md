@@ -69,7 +69,7 @@ Pontis OS est distribué sous GNU GPLv3. Il assemble des projets libres, chacun 
 | Podman | moteur de conteneurs | Apache-2.0 |
 | Flatpak et Flathub | applications isolées | LGPL-2.1+ (Flathub est un service tiers) |
 | 7-Zip | extraction des .dmg et .pkg | LGPL-2.1+, avec la restriction unRAR |
-| Firefox ESR | navigateur | MPL-2.0 |
+| Firefox ESR / Chromium (en option) | navigateur, choisi dans l'installateur | MPL-2.0 / BSD |
 | Darling | couche macOS, non incluse | GPL-3.0 |
 
 Aucun de ces projets n'est affilié à Pontis OS et aucun ne cautionne cette distribution. Android et les autres marques citées appartiennent à leurs propriétaires.
@@ -77,7 +77,7 @@ Aucun de ces projets n'est affilié à Pontis OS et aucun ne cautionne cette dis
 ## Essayer
 
 Testez d'abord dans une machine virtuelle (VirtualBox, virt-manager) avec 4 Go de RAM ou plus.
-Session live : utilisateur `user`, mot de passe `live`. L'installateur Calamares est inclus.
+Session live : utilisateur `user`, mot de passe `live`. L'installateur Calamares est inclus ; sa page « Pilotes et logiciels » (connexion Internet nécessaire) propose des pilotes, un navigateur et des applications. Aucun navigateur n'est installé d'office.
 Pour une clé USB : balenaEtcher ou Ventoy.
 
 - Session Wayland obligatoire : c'est le choix par défaut, et les .apk ne marchent pas en X11.

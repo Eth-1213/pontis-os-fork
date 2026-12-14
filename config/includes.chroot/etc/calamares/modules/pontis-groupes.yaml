@@ -1,0 +1,153 @@
+[
+ {
+  "name": "Pilotes",
+  "description": "Matériel de cet ordinateur",
+  "expanded": true,
+  "selected": false,
+  "critical": false,
+  "subgroups": [
+   {
+    "name": "Détection automatique",
+    "description": "Cherche les firmwares manquants pour le matériel détecté",
+    "selected": true,
+    "critical": false,
+    "packages": [
+     "isenkram-cli"
+    ]
+   },
+   {
+    "name": "Carte graphique NVIDIA",
+    "description": "Pilote officiel. Désactivez Secure Boot, sinon risque d'écran noir",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "linux-headers-amd64",
+     "nvidia-driver",
+     "nvidia-driver-libs:i386",
+     "nvidia-settings"
+    ]
+   },
+   {
+    "name": "Wi-Fi Broadcom",
+    "description": "Pour les cartes Broadcom non reconnues",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "linux-headers-amd64",
+     "broadcom-sta-dkms"
+    ]
+   },
+   {
+    "name": "Imprimantes",
+    "description": "Pilotes d'imprimantes, dont HP",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "printer-driver-all",
+     "hplip"
+    ]
+   },
+   {
+    "name": "Lecteur d'empreintes",
+    "description": "Connexion par empreinte digitale",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "fprintd",
+     "libpam-fprintd"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Navigateur web",
+  "description": "Aucun navigateur n'est installé d'office",
+  "expanded": true,
+  "selected": false,
+  "critical": false,
+  "subgroups": [
+   {
+    "name": "Firefox",
+    "description": "Firefox ESR en français",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "firefox-esr",
+     "firefox-esr-l10n-fr"
+    ]
+   },
+   {
+    "name": "Chromium",
+    "description": "Navigateur libre à la base de Chrome",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "chromium",
+     "chromium-l10n"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Logiciels",
+  "description": "À choisir selon vos besoins",
+  "expanded": true,
+  "selected": false,
+  "critical": false,
+  "subgroups": [
+   {
+    "name": "Bureautique",
+    "description": "LibreOffice en français",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "libreoffice",
+     "libreoffice-l10n-fr",
+     "libreoffice-plasma"
+    ]
+   },
+   {
+    "name": "Lecteur multimédia",
+    "description": "VLC",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "vlc"
+    ]
+   },
+   {
+    "name": "Création",
+    "description": "GIMP, Inkscape, Kdenlive, OBS Studio",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "gimp",
+     "inkscape",
+     "kdenlive",
+     "obs-studio"
+    ]
+   },
+   {
+    "name": "Jeux",
+    "description": "Lutris, GameMode et Luanti",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "lutris",
+     "gamemode",
+     "luanti"
+    ]
+   },
+   {
+    "name": "Messagerie",
+    "description": "Thunderbird en français",
+    "selected": false,
+    "critical": false,
+    "packages": [
+     "thunderbird",
+     "thunderbird-l10n-fr"
+    ]
+   }
+  ]
+ }
+]

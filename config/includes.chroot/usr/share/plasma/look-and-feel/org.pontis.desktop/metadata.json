@@ -1,0 +1,5 @@
+{
+ "KPlugin": {"Id": "org.pontis.desktop", "Name": "Pontis", "Description": "Thème de Pontis OS", "License": "GPL-3.0"},
+ "KPackageStructure": "Plasma/LookAndFeel",
+ "X-Plasma-APIVersion": "2"
+}

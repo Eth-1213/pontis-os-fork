@@ -1,0 +1,89 @@
+#!/bin/sh
+set -e
+export DEBIAN_FRONTEND=noninteractive
+
+# Bibliothèques 32 bits pour les jeux et logiciels Windows
+apt-get install -y libvulkan1:i386 mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386 libpulse0:i386 \
+  gstreamer1.0-plugins-good:i386 gstreamer1.0-libav:i386
+
+# Wine Mono (.NET) et Gecko, pour ne rien avoir à télécharger au premier lancement.
+# L'empreinte doit être celle que Wine connaît lui-même (dans appwiz.cpl).
+addon() { # dossier, url
+  mkdir -p "/usr/share/wine/$1"
+  f="/usr/share/wine/$1/${2##*/}"
+  if wget -q -O "$f" "$2" && grep -rqa "$(sha256sum "$f" | cut -d' ' -f1)" /usr/lib/x86_64-linux-gnu/wine /usr/lib/i386-linux-gnu/wine; then
+    echo "Wine : ${2##*/} ajouté et vérifié"
+  else
+    rm -f "$f"; echo "AVERTISSEMENT : ${2##*/} non ajouté"
+  fi
+}
+addon mono  https://dl.winehq.org/wine/wine-mono/9.4.0/wine-mono-9.4.0-x86.msi
+addon gecko https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86.msi
+addon gecko https://dl.winehq.org/wine/wine-gecko/2.47.4/wine-gecko-2.47.4-x86_64.msi
+
+# Aucun navigateur d'office.
+for p in firefox-esr konqueror chromium; do
+  if dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'ok installed'; then
+    echo "Navigateur encore présent : $p" >&2; apt-cache rdepends --installed "$p" >&2; exit 1
+  fi
+done
+
+# Chaque paquet proposé dans l'installateur doit exister.
+apt-get update
+python3 - <<'PY'
+import json, subprocess, sys
+def paquets(groupes):
+    for g in groupes:
+        yield from g.get("packages", [])
+        yield from paquets(g.get("subgroups", []))
+manquants = [p for p in dict.fromkeys(paquets(json.load(open("/etc/calamares/modules/pontis-groupes.yaml"))))
+             if "Candidate: (none)" in (r := subprocess.run(["apt-cache", "policy", p], capture_output=True,
+                text=True, env={"LANG": "C"}).stdout) or not r]
+if manquants:
+    sys.exit("Paquets introuvables : " + " ".join(manquants))
+PY
+
+# Page « Pilotes et logiciels » dans Calamares.
+test -d /usr/lib/x86_64-linux-gnu/calamares/modules/netinstall
+python3 - <<'PY'
+import pathlib, re
+f = pathlib.Path("/etc/calamares/settings.conf")
+s = f.read_text()
+instances = """- id: logiciels
+  module: netinstall
+  config: pontis-logiciels.conf
+- id: reseau
+  module: shellprocess
+  config: pontis-reseau.conf
+- id: sources
+  module: shellprocess
+  config: pontis-sources.conf
+- id: pilotes
+  module: shellprocess
+  config: pontis-pilotes.conf
+"""
+if re.search(r"^instances:\s*$", s, re.M):
+    s = re.sub(r"^instances:\s*\n", "instances:\n" + instances, s, count=1, flags=re.M)
+else:
+    s = s.replace("sequence:", "instances:\n" + instances + "\nsequence:", 1)
+# Nouvelle page, après la création de l'utilisateur.
+s, n1 = re.subn(r"^(\s*)- users\n(\s*)- summary", r"\1- users\n\1- netinstall@logiciels\n\2- summary", s, count=1, flags=re.M)
+# Les paquets s'installent une fois les dépôts en ligne en place.
+s, n2 = re.subn(r"^\s*- packages\n", "", s, count=1, flags=re.M)
+s, n3 = re.subn(r"^(\s*)- sources-final\n",
+                r"\1- sources-final\n\1- shellprocess@sources\n\1- shellprocess@reseau\n\1- packages\n\1- shellprocess@pilotes\n",
+                s, count=1, flags=re.M)
+print(s)
+assert (n1, n2, n3) == (1, 1, 1), ("séquence Calamares inattendue", n1, n2, n3)
+f.write_text(s)
+p = pathlib.Path("/etc/calamares/modules/packages.conf")
+c = re.sub(r"^update_db:.*\n", "", p.read_text(), flags=re.M) + "\nupdate_db: true\n"
+print(c)
+p.write_text(c)
+PY
+
+# Identité du bureau Pontis (thème global, couleurs, disposition au premier démarrage)
+kde() { kwriteconfig6 --file "/etc/xdg/$1" --group "$2" --key "$3" "$4"; }
+kde kdeglobals KDE LookAndFeelPackage org.pontis.desktop
+kde kdeglobals General ColorScheme Pontis
+kde ksplashrc KSplash Theme org.pontis.desktop

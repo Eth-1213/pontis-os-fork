@@ -32,7 +32,7 @@ find config/bootloaders -name 'splash*' -print | while read -r f; do
 done
 # Depuis Windows, les droits d'exécution et les fins de ligne peuvent se perdre.
 find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' -exec sed -i 's/\r$//' {} +
-chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/*
+chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
 lb build
 iso=$(ls ./*.iso | head -n1)
 cp "$iso" "$SRC/out/pontis-os-amd64.iso"

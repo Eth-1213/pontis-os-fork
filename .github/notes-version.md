@@ -12,8 +12,10 @@ L'ISO dépasse la limite de 2 Go de GitHub : elle est découpée en morceaux. T�
 Vérifiez ensuite l'empreinte SHA-256 (`certutil -hashfile pontis-os-amd64.iso SHA256` sous Windows).
 
 ## Nouveautés
-- Seul le noyau signé de Debian est utilisé.
-- Le clavier ne change plus avec Alt+Maj ; le portugais reste disponible dans les paramètres.
+- Page « Pilotes et logiciels » dans l'installateur (connexion Internet nécessaire).
+- Aucun navigateur web d'office : Firefox ou Chromium au choix à l'installation.
+- Plus de composants pour Wine (32 bits, Vulkan, polices, .NET) et pour Android.
+- Bureau à l'identité de Pontis : couleurs, barre du haut, quai flottant, écran d'ouverture ; mémoire compressée (zram).
 
 ## À savoir
 Version d'essai : sa construction est automatique, mais elle n'a pas été démarrée ni testée sur une vraie machine. Android reste dépendant de la carte graphique ; le support macOS est très limité.

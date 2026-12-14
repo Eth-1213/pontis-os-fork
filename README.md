@@ -55,7 +55,7 @@ No terminal: a window asks for confirmation, shows progress and tells you whethe
 
 ## 💻 Try it
 
-Start in a virtual machine (VirtualBox, virt-manager) with 4 GB of RAM or more (8 GB to try Android in the live session). For a USB stick, use balenaEtcher or Ventoy. The Calamares installer is included.
+Start in a virtual machine (VirtualBox, virt-manager) with 4 GB of RAM or more (8 GB to try Android in the live session). For a USB stick, use balenaEtcher or Ventoy. The Calamares installer is included; its "Drivers and software" page (Internet required) offers extra drivers, a web browser and applications. No web browser is preinstalled.
 
 - 🪟 Android needs a Wayland session (the default). It may fail in some virtual machines or with NVIDIA cards.
 - 🛡️ Compatibility layers are not sandboxes: a malicious `.exe` can touch your files.
@@ -93,7 +93,7 @@ Pontis OS is distributed under the GNU GPLv3. It assembles free software project
 | Podman | Container engine | Apache-2.0 |
 | Flatpak and Flathub | Sandboxed apps | LGPL-2.1+ (Flathub is a third-party service) |
 | 7-Zip | `.dmg` and `.pkg` extraction | LGPL-2.1+, with the unRAR restriction |
-| Firefox ESR | Web browser | MPL-2.0 |
+| Firefox ESR / Chromium (optional) | Web browser, chosen in the installer | MPL-2.0 / BSD |
 | Darling | macOS layer, not included | GPL-3.0 |
 
 The ISO also contains some non-free hardware firmware. None of these projects is affiliated with or endorses Pontis OS. Android and other trademarks belong to their owners.

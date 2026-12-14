@@ -183,3 +183,127 @@ for y, rangee in zip((30, 160, 290), rangees):
     for i, chemin in enumerate(rangee):
         c += image(chemin, 20 + i * 108, y, 96, 96)
 png(svg(1000, 400, c), R / "artwork/apercu.png", 1000, 400)
+
+# Identité du bureau : couleurs, thème global, disposition, écran d'ouverture, terminal
+def rvb(h): return ",".join(str(int(h[i:i+2], 16)) for i in (1, 3, 5))
+TEXTE, GRIS, ROUGE, VERT = "#e8eef9", "#93a1bd", "#ff6b6b", "#59d98e"
+
+def groupe(nom, fond, alt, texte=TEXTE):
+    return (f"[{nom}]\nBackgroundNormal={rvb(fond)}\nBackgroundAlternate={rvb(alt)}\n"
+            f"DecorationFocus={rvb(TURQ)}\nDecorationHover={rvb(TURQ)}\nForegroundNormal={rvb(texte)}\n"
+            f"ForegroundActive={rvb(TURQ)}\nForegroundInactive={rvb(GRIS)}\nForegroundLink={rvb(TURQ)}\n"
+            f"ForegroundVisited={rvb('#a99bff')}\nForegroundNegative={rvb(ROUGE)}\n"
+            f"ForegroundNeutral={rvb(OR)}\nForegroundPositive={rvb(VERT)}\n\n")
+
+ecrire(I / "usr/share/color-schemes/Pontis.colors",
+       "[General]\nName=Pontis\nColorScheme=Pontis\n\n"
+       + groupe("Colors:View", "#0e1830", "#13203c")
+       + groupe("Colors:Window", "#14213d", "#1a294a")
+       + groupe("Colors:Button", "#1e2f55", "#263a66")
+       + groupe("Colors:Selection", TURQ, "#259e93", NUIT)
+       + groupe("Colors:Tooltip", "#1a294a", "#14213d")
+       + groupe("Colors:Header", "#101b35", "#14213d")
+       + groupe("Colors:Complementary", "#101b35", "#14213d")
+       + f"[WM]\nactiveBackground={rvb('#101b35')}\nactiveForeground={rvb(TEXTE)}\n"
+         f"inactiveBackground={rvb('#14213d')}\ninactiveForeground={rvb(GRIS)}\n")
+
+L = I / "usr/share/plasma/look-and-feel/org.pontis.desktop"
+ecrire(L / "metadata.json", '''{
+ "KPlugin": {"Id": "org.pontis.desktop", "Name": "Pontis", "Description": "Thème de Pontis OS", "License": "GPL-3.0"},
+ "KPackageStructure": "Plasma/LookAndFeel",
+ "X-Plasma-APIVersion": "2"
+}
+''')
+ecrire(L / "contents/defaults", """[kdeglobals][KDE]
+widgetStyle=Breeze
+
+[kdeglobals][General]
+ColorScheme=Pontis
+
+[kdeglobals][Icons]
+Theme=Pontis
+
+[plasmarc][Theme]
+name=default
+
+[kcminputrc][Mouse]
+cursorTheme=breeze_cursors
+
+[kwinrc][org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+
+[ksplashrc][KSplash]
+Theme=org.pontis.desktop
+
+[Wallpaper]
+Image=Pontis
+""")
+# Barre fine en haut (menu, heure, état) et quai flottant en bas.
+ecrire(L / "contents/layouts/org.kde.plasma.desktop-layout.js", """var haut = new Panel;
+haut.location = "top";
+haut.height = 32;
+haut.floating = false;
+haut.addWidget("org.kde.plasma.kickoff");
+haut.addWidget("org.kde.plasma.panelspacer");
+haut.addWidget("org.kde.plasma.digitalclock");
+haut.addWidget("org.kde.plasma.panelspacer");
+haut.addWidget("org.kde.plasma.systemtray");
+
+var quai = new Panel;
+quai.location = "bottom";
+quai.height = 54;
+quai.lengthMode = "fit";
+quai.alignment = "center";
+quai.floating = true;
+quai.hiding = "dodgewindows";
+var taches = quai.addWidget("org.kde.plasma.icontasks");
+taches.currentConfigGroup = ["General"];
+taches.writeConfig("launchers", ["applications:org.kde.dolphin.desktop",
+    "applications:org.kde.discover.desktop", "applications:pontis-android.desktop",
+    "applications:org.kde.konsole.desktop", "applications:systemsettings.desktop"]);
+
+var bureaux = desktops();
+for (var i = 0; i < bureaux.length; i++) {
+    bureaux[i].wallpaperPlugin = "org.kde.image";
+    bureaux[i].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    bureaux[i].writeConfig("Image", "file:///usr/share/wallpapers/Pontis/");
+}
+""")
+ecrire(L / "contents/splash/Splash.qml", f"""import QtQuick
+
+Rectangle {{
+    id: fond
+    color: "{NUIT}"
+    property int stage
+    Column {{
+        anchors.centerIn: parent
+        spacing: 28
+        Image {{
+            anchors.horizontalCenter: parent.horizontalCenter
+            source: "logo.png"
+            width: 160; height: 160
+        }}
+        Rectangle {{
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 240; height: 6; radius: 3
+            color: "{BLEU}"
+            Rectangle {{
+                height: parent.height; radius: 3
+                width: parent.width * Math.min(fond.stage, 6) / 6
+                color: "{TURQ}"
+                Behavior on width {{ NumberAnimation {{ duration: 300 }} }}
+            }}
+        }}
+    }}
+}}
+""")
+png(logo, L / "contents/splash/logo.png", 320, 320)
+
+K = I / "usr/share/konsole"
+fond = "".join(f"[{n}]\nColor={rvb('#0e1830')}\n\n" for n in ("Background", "BackgroundIntense"))
+texte = "".join(f"[{n}]\nColor={rvb(TEXTE)}\n\n" for n in ("Foreground", "ForegroundIntense"))
+teintes = ["#1e2f55", ROUGE, VERT, OR, "#5aa9ff", "#a99bff", TURQ, TEXTE]
+couleurs = "".join(f"[Color{i}{s}]\nColor={rvb(c)}\n\n" for i, c in enumerate(teintes) for s in ("", "Intense"))
+ecrire(K / "Pontis.colorscheme", fond + texte + couleurs + "[General]\nDescription=Pontis\n")
+ecrire(K / "Pontis.profile", "[Appearance]\nColorScheme=Pontis\n\n[General]\nName=Pontis\nParent=FALLBACK/\n")
