@@ -38,19 +38,16 @@ Tout se fait depuis le navigateur, sans rien installer.
 1. Ouvrez l'onglet **Actions** du dépôt.
 2. Dans la liste de gauche, cliquez sur **Construire l'ISO**.
 3. À droite, bouton **Run workflow** : gardez la branche `main`.
-4. Choisissez le noyau :
-   - `debian` : noyau signé de Debian, environ une heure ;
-   - `perso` : noyau compilé avec nos options, plusieurs heures, et Secure Boot devra être désactivé.
-5. Cliquez sur **Run workflow** : la compilation apparaît en haut de la liste, avec un rond orange pendant qu'elle tourne.
-6. Quand le rond devient vert, ouvrez-la et téléchargez l'artefact **pontis-os-iso** tout en bas de la page : il contient l'ISO et son empreinte SHA-256.
+4. Cliquez sur **Run workflow** : la compilation apparaît en haut de la liste, avec un rond orange pendant qu'elle tourne.
+5. Quand le rond devient vert, ouvrez-la et téléchargez l'artefact **pontis-os-iso** tout en bas de la page : il contient l'ISO et son empreinte SHA-256.
 
-En ligne de commande, avec GitHub CLI : `gh workflow run iso.yml -f noyau=debian`.
+En ligne de commande, avec GitHub CLI : `gh workflow run iso.yml`.
 
-À savoir : une compilation peut durer jusqu'à six heures, échouer faute d'espace disque sur le serveur gratuit, et son artefact expire au bout de 90 jours. Cochez **publier** pour créer une release avec l'ISO (le numéro de version vient de `config/includes.chroot/etc/pontis/version`).
+À savoir : une compilation peut durer longtemps, échouer faute d'espace disque sur le serveur gratuit, et son artefact expire au bout de 90 jours. Cochez **publier** pour créer une release avec l'ISO (le numéro de version vient de `config/includes.chroot/etc/pontis/version`).
 
 ## Construire sur une machine Linux avec Docker
 
-    docker run --rm --privileged -e NOYAU=perso -v "$PWD:/src" debian:trixie bash /src/build.sh
+    docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
 
 Prévoyez environ 40 Go libres. Résultat dans `out/`.
 
@@ -83,7 +80,6 @@ Testez d'abord dans une machine virtuelle (VirtualBox, virt-manager) avec 4 Go d
 Session live : utilisateur `user`, mot de passe `live`. L'installateur Calamares est inclus.
 Pour une clé USB : balenaEtcher ou Ventoy.
 
-- Avec le noyau `perso`, désactivez **Secure Boot** (le noyau n'est pas signé).
 - Session Wayland obligatoire : c'est le choix par défaut, et les .apk ne marchent pas en X11.
 - Claviers suisses et portugais, bascule par Alt+Maj.
 - Waydroid fonctionne sous Wayland, et mal dans certaines machines virtuelles ou avec NVIDIA.

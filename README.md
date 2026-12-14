@@ -57,7 +57,6 @@ No terminal: a window asks for confirmation, shows progress and tells you whethe
 
 Start in a virtual machine (VirtualBox, virt-manager) with 4 GB of RAM or more (8 GB to try Android in the live session). For a USB stick, use balenaEtcher or Ventoy. The Calamares installer is included.
 
-- 🔒 With the custom (`perso`) kernel, turn **Secure Boot** off.
 - 🪟 Android needs a Wayland session (the default). It may fail in some virtual machines or with NVIDIA cards.
 - ⌨️ Swiss and Portuguese keyboard layouts, switch with Alt+Shift.
 - 🛡️ Compatibility layers are not sandboxes: a malicious `.exe` can touch your files.
@@ -68,15 +67,13 @@ Start in a virtual machine (VirtualBox, virt-manager) with 4 GB of RAM or more (
 
 | Option | Meaning |
 |---|---|
-| `noyau: debian` | Debian's signed kernel (recommended) |
-| `noyau: perso` | Kernel compiled with our options; takes hours, not yet built successfully |
 | `publier` | Publish a release (version read from `config/includes.chroot/etc/pontis/version`) |
 | `supprimer_anciennes` | Delete older releases after publishing |
 
 **On a Linux machine with Docker** (about 40 GB free, result in `out/`):
 
 ```bash
-docker run --rm --privileged -e NOYAU=debian -v "$PWD:/src" debian:trixie bash /src/build.sh
+docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
 ```
 
 ## 📜 Components and licenses

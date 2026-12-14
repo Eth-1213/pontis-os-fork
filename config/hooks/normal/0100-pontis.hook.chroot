@@ -2,12 +2,6 @@
 set -e
 export DEBIAN_FRONTEND=noninteractive
 
-# Noyau compilé par nos soins (s'il est fourni)
-if [ -d /root/noyau ]; then
-  dpkg -i /root/noyau/*.deb
-  rm -rf /root/noyau
-fi
-
 # Wine 32 bits
 dpkg --add-architecture i386
 apt-get update
