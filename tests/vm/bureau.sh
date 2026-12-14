@@ -10,7 +10,11 @@ echo "=== ETAPE bureau ==="
 for i in $(seq 90); do id user >/dev/null 2>&1 && ls /run/user/$(id -u user)/wayland-? >/dev/null 2>&1 && break; sleep 5; done
 uid=$(id -u user); rt=/run/user/$uid
 socket=$(ls $rt/wayland-? 2>/dev/null | head -n1)
-[ -n "$socket" ] || { echec "pas de session Wayland"; fin; }
+[ -n "$socket" ] || { echec "pas de session Wayland"
+  systemctl list-jobs --no-legend; systemctl --failed --no-legend; loginctl list-sessions --no-legend
+  journalctl -b --no-pager -u sddm -u live-config | tail -n 30
+  journalctl -b --no-pager | grep -iE "sddm|kwin|plasma|autologin|pam_" | tail -n 30
+  cat /etc/sddm.conf /etc/sddm.conf.d/*; sleep 50; fin; }
 sleep 100
 echo "=== CAPTURE bureau ==="
 sleep 100

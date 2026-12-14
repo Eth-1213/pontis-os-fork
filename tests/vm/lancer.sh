@@ -8,7 +8,7 @@ noyau=$(ls "$t"/live/vmlinuz* | head -n1); initrd=$(ls "$t"/live/initrd* | head 
 
 qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 12G -cdrom "$iso" \
   -kernel "$noyau" -initrd "$initrd" \
-  -append 'boot=live components console=ttyS0 systemd.run="/bin/bash /dev/vda"' \
+  -append 'boot=live components console=ttyS0 systemd.run="/usr/bin/systemd-run --no-block /bin/bash /dev/vda" systemd.run_success_action=none' \
   -drive file="$t/script.img",format=raw,if=virtio \
   -vga std -display none -nic user,model=virtio-net-pci \
   -serial file:resultats/console.log -monitor unix:"$t/mon",server,nowait &

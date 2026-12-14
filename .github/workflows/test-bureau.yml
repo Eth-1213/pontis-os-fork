@@ -32,7 +32,10 @@ jobs:
         run: |
           mkdir -p docs
           for n in bureau installateur; do [ -f resultats/$n.png ] && cp resultats/$n.png docs/$n.png; done
-          git add docs
+          dernier=$(ls resultats/ecran-*.png 2>/dev/null | tail -n1)
+          rm -f docs/diagnostic.png
+          if [ ! -f resultats/bureau.png ] && [ -n "$dernier" ]; then cp "$dernier" docs/diagnostic.png; fi
+          git add -A docs
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
