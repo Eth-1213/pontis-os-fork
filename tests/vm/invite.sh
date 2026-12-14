@@ -12,6 +12,7 @@ fin() {
   sync; sleep 3; systemctl poweroff --force --force
 }
 
+systemctl start --no-block graphical.target
 etape "systeme"
 for i in $(seq 60); do id user >/dev/null 2>&1 && break; sleep 5; done
 uname -r; systemd-detect-virt; free -h; df -h /var/lib; lsmod | grep -i binder; ls /dev/binder* /dev/binderfs

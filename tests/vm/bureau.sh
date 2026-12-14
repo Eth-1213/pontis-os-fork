@@ -7,6 +7,8 @@ fin() {
   sync; sleep 3; systemctl poweroff --force --force
 }
 echo "=== ETAPE bureau ==="
+# systemd.run remplace la cible de démarrage : relancer le démarrage normal.
+systemctl start --no-block graphical.target
 for i in $(seq 90); do id user >/dev/null 2>&1 && ls /run/user/$(id -u user)/wayland-? >/dev/null 2>&1 && break; sleep 5; done
 uid=$(id -u user); rt=/run/user/$uid
 socket=$(ls $rt/wayland-? 2>/dev/null | head -n1)
