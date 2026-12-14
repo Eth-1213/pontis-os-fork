@@ -1,16 +1,16 @@
-name: Construire l'ISO
+name: Build the ISO
 on:
   push:
     branches: [main]
     paths: [build.sh, "config/**", "artwork/**", .github/workflows/iso.yml]
   workflow_dispatch:
     inputs:
-      publier:
-        description: "Publier une release avec l'ISO"
+      publish:
+        description: "Publish a release with the ISO"
         type: boolean
         default: false
-      supprimer_anciennes:
-        description: "Après publication, supprimer les anciennes releases"
+      delete_old:
+        description: "After publishing, delete older releases"
         type: boolean
         default: false
 permissions:
@@ -21,17 +21,17 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
-      - name: Libérer de la place
+      - name: Free up disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
-      - name: Construire
+      - name: Build
         run: docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
       - uses: actions/upload-artifact@v7
         with:
           name: pontis-os-iso
           path: out/
           compression-level: 0
-      - name: Publier la release
-        if: ${{ inputs.publier }}
+      - name: Publish the release
+        if: ${{ inputs.publish }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -39,18 +39,18 @@ jobs:
           sudo chown -R "$USER" out
           cd out
           split -b 1900M -d pontis-os-amd64.iso pontis-os-amd64.iso.part
-          # Reprend Pontis Builder de la version précédente.
-          gh release download --pattern PontisBuilder.exe --dir . || { echo "PontisBuilder.exe introuvable : publication annulée." >&2; exit 1; }
+          # Reuses Pontis Builder from the previous release.
+          gh release download --pattern PontisBuilder.exe --dir . || { echo "PontisBuilder.exe not found: publication cancelled." >&2; exit 1; }
           gh release create "$version" PontisBuilder.exe pontis-os-amd64.iso.part* pontis-os-amd64.iso.sha256 \
             --target "$GITHUB_SHA" --title "Pontis OS ${version#v}" --notes-file ../.github/notes-version.md
-      # Exécutée seulement si la publication ci-dessus a réussi.
-      - name: Supprimer les anciennes releases
-        if: ${{ inputs.publier && inputs.supprimer_anciennes }}
+      # Runs only if the publication above succeeded.
+      - name: Delete older releases
+        if: ${{ inputs.publish && inputs.delete_old }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           version="v$(cat config/includes.chroot/etc/pontis/version)"
-          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r ancienne; do
-            [ "$ancienne" = "$version" ] || gh release delete "$ancienne" --yes --cleanup-tag
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r old; do
+            [ "$old" = "$version" ] || gh release delete "$old" --yes --cleanup-tag
           done
