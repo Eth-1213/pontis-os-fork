@@ -74,8 +74,6 @@ vulkan-tools
 dnsmasq-base
 nftables
 lxc
-wl-clipboard
-python3-pyclip
 firmware-misc-nonfree
 firmware-nvidia-graphics
 bluez-firmware
