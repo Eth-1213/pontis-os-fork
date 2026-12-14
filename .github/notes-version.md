@@ -1,25 +1,25 @@
-Debian 13 + KDE Plasma, avec un double-clic unique pour les programmes Windows, Android et d'autres Linux.
+Debian 13 + KDE Plasma, with a single double-click for Windows, Android and other Linux software.
 
-## Télécharger
-**Sous Windows, le plus simple :** téléchargez seulement `PontisBuilder.exe`, double-cliquez, puis « Créer l'ISO ». Il télécharge les morceaux, les réunit et vérifie le résultat. Windows peut avertir que l'éditeur est inconnu (le programme n'est pas signé) : « Informations complémentaires » puis « Exécuter quand même ».
+## Download
+**On Windows, the easy way:** download `PontisBuilder.exe` only, double-click it, then click "Create the ISO". It downloads the parts, joins them and checks the result. Windows may warn that the publisher is unknown (the program is not signed): choose "More info", then "Run anyway".
 
-**À la main :**
-L'ISO dépasse la limite de 2 Go de GitHub : elle est découpée en morceaux. Téléchargez **tous** les fichiers `pontis-os-amd64.iso.part*` puis recollez-les.
+**By hand:**
+The ISO exceeds GitHub's 2 GB limit, so it is split into parts. Download **all** the `pontis-os-amd64.iso.part*` files, then join them.
 
-- Windows (invite de commandes, pas PowerShell) : `copy /b pontis-os-amd64.iso.part00+pontis-os-amd64.iso.part01 pontis-os-amd64.iso`
-- Linux et macOS : `cat pontis-os-amd64.iso.part* > pontis-os-amd64.iso`
+- Windows (Command Prompt, not PowerShell): `copy /b pontis-os-amd64.iso.part00+pontis-os-amd64.iso.part01 pontis-os-amd64.iso`
+- Linux and macOS: `cat pontis-os-amd64.iso.part* > pontis-os-amd64.iso`
 
-Vérifiez ensuite l'empreinte SHA-256 (`certutil -hashfile pontis-os-amd64.iso SHA256` sous Windows).
+Then check the SHA-256 checksum (`certutil -hashfile pontis-os-amd64.iso SHA256` on Windows).
 
-## Nouveautés
-- Page « Pilotes et logiciels » dans l'installateur (connexion Internet nécessaire).
-- Aucun navigateur web d'office : Firefox ou Chromium au choix à l'installation.
-- Plus de composants pour Wine (32 bits, Vulkan, polices, .NET) et pour Android.
-- Bureau à l'identité de Pontis : couleurs, barre du haut, quai flottant, écran d'ouverture ; mémoire compressée (zram).
+## What's new
+- "Drivers and software" page in the installer (Internet connection required).
+- No web browser installed by default: Firefox or Chromium, chosen at install time.
+- More components for Wine (32-bit, Vulkan, fonts, .NET) and for Android.
+- Desktop with the Pontis identity: colours, top bar, floating dock, boot splash; compressed memory (zram).
 
-## À savoir
-Version d'essai : sa construction est automatique, mais elle n'a pas été démarrée ni testée sur une vraie machine. Android reste dépendant de la carte graphique ; le support macOS est très limité.
+## Good to know
+Preview version: it is built automatically, but it has not been booted or tested on a real machine. Android still depends on the graphics card; macOS support is very limited.
 
-Session live : utilisateur `user`, mot de passe `live`.
+Live session: user `user`, password `live`.
 
-Pontis OS est sous GPL-3.0. Les paquets Debian gardent leurs licences, et leurs sources sont disponibles sur https://sources.debian.org. Certains firmwares ne sont pas libres.
+Pontis OS is under GPL-3.0. Debian packages keep their own licenses, and their sources are available at https://sources.debian.org. Some firmware is not free.
