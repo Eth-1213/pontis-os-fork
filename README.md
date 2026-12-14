@@ -5,10 +5,8 @@
 # Pontis OS
 
 **One Linux desktop, apps from everywhere.**<br>
-Debian 13 + KDE Plasma, with one double-click for Windows, Android and other Linux software.
+Debian 13 + KDE Plasma: a single double-click opens Windows, Android and other Linux software.
 
-[![Latest release](https://img.shields.io/github/v/release/Gmo657/pontis-os?label=download&color=2ec4b6)](https://github.com/Gmo657/pontis-os/releases/latest)
-[![ISO build](https://github.com/Gmo657/pontis-os/actions/workflows/iso.yml/badge.svg)](https://github.com/Gmo657/pontis-os/actions/workflows/iso.yml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-1d3f72)](LICENSE)
 ![Base: Debian 13](https://img.shields.io/badge/base-Debian%2013-a80030)
 
@@ -18,20 +16,11 @@ Debian 13 + KDE Plasma, with one double-click for Windows, Android and other Lin
 
 ![Pontis OS wallpaper](artwork/splash.png)
 
-## ⬇️ Download
+## What it is
 
-**[Get the latest release](https://github.com/Gmo657/pontis-os/releases/latest)**
+Pontis OS is a personal Linux distribution built on Debian 13 with KDE Plasma. The idea is simple: one desktop that runs software written for other systems, with no setup and no compatibility jargon. You double-click a file, Pontis OS picks the right engine, and a plain window tells you what is happening.
 
-| Your computer | What to do |
-|---|---|
-| 🪟 **Windows** | Download `PontisBuilder.exe`, open it and click the single big button. It downloads the parts, joins them and checks the result (about 7 GB free). If Windows warns about an unknown publisher, choose *More info > Run anyway*. |
-| 🐧 **Linux / 🍏 macOS** | Download every `.part*` file, then run `cat pontis-os-amd64.iso.part* > pontis-os-amd64.iso` |
-
-🔑 Live session: user `user`, password `live`.
-
-> **⚠️ Preview release.** The ISO is built automatically and Pontis Builder has been tested on Windows. The system itself (boot, installation, Android apps) was not fully tested before publication. The desktop interface is currently available in French only.
-
-## 🖱️ Double-click anything
+## Double-click anything
 
 | | File | Powered by | What to expect |
 |:-:|---|---|---|
@@ -45,45 +34,18 @@ Debian 13 + KDE Plasma, with one double-click for Windows, Android and other Lin
 | <img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-x-apple-diskimage.svg" width="28" alt="macOS"> | `.dmg`, `.pkg` | 7-Zip + Darling | **Very limited.** Darling is not included; almost no graphical app runs |
 | 📱 | `.ipa` (iPhone) | none | Not supported |
 
-## 📦 A friendly installer
+## Desktop
 
-No terminal: a window asks for confirmation, shows progress and tells you whether it worked.
+Pontis OS has its own identity: its colours, a top bar, a floating dock and a boot splash. The system ships with a Calamares installer, an "Drivers and software" page that adds extra drivers, a browser and applications on request, and compressed memory (zram) for machines with little RAM.
 
-![Installer window: in progress, success and error](docs/fenetre-installation.png)
+## Limits
 
-## 💻 Try it
+- Compatibility layers are not sandboxes: a malicious `.exe` can touch your files.
+- Android needs a Wayland session, and may fail in some virtual machines or with NVIDIA cards.
+- The macOS layer is not included, and the iPhone format is not supported.
+- No web browser is preinstalled: Firefox or Chromium is chosen at install time.
 
-Start in a virtual machine (VirtualBox, virt-manager) with 4 GB of RAM or more (8 GB to try Android in the live session). For a USB stick, use balenaEtcher or Ventoy. The Calamares installer is included; its "Drivers and software" page (Internet required) offers extra drivers, a web browser and applications. No web browser is preinstalled.
-
-- 🤖 Android needs a Wayland session (the default). It may fail in some virtual machines or with NVIDIA cards.
-- 🛡️ Compatibility layers are not sandboxes: a malicious `.exe` can touch your files.
-
-## 🛠️ Build it yourself
-
-**On GitHub, from the browser, nothing to install:**
-
-1. Open the **Actions** tab of the repository.
-2. In the left list, click **Build the ISO**.
-3. On the right, click **Run workflow** and keep the `main` branch.
-4. Click **Run workflow** again: the build appears at the top of the list with an orange dot while it runs.
-5. When the dot turns green, open it and download the **pontis-os-iso** artefact at the bottom of the page: it holds the ISO and its SHA-256 checksum.
-
-From a terminal, with the GitHub CLI: `gh workflow run iso.yml`.
-
-| Option | Meaning |
-|---|---|
-| `publish` | Publish a release (version read from `config/includes.chroot/etc/pontis/version`) |
-| `delete_old` | Delete older releases after publishing |
-
-A build can take a long time, fail for lack of disk space on the free runner, and its artefact expires after 90 days.
-
-**On a Linux machine with Docker** (about 40 GB free, result in `out/`):
-
-```bash
-docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
-```
-
-## 📜 Components and licenses
+## Components and licenses
 
 Pontis OS is distributed under the GNU GPLv3. It assembles free software projects, each under its own license.
 
@@ -93,7 +55,6 @@ Pontis OS is distributed under the GNU GPLv3. It assembles free software project
 | Debian 13 (trixie) | Base system | Free licenses (GPL, LGPL, MIT, Apache-2.0, BSD) |
 | KDE Plasma, SDDM, Konsole, Dolphin | Desktop and tools | GPL-2.0+ and LGPL-2.1+ |
 | Calamares | Installer | GPL-3.0+ |
-| live-build | ISO builder | GPL-3.0+ |
 | Wine | Running `.exe` and `.msi` | LGPL-2.1+ |
 | Waydroid | Android container | GPL-3.0 |
 | Android (AOSP) | Android system image, downloaded on first use | Apache-2.0, with parts under other licenses |
@@ -104,4 +65,4 @@ Pontis OS is distributed under the GNU GPLv3. It assembles free software project
 | Firefox ESR / Chromium (optional) | Web browser, chosen in the installer | MPL-2.0 / BSD |
 | Darling | macOS layer, not included | GPL-3.0 |
 
-The ISO also contains some non-free hardware firmware. None of these projects is affiliated with or endorses Pontis OS. Android and other trademarks belong to their owners.
+Some hardware firmware is not free. None of these projects is affiliated with or endorses Pontis OS. Android and other trademarks belong to their owners.
