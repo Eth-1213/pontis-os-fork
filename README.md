@@ -12,8 +12,6 @@ Debian 13 + KDE Plasma, with one double-click for Windows, Android and other Lin
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-1d3f72)](LICENSE)
 ![Base: Debian 13](https://img.shields.io/badge/base-Debian%2013-a80030)
 
-🇫🇷 [Version française](README.fr.md)
-
 <img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-x-ms-dos-executable.svg" width="56" alt="EXE">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-x-msi.svg" width="56" alt="MSI">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-vnd.android.package-archive.svg" width="56" alt="APK">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-vnd.debian.binary-package.svg" width="56" alt="DEB">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-x-rpm.svg" width="56" alt="RPM">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-x-pontis-pacman.svg" width="56" alt="Arch">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-vnd.flatpak.svg" width="56" alt="Flatpak">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-vnd.appimage.svg" width="56" alt="AppImage">&nbsp;&nbsp;<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-x-apple-diskimage.svg" width="56" alt="macOS">
 
 </div>
@@ -31,7 +29,7 @@ Debian 13 + KDE Plasma, with one double-click for Windows, Android and other Lin
 
 🔑 Live session: user `user`, password `live`.
 
-> **⚠️ Preview release.** The ISO is built automatically and Pontis Builder has been tested on Windows. The system itself (boot, installation, Android apps) was not fully tested before publication. The interface of Pontis OS is currently in French.
+> **⚠️ Preview release.** The ISO is built automatically and Pontis Builder has been tested on Windows. The system itself (boot, installation, Android apps) was not fully tested before publication. The desktop interface is currently available in French only.
 
 ## 🖱️ Double-click anything
 
@@ -57,17 +55,27 @@ No terminal: a window asks for confirmation, shows progress and tells you whethe
 
 Start in a virtual machine (VirtualBox, virt-manager) with 4 GB of RAM or more (8 GB to try Android in the live session). For a USB stick, use balenaEtcher or Ventoy. The Calamares installer is included; its "Drivers and software" page (Internet required) offers extra drivers, a web browser and applications. No web browser is preinstalled.
 
-- 🪟 Android needs a Wayland session (the default). It may fail in some virtual machines or with NVIDIA cards.
+- 🤖 Android needs a Wayland session (the default). It may fail in some virtual machines or with NVIDIA cards.
 - 🛡️ Compatibility layers are not sandboxes: a malicious `.exe` can touch your files.
 
 ## 🛠️ Build it yourself
 
-**On GitHub:** *Actions > Construire l'ISO > Run workflow*.
+**On GitHub, from the browser, nothing to install:**
+
+1. Open the **Actions** tab of the repository.
+2. In the left list, click **Build the ISO**.
+3. On the right, click **Run workflow** and keep the `main` branch.
+4. Click **Run workflow** again: the build appears at the top of the list with an orange dot while it runs.
+5. When the dot turns green, open it and download the **pontis-os-iso** artefact at the bottom of the page: it holds the ISO and its SHA-256 checksum.
+
+From a terminal, with the GitHub CLI: `gh workflow run iso.yml`.
 
 | Option | Meaning |
 |---|---|
-| `publier` | Publish a release (version read from `config/includes.chroot/etc/pontis/version`) |
-| `supprimer_anciennes` | Delete older releases after publishing |
+| `publish` | Publish a release (version read from `config/includes.chroot/etc/pontis/version`) |
+| `delete_old` | Delete older releases after publishing |
+
+A build can take a long time, fail for lack of disk space on the free runner, and its artefact expires after 90 days.
 
 **On a Linux machine with Docker** (about 40 GB free, result in `out/`):
 
@@ -86,9 +94,9 @@ Pontis OS is distributed under the GNU GPLv3. It assembles free software project
 | KDE Plasma, SDDM, Konsole, Dolphin | Desktop and tools | GPL-2.0+ and LGPL-2.1+ |
 | Calamares | Installer | GPL-3.0+ |
 | live-build | ISO builder | GPL-3.0+ |
-| Wine | Windows programs | LGPL-2.1+ |
+| Wine | Running `.exe` and `.msi` | LGPL-2.1+ |
 | Waydroid | Android container | GPL-3.0 |
-| Android (AOSP) | System image downloaded on first use | Apache-2.0, with parts under other licenses |
+| Android (AOSP) | Android system image, downloaded on first use | Apache-2.0, with parts under other licenses |
 | Distrobox | Fedora and Arch containers | GPL-3.0 |
 | Podman | Container engine | Apache-2.0 |
 | Flatpak and Flathub | Sandboxed apps | LGPL-2.1+ (Flathub is a third-party service) |
