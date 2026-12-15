@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Applications Pontis
+Name[fr]=Applications Pontis
+Comment=Installer, ouvrir et désinstaller les applications Windows, Android, Linux…
+Exec=pontis-hub
+Icon=pontis
+Categories=System;Settings;
+Keywords=applications;android;windows;wine;flatpak;installer;

@@ -90,3 +90,4 @@ power-profiles-daemon
 pciutils
 dbus-bin
 wget
+bubblewrap

@@ -1,0 +1,68 @@
+#!/bin/bash
+# Lance un programme dans une enceinte (bubblewrap) : il ne voit pas vos fichiers personnels,
+# seulement son propre dossier de données et ~/Pontis-Partage.
+#   pontis-bac wine ARGS...        (WINEPREFIX doit être défini)
+#   pontis-bac appimage FICHIER
+#   pontis-bac exec NOM -- CMD...  (usage général)
+# PONTIS_BAC_SIMULE=1 : affiche la commande au lieu de l'exécuter.
+set -u
+mode=${1:-}; shift || { echo "usage : pontis-bac wine|appimage|exec …" >&2; exit 2; }
+uid=$(id -u)
+data=${XDG_DATA_HOME:-$HOME/.local/share}; donnees=$data/pontis
+partage=$HOME/Pontis-Partage
+rt=${XDG_RUNTIME_DIR:-/run/user/$uid}
+mkdir -p "$partage" "$donnees"
+
+lectures=()
+case $mode in
+  wine)
+    prefixe=${WINEPREFIX:?WINEPREFIX manquant}
+    nom=$(basename -- "$prefixe")
+    cmd=(/usr/bin/wine "$@")
+    maison=()   # le dossier personnel reste vide, sauf ce qui suit
+    mkdir -p "$prefixe" "$data/applications/wine" "$data/icons/hicolor" "/tmp/.wine-$uid"
+    chmod 700 "/tmp/.wine-$uid"
+    persistant=(--bind "$prefixe" "$prefixe" --bind "$data/applications/wine" "$data/applications/wine"
+                --bind "$data/icons/hicolor" "$data/icons/hicolor" --bind "/tmp/.wine-$uid" "/tmp/.wine-$uid")
+    ;;
+  appimage)
+    f=$(realpath -- "${1:?fichier manquant}"); shift
+    nom=$(basename -- "${f%.*}")
+    cmd=("$f" "$@")
+    mkdir -p "$donnees/home/$nom"
+    persistant=(--bind "$donnees/home/$nom" "$HOME")
+    export APPIMAGE_EXTRACT_AND_RUN=1   # FUSE n'est pas disponible dans l'enceinte
+    ;;
+  exec)
+    nom=${1:?nom manquant}; shift; [ "${1:-}" = -- ] && shift
+    cmd=("$@")
+    mkdir -p "$donnees/home/$nom"
+    persistant=(--bind "$donnees/home/$nom" "$HOME")
+    ;;
+  *) echo "mode inconnu : $mode" >&2; exit 2 ;;
+esac
+mkdir -p "$donnees/cache/$nom"
+
+args=(--ro-bind / / --dev-bind /dev /dev --proc /proc
+      --tmpfs /home --tmpfs /root --tmpfs /tmp --tmpfs "$rt" --dir "$HOME"
+      --unshare-pid --unshare-ipc --unshare-uts --die-with-parent --new-session
+      --setenv PONTIS_BAC 1)
+[ -e "${XDG_CONFIG_HOME:-$HOME/.config}/pontis/sans-reseau/$nom" ] && args+=(--unshare-net)
+# Les fichiers passés en argument (installateur, document) : leur dossier, en lecture seule.
+for a in "${cmd[@]:1}"; do
+  [ -f "$a" ] && lectures+=(--ro-bind "$(dirname -- "$(realpath -- "$a")")" "$(dirname -- "$(realpath -- "$a")")")
+done
+args+=("${lectures[@]}" "${persistant[@]}" --bind "$donnees/cache/$nom" "$HOME/.cache" --bind "$partage" "$partage")
+# Affichage et son : uniquement les prises nécessaires.
+[ -d /tmp/.X11-unix ] && args+=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix)
+for s in "${WAYLAND_DISPLAY:-wayland-0}" pipewire-0 pulse; do
+  [ -e "$rt/$s" ] && args+=(--bind "$rt/$s" "$rt/$s")
+done
+[ -n "${XAUTHORITY:-}" ] && [ -e "$XAUTHORITY" ] && args+=(--ro-bind "$XAUTHORITY" "$XAUTHORITY")
+
+if [ -n "${PONTIS_BAC_SIMULE:-}" ]; then printf '%s\n' bwrap "${args[@]}" -- "${cmd[@]}"; exit 0; fi
+if ! bwrap --ro-bind / / true 2>/dev/null; then
+  echo "Isolation indisponible sur ce système : le programme est lancé sans enceinte." >&2
+  exec env PONTIS_BAC=1 "${cmd[@]}"
+fi
+exec bwrap "${args[@]}" -- "${cmd[@]}"

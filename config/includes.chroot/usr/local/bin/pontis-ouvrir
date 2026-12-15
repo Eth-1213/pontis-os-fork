@@ -48,16 +48,38 @@ dans_boite() {
   rm -f -- "$copie"
 }
 
+# Chaque programme Windows a son propre préfixe Wine, et tourne dans une enceinte (pontis-bac)
+# qui ne voit pas vos fichiers personnels, seulement ~/Pontis-Partage.
+prefixe_windows() {
+  local sain; sain=$(printf '%s' "${nom%.*}" | tr -c 'A-Za-z0-9._-' '_')
+  export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/pontis/wine/$sain"
+  mkdir -p "$WINEPREFIX"
+  python3 -c 'import json,sys; print(json.dumps({"nom": sys.argv[1], "exe": sys.argv[2]}))' \
+    "${nom%.*}" "$fichier" > "$WINEPREFIX/pontis.json"
+}
+# Un programme sans entrée de menu (version portable) : on garde une copie pour pouvoir le relancer.
+apres_windows() {
+  grep -rlqsF -- "$WINEPREFIX" "${XDG_DATA_HOME:-$HOME/.local/share}/applications/wine" 2>/dev/null && return 0
+  [ "${bas##*.}" = exe ] || return 0
+  mkdir -p "$WINEPREFIX/pontis-programme" && cp -f -- "$fichier" "$WINEPREFIX/pontis-programme/" || return 0
+  python3 -c 'import json,sys; print(json.dumps({"nom": sys.argv[1], "exe": sys.argv[2]}))' \
+    "${nom%.*}" "$WINEPREFIX/pontis-programme/$nom" > "$WINEPREFIX/pontis.json"
+}
+
 case "$bas" in
   *.msi)
     confirmer "Installer le programme Windows"
-    etape "Installation Windows en cours : suivez la fenêtre qui s'ouvre."
+    prefixe_windows
+    etape "Installation Windows en cours (isolée) : suivez la fenêtre qui s'ouvre."
     executer wine msiexec /i "$fichier"
+    apres_windows
     ;;
   *.exe)
     confirmer "Lancer le programme Windows"
-    etape "Programme Windows ouvert. Cette fenêtre attend qu'il se ferme."
+    prefixe_windows
+    etape "Programme Windows ouvert (isolé). Cette fenêtre attend qu'il se ferme."
     executer wine start /wait /unix "$fichier"
+    apres_windows
     ;;
   *.apk)
     confirmer "Installer l'application Android"
@@ -93,9 +115,9 @@ case "$bas" in
     etape "Copie de l'application…"
     executer cp -- "$fichier" "$dest/$sain.AppImage"
     chmod +x "$dest/$sain.AppImage"
-    printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s"\nIcon=application-x-executable\n' \
-      "$sain" "$dest/$sain.AppImage" > "$menus/pontis-$sain.desktop"
-    info "AppImage ajoutée au menu."
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=pontis-bac appimage "%s"\nIcon=application-vnd.appimage\nX-Pontis-Source=AppImage\n' \
+      "${sain//_/ }" "$dest/$sain.AppImage" > "$menus/pontis-$sain.desktop"
+    info "AppImage ajoutée au menu (isolée)."
     ;;
   *.dmg|*.pkg)
     confirmer "Ouvrir (expérimental) le fichier macOS"

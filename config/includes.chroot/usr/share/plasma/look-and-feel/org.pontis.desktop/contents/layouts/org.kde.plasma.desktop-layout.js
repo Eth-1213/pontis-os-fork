@@ -18,7 +18,7 @@ quai.hiding = "dodgewindows";
 var taches = quai.addWidget("org.kde.plasma.icontasks");
 taches.currentConfigGroup = ["General"];
 taches.writeConfig("launchers", ["applications:org.kde.dolphin.desktop",
-    "applications:org.kde.discover.desktop", "applications:pontis-android.desktop",
+    "applications:pontis-hub.desktop", "applications:org.kde.discover.desktop", "applications:pontis-android.desktop",
     "applications:org.kde.konsole.desktop", "applications:systemsettings.desktop"]);
 
 var bureaux = desktops();

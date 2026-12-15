@@ -188,10 +188,10 @@ png(svg(1000, 400, c), R / "artwork/apercu.png", 1000, 400)
 def rvb(h): return ",".join(str(int(h[i:i+2], 16)) for i in (1, 3, 5))
 TEXTE, GRIS, ROUGE, VERT = "#e8eef9", "#93a1bd", "#ff6b6b", "#59d98e"
 
-def groupe(nom, fond, alt, texte=TEXTE):
+def groupe(nom, fond, alt, texte=TEXTE, gris=GRIS, lien=TURQ):
     return (f"[{nom}]\nBackgroundNormal={rvb(fond)}\nBackgroundAlternate={rvb(alt)}\n"
             f"DecorationFocus={rvb(TURQ)}\nDecorationHover={rvb(TURQ)}\nForegroundNormal={rvb(texte)}\n"
-            f"ForegroundActive={rvb(TURQ)}\nForegroundInactive={rvb(GRIS)}\nForegroundLink={rvb(TURQ)}\n"
+            f"ForegroundActive={rvb(lien)}\nForegroundInactive={rvb(gris)}\nForegroundLink={rvb(lien)}\n"
             f"ForegroundVisited={rvb('#a99bff')}\nForegroundNegative={rvb(ROUGE)}\n"
             f"ForegroundNeutral={rvb(OR)}\nForegroundPositive={rvb(VERT)}\n\n")
 
@@ -206,6 +206,21 @@ ecrire(I / "usr/share/color-schemes/Pontis.colors",
        + groupe("Colors:Complementary", "#101b35", "#14213d")
        + f"[WM]\nactiveBackground={rvb('#101b35')}\nactiveForeground={rvb(TEXTE)}\n"
          f"inactiveBackground={rvb('#14213d')}\ninactiveForeground={rvb(GRIS)}\n")
+
+# Variante claire
+enc, gr, li = "#14213d", "#5b6b8a", "#12877c"
+def clair(nom, fond, alt, texte=enc): return groupe(nom, fond, alt, texte, gr, li)
+ecrire(I / "usr/share/color-schemes/PontisClair.colors",
+       "[General]\nName=Pontis clair\nColorScheme=PontisClair\n\n"
+       + clair("Colors:View", "#ffffff", "#f1f5fa")
+       + clair("Colors:Window", "#eef2f8", "#e4eaf3")
+       + clair("Colors:Button", "#dfe7f2", "#d2dcea")
+       + clair("Colors:Selection", TURQ, "#259e93", NUIT)
+       + clair("Colors:Tooltip", "#14213d", "#1a294a", "#e8eef9")
+       + clair("Colors:Header", "#e4eaf3", "#eef2f8")
+       + clair("Colors:Complementary", "#14213d", "#1a294a", "#e8eef9")
+       + f"[WM]\nactiveBackground={rvb('#e4eaf3')}\nactiveForeground={rvb(enc)}\n"
+         f"inactiveBackground={rvb('#eef2f8')}\ninactiveForeground={rvb(gr)}\n")
 
 L = I / "usr/share/plasma/look-and-feel/org.pontis.desktop"
 ecrire(L / "metadata.json", '''{
@@ -260,7 +275,7 @@ quai.hiding = "dodgewindows";
 var taches = quai.addWidget("org.kde.plasma.icontasks");
 taches.currentConfigGroup = ["General"];
 taches.writeConfig("launchers", ["applications:org.kde.dolphin.desktop",
-    "applications:org.kde.discover.desktop", "applications:pontis-android.desktop",
+    "applications:pontis-hub.desktop", "applications:org.kde.discover.desktop", "applications:pontis-android.desktop",
     "applications:org.kde.konsole.desktop", "applications:systemsettings.desktop"]);
 
 var bureaux = desktops();

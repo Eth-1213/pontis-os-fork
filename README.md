@@ -34,6 +34,23 @@ Pontis OS is a personal Linux distribution built on Debian 13 with KDE Plasma. T
 | <img src="config/includes.chroot/usr/share/icons/Pontis/scalable/mimetypes/application-x-apple-diskimage.svg" width="28" alt="macOS"> | `.dmg`, `.pkg` | 7-Zip + Darling | **Very limited.** Darling is not included; almost no graphical app runs |
 | 📱 | `.ipa` (iPhone) | none | Not supported |
 
+## Pontis Apps hub
+
+One window lists everything installed on the machine, grouped by origin: Windows, Android, Debian, Fedora, Arch, Flatpak and AppImage. From it you can open or uninstall an application, install a file (click or drop it on the window), switch between a dark and a light theme and pick an accent colour.
+
+## Isolation
+
+| Origin | Isolation |
+|---|---|
+| Windows (Wine) | Own Wine prefix per program, inside a bubblewrap sandbox: no access to your personal files, only to its own data and `~/Pontis-Partage` |
+| AppImage | Same sandbox, with a private home folder |
+| Flatpak | Flatpak sandbox |
+| Android | Separate Waydroid container |
+| Debian packages | None: they are system packages |
+| Fedora and Arch packages | Containers, but your home folder is shared |
+
+The sandbox limits file access; it is not a guarantee against malware (the network is open and the system D-Bus is reachable).
+
 ## Desktop
 
 Pontis OS has its own identity: its colours, a top bar, a floating dock and a boot splash. The system ships with a Calamares installer, an "Drivers and software" page that adds extra drivers, a browser and applications on request, and compressed memory (zram) for machines with little RAM.

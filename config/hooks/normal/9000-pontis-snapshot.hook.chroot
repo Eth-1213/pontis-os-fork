@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+# Liste des paquets présents dans l'image : le hub s'en sert pour ne proposer de désinstaller
+# que ce que l'utilisateur a ajouté lui-même.
+mkdir -p /etc/pontis
+dpkg-query -W -f='${Package}\n' > /etc/pontis/paquets-initiaux
+test -s /etc/pontis/paquets-initiaux
+command -v bwrap >/dev/null

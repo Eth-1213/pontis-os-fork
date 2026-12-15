@@ -1,0 +1,232 @@
+#!/usr/bin/python3
+# Hub des applications de Pontis OS : tout ce qui est installé, quel que soit le système d'origine.
+import os, subprocess, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import apps as inv
+from PyQt6.QtCore import Qt, QThread, QSize, pyqtSignal
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+                             QListWidget, QListWidgetItem, QMessageBox, QProgressDialog, QPushButton,
+                             QTabWidget, QVBoxLayout, QWidget)
+
+ICI = os.path.dirname(os.path.realpath(__file__))
+TOUT = "tout"
+ACCENTS = [("Turquoise", "#2ec4b6"), ("Bleu", "#3b82f6"), ("Ambre", "#f59e0b"),
+           ("Violet", "#8b5cf6"), ("Rose", "#ec4899"), ("Vert", "#22c55e")]
+
+
+def icone(app):
+    for nom in (app.icone, inv.SOURCES[app.source][1]):
+        if nom:
+            i = QIcon(nom) if nom.startswith("/") else QIcon.fromTheme(nom)
+            if not i.isNull():
+                return i
+    return QIcon.fromTheme("application-x-executable")
+
+
+class Analyse(QThread):
+    fini = pyqtSignal(list, list)
+    def run(self):
+        apps, notes = inv.scanner()
+        self.fini.emit(apps, notes)
+
+
+class Retrait(QThread):
+    fini = pyqtSignal(bool, str)
+    def __init__(self, app):
+        super().__init__(); self.app = app
+    def run(self):
+        self.fini.emit(*inv.executer(self.app))
+
+
+class Ligne(QWidget):
+    def __init__(self, app, hub):
+        super().__init__()
+        nom_source, isolation = inv.SOURCES[app.source][0], inv.SOURCES[app.source][2]
+        image = QLabel(); image.setPixmap(icone(app).pixmap(40, 40))
+        titre = QLabel(app.nom); titre.setTextFormat(Qt.TextFormat.PlainText)
+        titre.setStyleSheet("font-weight: bold; font-size: 11pt;")
+        sous = QLabel(f"{nom_source}  ·  {isolation}" + ("  ·  système" if app.systeme else ""))
+        sous.setTextFormat(Qt.TextFormat.PlainText); sous.setStyleSheet("color: gray;")
+        textes = QVBoxLayout(); textes.setSpacing(1); textes.addWidget(titre); textes.addWidget(sous)
+        self.ouvrir = QPushButton("Ouvrir"); self.ouvrir.setEnabled(bool(app.lancer))
+        self.ouvrir.clicked.connect(lambda: hub.lancer(app))
+        self.retirer = QPushButton("Désinstaller"); self.retirer.setEnabled(bool(app.retirer))
+        self.retirer.clicked.connect(lambda: hub.desinstaller(app))
+        ligne = QHBoxLayout(self); ligne.setContentsMargins(8, 6, 8, 6)
+        ligne.addWidget(image); ligne.addLayout(textes, 1)
+        ligne.addWidget(self.ouvrir); ligne.addWidget(self.retirer)
+
+
+class Hub(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.apps, self.notes, self.travail = [], [], None
+        self.setWindowTitle("Applications — Pontis OS")
+        self.setWindowIcon(QIcon.fromTheme("pontis"))
+        self.resize(900, 620)
+
+        self.recherche = QLineEdit(placeholderText="Rechercher une application…", clearButtonEnabled=True)
+        self.recherche.textChanged.connect(self.afficher)
+        self.systeme = QCheckBox("Afficher les applications du système")
+        self.systeme.toggled.connect(self.afficher)
+        installer = QPushButton("Installer un fichier…")
+        installer.clicked.connect(self.choisir_fichier)
+        actualiser = QPushButton("Actualiser")
+        actualiser.clicked.connect(self.actualiser)
+        haut = QHBoxLayout(); haut.addWidget(self.recherche, 1); haut.addWidget(self.systeme)
+        haut.addWidget(actualiser); haut.addWidget(installer)
+
+        self.categories = QListWidget(); self.categories.setFixedWidth(190)
+        self.categories.currentRowChanged.connect(self.afficher)
+        self.liste = QListWidget(); self.liste.setSpacing(2)
+        self.liste.setSelectionMode(QListWidget.SelectionMode.NoSelection)
+        self.note = QLabel(); self.note.setWordWrap(True)
+        self.android = QPushButton("Démarrer Android"); self.android.setVisible(False)
+        self.android.clicked.connect(lambda: subprocess.Popen(["pontis-installer", "--android"]))
+        bas = QHBoxLayout(); bas.addWidget(self.note, 1); bas.addWidget(self.android)
+        centre = QVBoxLayout(); centre.addWidget(self.liste, 1); centre.addLayout(bas)
+        corps = QHBoxLayout(); corps.addWidget(self.categories); corps.addLayout(centre, 1)
+        page = QWidget(); colonne = QVBoxLayout(page); colonne.addLayout(haut); colonne.addLayout(corps, 1)
+
+        onglets = QTabWidget(); onglets.addTab(page, "Applications"); onglets.addTab(self.page_apparence(), "Apparence")
+        racine = QVBoxLayout(self); racine.addWidget(onglets)
+        self.setAcceptDrops(True)
+        self.actualiser()
+
+    # --- inventaire ---
+    def actualiser(self):
+        self.note.setText("Recherche des applications…")
+        self.analyse = Analyse(); self.analyse.fini.connect(self.recu); self.analyse.start()
+
+    def recu(self, apps, notes):
+        self.apps, self.notes = apps, notes
+        self.categories.blockSignals(True)
+        courant = self.categories.currentItem().data(Qt.ItemDataRole.UserRole) if self.categories.currentItem() else TOUT
+        self.categories.clear()
+        elements = [(TOUT, "Toutes", "view-list-icons")] + [(k, v[0], v[1]) for k, v in inv.SOURCES.items()]
+        for cle, nom, ic in elements:
+            n = sum(1 for a in apps if cle == TOUT or a.source == cle)
+            item = QListWidgetItem(QIcon.fromTheme(ic), f"{nom}  ({n})")
+            item.setData(Qt.ItemDataRole.UserRole, cle)
+            self.categories.addItem(item)
+            if cle == courant:
+                self.categories.setCurrentItem(item)
+        if self.categories.currentRow() < 0:
+            self.categories.setCurrentRow(0)
+        self.categories.blockSignals(False)
+        self.afficher()
+
+    def afficher(self, *_):
+        cle = self.categories.currentItem().data(Qt.ItemDataRole.UserRole) if self.categories.currentItem() else TOUT
+        texte = self.recherche.text().strip().lower()
+        self.liste.clear()
+        visibles = [a for a in self.apps if (cle == TOUT or a.source == cle)
+                    and (self.systeme.isChecked() or not a.systeme)
+                    and texte in a.nom.lower()]
+        for a in sorted(visibles, key=lambda a: a.nom.lower()):
+            item = QListWidgetItem(); ligne = Ligne(a, self)
+            item.setSizeHint(QSize(0, ligne.sizeHint().height() + 4))
+            self.liste.addItem(item); self.liste.setItemWidget(item, ligne)
+        android_vide = "android" in self.notes and cle in (TOUT, "android")
+        self.android.setVisible(android_vide)
+        if not visibles:
+            self.note.setText("Aucune application ici. Glissez un fichier dans la fenêtre ou cliquez sur « Installer un fichier… ».")
+        elif android_vide:
+            self.note.setText("Android n'est pas démarré : ses applications n'apparaissent qu'une fois qu'il tourne.")
+        else:
+            self.note.setText(f"{len(visibles)} application(s).")
+
+    # --- actions ---
+    def lancer(self, app):
+        try:
+            subprocess.Popen(app.lancer, start_new_session=True)
+        except OSError as e:
+            QMessageBox.warning(self, "Pontis OS", f"Impossible de lancer {app.nom} : {e}")
+
+    def desinstaller(self, app):
+        if self.travail:
+            return
+        avertissement = ""
+        if app.source in ("windows", "appimage"):
+            avertissement = "\n\nLes données de ce programme seront aussi supprimées."
+        if QMessageBox.question(self, "Désinstaller", f"Désinstaller « {app.nom} » ?{avertissement}") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.attente = QProgressDialog(f"Désinstallation de {app.nom}…", None, 0, 0, self)
+        self.attente.setWindowModality(Qt.WindowModality.WindowModal); self.attente.setMinimumDuration(0)
+        self.attente.setCancelButton(None); self.attente.show()
+        self.travail = Retrait(app); self.travail.fini.connect(lambda ok, t: self.retire(app, ok, t))
+        self.travail.start()
+
+    def retire(self, app, ok, texte):
+        self.attente.close(); self.travail = None
+        if ok:
+            QMessageBox.information(self, "Pontis OS", f"« {app.nom} » a été désinstallée.")
+        else:
+            QMessageBox.warning(self, "Pontis OS", f"La désinstallation a échoué.\n\n{texte[-800:]}")
+        self.actualiser()
+
+    def choisir_fichier(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Installer un fichier", os.path.expanduser("~/Downloads"),
+            "Applications (*.exe *.msi *.apk *.deb *.rpm *.pkg.tar.zst *.pkg.tar.xz *.flatpak *.flatpakref *.AppImage *.dmg *.pkg);;Tous les fichiers (*)")
+        if f:
+            self.installer(f)
+
+    def installer(self, fichier):
+        subprocess.Popen(["pontis-installer", fichier], start_new_session=True)
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        for u in e.mimeData().urls():
+            if u.isLocalFile():
+                self.installer(u.toLocalFile())
+
+    # --- apparence ---
+    def page_apparence(self):
+        page = QWidget(); v = QVBoxLayout(page); v.setContentsMargins(24, 24, 24, 24); v.setSpacing(14)
+        titre = QLabel("Thème"); titre.setStyleSheet("font-size: 14pt; font-weight: bold;")
+        v.addWidget(titre)
+        ligne = QHBoxLayout()
+        for nom, schema in (("Sombre", "Pontis"), ("Clair", "PontisClair")):
+            b = QPushButton(nom); b.clicked.connect(lambda _=False, s=schema: self.appliquer(["plasma-apply-colorscheme", s]))
+            ligne.addWidget(b)
+        ligne.addStretch(1); v.addLayout(ligne)
+        v.addWidget(QLabel("Couleur d'accent"))
+        pastilles = QHBoxLayout()
+        for nom, c in ACCENTS:
+            b = QPushButton(nom); b.setStyleSheet(f"QPushButton {{ border-left: 14px solid {c}; padding: 6px 12px; }}")
+            b.clicked.connect(lambda _=False, c=c: self.appliquer(["plasma-apply-colorscheme", "--accent-color", c]))
+            pastilles.addWidget(b)
+        pastilles.addStretch(1); v.addLayout(pastilles)
+        v.addSpacing(10)
+        dossier = QPushButton("Ouvrir le dossier partagé avec les programmes isolés")
+        dossier.clicked.connect(self.ouvrir_partage)
+        v.addWidget(dossier, 0, Qt.AlignmentFlag.AlignLeft)
+        info = QLabel("Les programmes Windows et les AppImage ne voient que leur propre dossier de données et ce dossier partagé "
+                      "(Pontis-Partage dans votre dossier personnel). Pour leur donner un fichier, copiez-le dedans.")
+        info.setWordWrap(True); info.setStyleSheet("color: gray;"); v.addWidget(info)
+        v.addStretch(1)
+        return page
+
+    def appliquer(self, commande):
+        try:
+            r = subprocess.run(commande, capture_output=True, text=True, timeout=30)
+            if r.returncode != 0:
+                QMessageBox.warning(self, "Pontis OS", f"Impossible d'appliquer ce réglage.\n\n{(r.stdout + r.stderr)[-500:]}")
+        except (OSError, subprocess.SubprocessError) as e:
+            QMessageBox.warning(self, "Pontis OS", f"Impossible d'appliquer ce réglage : {e}")
+
+    def ouvrir_partage(self):
+        d = os.path.expanduser("~/Pontis-Partage"); os.makedirs(d, exist_ok=True)
+        subprocess.Popen(["xdg-open", d], start_new_session=True)
+
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    app.setDesktopFileName("pontis-hub")
+    f = Hub(); f.show()
+    sys.exit(app.exec())

@@ -12,10 +12,9 @@ The ISO exceeds GitHub's 2 GB limit, so it is split into parts. Download **all**
 Then check the SHA-256 checksum (`certutil -hashfile pontis-os-amd64.iso SHA256` on Windows).
 
 ## What's new
-- "Drivers and software" page in the installer (Internet connection required).
-- No web browser installed by default: Firefox or Chromium, chosen at install time.
-- More components for Wine (32-bit, Vulkan, fonts, .NET) and for Android.
-- Desktop with the Pontis identity: colours, top bar, floating dock, boot splash; compressed memory (zram).
+- **Pontis Apps hub**: one window listing every installed application, whichever system it comes from (Windows, Android, Debian, Fedora, Arch, Flatpak, AppImage), with Open and Uninstall buttons. Drop a file on it to install.
+- **Isolation**: Windows programs (one Wine prefix each) and AppImages run in a bubblewrap sandbox that cannot see your personal files, only their own data and the shared `Pontis-Partage` folder.
+- **Theme**: dark or light, with a choice of accent colour, from the hub.
 
 ## Good to know
 Preview version: it is built automatically, but it has not been booted or tested on a real machine. Android still depends on the graphics card; macOS support is very limited.
