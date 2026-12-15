@@ -12,6 +12,7 @@ The ISO exceeds GitHub's 2 GB limit, so it is split into parts. Download **all**
 Then check the SHA-256 checksum (`certutil -hashfile pontis-os-amd64.iso SHA256` on Windows).
 
 ## What's new
+- **NVIDIA**: if an NVIDIA card is detected, the proprietary driver is installed by the installer (offline, packages are on the ISO) so it is ready at first boot. Old cards keep the free driver; with Secure Boot on, the free driver is kept.
 - **Pontis Apps hub**: one window listing every installed application, whichever system it comes from (Windows, Android, Debian, Fedora, Arch, Flatpak, AppImage), with Open and Uninstall buttons. Drop a file on it to install.
 - **Isolation**: Windows programs (one Wine prefix each) and AppImages run in a bubblewrap sandbox that cannot see your personal files, only their own data and the shared `Pontis-Partage` folder.
 - **Theme**: dark or light, with a choice of accent colour, from the hub.

@@ -58,6 +58,9 @@ instances = """- id: logiciels
 - id: sources
   module: shellprocess
   config: pontis-sources.conf
+- id: nvidia
+  module: shellprocess
+  config: pontis-nvidia.conf
 - id: pilotes
   module: shellprocess
   config: pontis-pilotes.conf
@@ -71,7 +74,7 @@ s, n1 = re.subn(r"^(\s*)- users\n(\s*)- summary", r"\1- users\n\1- netinstall@lo
 # Les paquets s'installent une fois les dépôts en ligne en place.
 s, n2 = re.subn(r"^\s*- packages\n", "", s, count=1, flags=re.M)
 s, n3 = re.subn(r"^(\s*)- sources-final\n",
-                r"\1- sources-final\n\1- shellprocess@sources\n\1- shellprocess@reseau\n\1- packages\n\1- shellprocess@pilotes\n",
+                r"\1- sources-final\n\1- shellprocess@sources\n\1- shellprocess@reseau\n\1- packages\n\1- shellprocess@nvidia\n\1- shellprocess@pilotes\n",
                 s, count=1, flags=re.M)
 print(s)
 assert (n1, n2, n3) == (1, 1, 1), ("séquence Calamares inattendue", n1, n2, n3)

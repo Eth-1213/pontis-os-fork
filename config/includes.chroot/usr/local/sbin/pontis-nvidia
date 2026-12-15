@@ -1,0 +1,43 @@
+#!/bin/sh
+# Installe le pilote NVIDIA depuis les paquets embarqués dans le système, si une carte NVIDIA est présente.
+# Appelé par l'installateur (avant le premier démarrage) et, au cas où, au premier démarrage.
+# Variables de test : PONTIS_NVIDIA_DIR, PONTIS_NVIDIA_ETAT, PONTIS_NVIDIA_JOURNAL.
+set -u
+dir=${PONTIS_NVIDIA_DIR:-/usr/share/pontis/nvidia}
+etat=${PONTIS_NVIDIA_ETAT:-/var/lib/pontis}
+mkdir -p "$etat" "$(dirname "${PONTIS_NVIDIA_JOURNAL:-/var/log/pontis-nvidia.log}")"
+exec >>"${PONTIS_NVIDIA_JOURNAL:-/var/log/pontis-nvidia.log}" 2>&1
+echo "=== $(date) ==="
+[ -e "$etat/nvidia-fait" ] && { echo "déjà traité"; exit 0; }
+
+# Une carte NVIDIA (identifiant fabricant 10de) parmi les cartes graphiques ?
+if ! lspci -nn 2>/dev/null | grep -Ei '(vga|3d|display)[^[]*\[03[0-9a-f]{2}\]' | grep -qi '\[10de:'; then
+  echo "pas de carte NVIDIA"; exit 0
+fi
+# Secure Boot refuse les modules non signés : on garde le pilote libre (nouveau), qui fonctionne.
+for f in /sys/firmware/efi/efivars/SecureBoot-*; do
+  [ -e "$f" ] && [ "$(od -An -t u1 -j4 -N1 "$f" | tr -d ' ')" = 1 ] && {
+    echo "Secure Boot activé : pilote libre conservé"; touch "$etat/nvidia-secureboot"; exit 0; }
+done
+
+verdict=$(nvidia-detect 2>&1); echo "$verdict"
+paquet=$(printf '%s\n' "$verdict" | awk '/recommended to install/ {getline; gsub(/ /, ""); print; exit}')
+export DEBIAN_FRONTEND=noninteractive
+case "$paquet" in
+  nvidia-driver)
+    ls "$dir"/*.deb >/dev/null 2>&1 || { echo "paquets embarqués absents"; exit 0; }
+    apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confold "$dir"/*.deb || { echo "ÉCHEC de l'installation"; exit 1; } ;;
+  nvidia-*driver)   # carte ancienne : pilote d'une génération précédente, depuis Internet s'il est disponible
+    apt-get install -y linux-headers-amd64 "$paquet" || { echo "pilote $paquet non installé : pilote libre conservé"; exit 0; } ;;
+  *) echo "pilote libre (nouveau) conservé"; touch "$etat/nvidia-fait"; exit 0 ;;
+esac
+
+# Écran géré par le noyau (Wayland) et mémoire vidéo conservée à la mise en veille.
+cat > /etc/modprobe.d/pontis-nvidia.conf <<FIN
+options nvidia-drm modeset=1 fbdev=1
+options nvidia NVreg_PreserveVideoMemoryAllocations=1
+FIN
+for s in nvidia-suspend nvidia-resume nvidia-hibernate; do systemctl enable "$s.service" 2>/dev/null || true; done
+update-initramfs -u || true
+touch "$etat/nvidia-fait" "$etat/nvidia-installe"
+echo "pilote NVIDIA installé"

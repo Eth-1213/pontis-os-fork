@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Dispatcher
         run: bash tests/test-ouvrir.sh
+      - name: NVIDIA logic
+        run: bash tests/test-nvidia.sh
       - name: Installer window
         env:
           QT_QPA_PLATFORM: offscreen

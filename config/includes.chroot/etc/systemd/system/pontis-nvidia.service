@@ -1,0 +1,13 @@
+[Unit]
+Description=Pilote NVIDIA de Pontis OS (premier démarrage)
+After=local-fs.target network-online.target
+ConditionPathExists=!/run/live/medium
+ConditionPathExists=!/var/lib/pontis/nvidia-fait
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pontis-nvidia
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

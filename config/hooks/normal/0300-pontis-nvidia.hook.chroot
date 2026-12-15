@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y nvidia-detect pciutils mokutil
+apt-cache show firmware-nvidia-gsp >/dev/null 2>&1 && apt-get install -y firmware-nvidia-gsp || echo "firmware-nvidia-gsp absent"
+
+# Le pilote propriétaire est embarqué (téléchargé, pas installé) : l'installation fonctionne sans Internet.
+d=/usr/share/pontis/nvidia
+mkdir -p "$d/partial"
+apt-get install -y --download-only --install-recommends -o Dir::Cache::archives="$d" \
+  nvidia-driver nvidia-kernel-dkms nvidia-settings nvidia-driver-libs:i386 linux-headers-amd64 firmware-nvidia-gsp
+rm -rf "$d/partial" "$d/lock"
+for p in nvidia-driver nvidia-kernel-dkms; do ls "$d"/${p}_*.deb >/dev/null; done
+# Les en-têtes doivent correspondre au noyau installé (sinon le module ne se compile pas).
+v=$(ls /lib/modules | sort -V | tail -n 1)
+[ -d "/usr/src/linux-headers-$v" ] || ls "$d"/linux-headers-${v}_*.deb
+du -sh "$d"
+systemctl enable pontis-nvidia.service

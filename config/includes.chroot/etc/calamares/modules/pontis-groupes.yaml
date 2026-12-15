@@ -17,7 +17,7 @@
    },
    {
     "name": "Carte graphique NVIDIA",
-    "description": "Pilote officiel. Désactivez Secure Boot, sinon risque d'écran noir",
+    "description": "Déjà installé automatiquement si une carte NVIDIA est détectée. À cocher seulement pour le forcer",
     "selected": false,
     "critical": false,
     "packages": [
