@@ -69,7 +69,7 @@ class Hub(QWidget):
         self.recherche = QLineEdit(placeholderText="Rechercher une application…", clearButtonEnabled=True)
         self.recherche.textChanged.connect(self.afficher)
         self.systeme = QCheckBox("Afficher les applications du système")
-        self.systeme.toggled.connect(self.afficher)
+        self.systeme.toggled.connect(lambda *_: self.recu(self.apps, self.notes))
         installer = QPushButton("Installer un fichier…")
         installer.clicked.connect(self.choisir_fichier)
         actualiser = QPushButton("Actualiser")
@@ -106,7 +106,7 @@ class Hub(QWidget):
         self.categories.clear()
         elements = [(TOUT, "Toutes", "view-list-icons")] + [(k, v[0], v[1]) for k, v in inv.SOURCES.items()]
         for cle, nom, ic in elements:
-            n = sum(1 for a in apps if cle == TOUT or a.source == cle)
+            n = sum(1 for a in apps if (cle == TOUT or a.source == cle) and (self.systeme.isChecked() or not a.systeme))
             item = QListWidgetItem(QIcon.fromTheme(ic), f"{nom}  ({n})")
             item.setData(Qt.ItemDataRole.UserRole, cle)
             self.categories.addItem(item)
