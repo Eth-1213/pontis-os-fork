@@ -159,7 +159,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             css = f"""
             window {{ background: #0b1030; }}
             label {{ color: #f4f5ff; text-shadow: 0 2px 18px rgba(5,8,30,.55); }}
-            .geant {{ font-size: 120px; font-weight: 800; }}
+            .geant {{ font-family: "Pacifico", "Dancing Script", cursive; font-size: 110px; font-weight: 400; color: rgba(255,255,255,.9); }}
             .gros {{ font-size: 44px; font-weight: 800; }}
             .titre {{ font-size: 28px; font-weight: 700; }}
             .doux {{ opacity: .78; font-size: 17px; }}
