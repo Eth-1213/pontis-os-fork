@@ -133,6 +133,7 @@ const loader = new GLTFLoader();
 loader.load('modele.glb', (gltf) => {
   const pont = gltf.scene;
   pont.traverse(o => {
+    if (o.isMesh && (o.name === 'Pylones_ancrages' || o.name === 'Arche_Fort_Point_et_viaducs')) { o.visible = false; }
     if (o.isMesh) {
       o.castShadow = true; o.receiveShadow = true;
       const m = o.material;
