@@ -2,13 +2,14 @@
 import re
 
 DEFAUT = "en"
-LANGUES = [("Français", "fr"), ("English", "en"), ("Deutsch", "de"), ("Español", "es"), ("Italiano", "it"), ("Português", "pt")]
-REGIONS_CODES = ["FR", "BE", "CH", "CA", "LU", "DE", "AT", "ES", "IT", "PT", "GB", "IE", "US", "MX", "BR"]
+LANGUES = [("Français", "fr"), ("English", "en"), ("Deutsch", "de"), ("Español", "es"), ("Italiano", "it"), ("Português", "pt"),
+           ("Svenska", "sv"), ("Русский", "ru")]
+REGIONS_CODES = ["FR", "BE", "CH", "CA", "LU", "DE", "AT", "ES", "IT", "PT", "GB", "IE", "US", "MX", "BR", "SE", "RU"]
 
 # Bouton de l'écran d'accueil : dans la langue du mot qui s'écrit, comme sur un Mac.
 # Un seul mot par langue disponible, et jamais deux fois le même mot (ni salutation, ni bouton).
 BOUTON_SALUT = {"bonjour": "Continuer", "hello": "Continue", "hola": "Continuar", "hallo": "Weiter", "ciao": "Continua",
-                "olá": "Avançar"}
+                "olá": "Avançar", "hej": "Fortsätt", "привет": "Продолжить"}
 
 T = {
     "fr": {
@@ -37,7 +38,7 @@ T = {
         "pret_titre": "Tout est prêt", "pret_intro": "Quelques gestes pour bien commencer :",
         "c1": "Chercher une application ou un fichier", "c2": "Toutes vos applications", "c3": "Vos fichiers", "c4": "Verrouiller l'écran",
         "regions": ["France", "Belgique", "Suisse", "Canada", "Luxembourg", "Allemagne", "Autriche", "Espagne", "Italie", "Portugal",
-                    "Royaume-Uni", "Irlande", "États-Unis", "Mexique", "Brésil"],
+                    "Royaume-Uni", "Irlande", "États-Unis", "Mexique", "Brésil", "Suède", "Russie"],
     },
     "en": {
         "continuer": "Continue", "retour": "Back", "passer": "Skip", "commencer": "Get started", "accepter": "Agree",
@@ -65,7 +66,7 @@ T = {
         "pret_titre": "You're all set", "pret_intro": "A few tips to get you started:",
         "c1": "Search for an app or a file", "c2": "All your apps", "c3": "Your files", "c4": "Lock the screen",
         "regions": ["France", "Belgium", "Switzerland", "Canada", "Luxembourg", "Germany", "Austria", "Spain", "Italy", "Portugal",
-                    "United Kingdom", "Ireland", "United States", "Mexico", "Brazil"],
+                    "United Kingdom", "Ireland", "United States", "Mexico", "Brazil", "Sweden", "Russia"],
     },
     "de": {
         "continuer": "Fortfahren", "retour": "Zurück", "passer": "Überspringen", "commencer": "Los geht's", "accepter": "Zustimmen",
@@ -93,7 +94,7 @@ T = {
         "pret_titre": "Alles bereit", "pret_intro": "Ein paar Tipps für den Start:",
         "c1": "Nach einer App oder Datei suchen", "c2": "Alle deine Apps", "c3": "Deine Dateien", "c4": "Bildschirm sperren",
         "regions": ["Frankreich", "Belgien", "Schweiz", "Kanada", "Luxemburg", "Deutschland", "Österreich", "Spanien", "Italien", "Portugal",
-                    "Vereinigtes Königreich", "Irland", "Vereinigte Staaten", "Mexiko", "Brasilien"],
+                    "Vereinigtes Königreich", "Irland", "Vereinigte Staaten", "Mexiko", "Brasilien", "Schweden", "Russland"],
     },
     "es": {
         "continuer": "Continuar", "retour": "Atrás", "passer": "Omitir", "commencer": "Empezar", "accepter": "Aceptar",
@@ -121,7 +122,7 @@ T = {
         "pret_titre": "Todo listo", "pret_intro": "Unos gestos para empezar bien:",
         "c1": "Buscar una aplicación o un archivo", "c2": "Todas tus aplicaciones", "c3": "Tus archivos", "c4": "Bloquear la pantalla",
         "regions": ["Francia", "Bélgica", "Suiza", "Canadá", "Luxemburgo", "Alemania", "Austria", "España", "Italia", "Portugal",
-                    "Reino Unido", "Irlanda", "Estados Unidos", "México", "Brasil"],
+                    "Reino Unido", "Irlanda", "Estados Unidos", "México", "Brasil", "Suecia", "Rusia"],
     },
     "it": {
         "continuer": "Continua", "retour": "Indietro", "passer": "Salta", "commencer": "Inizia", "accepter": "Accetta",
@@ -149,7 +150,7 @@ T = {
         "pret_titre": "Tutto pronto", "pret_intro": "Qualche gesto per iniziare bene:",
         "c1": "Cercare un'app o un file", "c2": "Tutte le tue app", "c3": "I tuoi file", "c4": "Blocca lo schermo",
         "regions": ["Francia", "Belgio", "Svizzera", "Canada", "Lussemburgo", "Germania", "Austria", "Spagna", "Italia", "Portogallo",
-                    "Regno Unito", "Irlanda", "Stati Uniti", "Messico", "Brasile"],
+                    "Regno Unito", "Irlanda", "Stati Uniti", "Messico", "Brasile", "Svezia", "Russia"],
     },
     "pt": {
         "continuer": "Continuar", "retour": "Voltar", "passer": "Ignorar", "commencer": "Começar", "accepter": "Aceitar",
@@ -177,7 +178,63 @@ T = {
         "pret_titre": "Tudo pronto", "pret_intro": "Alguns gestos para começar bem:",
         "c1": "Procurar uma aplicação ou um ficheiro", "c2": "Todas as suas aplicações", "c3": "Os seus ficheiros", "c4": "Bloquear o ecrã",
         "regions": ["França", "Bélgica", "Suíça", "Canadá", "Luxemburgo", "Alemanha", "Áustria", "Espanha", "Itália", "Portugal",
-                    "Reino Unido", "Irlanda", "Estados Unidos", "México", "Brasil"],
+                    "Reino Unido", "Irlanda", "Estados Unidos", "México", "Brasil", "Suécia", "Rússia"],
+    },
+    "sv": {
+        "continuer": "Fortsätt", "retour": "Tillbaka", "passer": "Hoppa över", "commencer": "Kom igång", "accepter": "Godkänn",
+        "plus_tard": "Senare",
+        "langue_titre": "Språk", "langue_note": "Tillämpas nästa gång du loggar in.",
+        "region_titre": "Välj land eller region",
+        "profil_titre": "Din profil",
+        "profil_intro": "Välj namn och bild som representerar dig i Pontis OS. Ditt lösenord skapades under installationen.",
+        "profil_nom": "Fullständigt namn", "profil_note": "Du kan ändra det senare i Inställningar.",
+        "cond_titre": "Villkor",
+        "cond_intro": "Viktigt: din användning av datorn, Pontis OS och tillhörande programvara omfattas av dessa villkor. Läs dem noggrant.",
+        "cond_a_t": "A. Programlicenser",
+        "cond_a": "Pontis OS är en samling fri programvara. Varje komponent distribueras under sin egen licens (GNU GPL, LGPL, MIT, BSD m.fl.), som ger dig rätt att använda, studera, ändra och dela den. Källkoden för de Debian-paket som används finns i Debians förråd.",
+        "cond_b_t": "B. Garanti",
+        "cond_b": "Programvaran tillhandahålls ”i befintligt skick” utan någon form av garanti, i den utsträckning lagen tillåter. Säkerhetskopiera dina viktiga filer.",
+        "cond_c_t": "C. Dina filer", "cond_c": "Dina filer och inställningar sparas på den här datorn.",
+        "wifi_titre": "Välj ett Wi-Fi-nätverk", "wifi_recherche": "Söker efter nätverk …", "wifi_mdp": "Lösenord",
+        "wifi_connecter": "Anslut", "wifi_connecte": "✓ ansluten",
+        "wifi_off": "Wi-Fi är avstängt eller saknas. Du kan ansluta senare.",
+        "wifi_aucun": "Inget nätverk hittades. Du kan ansluta senare.",
+        "wifi_connexion": "Ansluter till {ssid} …", "wifi_ok": "Ansluten till {ssid}.",
+        "style_titre": "Välj ditt utseende",
+        "style_intro": "Välj ett utseende för fältet, menyerna, knapparna och fönstren. Du kan ändra det senare i Inställningar.",
+        "clair": "Ljust", "sombre": "Mörkt", "accent": "Dekorfärg",
+        "pret_titre": "Allt är klart", "pret_intro": "Några tips för att komma igång:",
+        "c1": "Sök efter en app eller en fil", "c2": "Alla dina appar", "c3": "Dina filer", "c4": "Lås skärmen",
+        "regions": ["Frankrike", "Belgien", "Schweiz", "Kanada", "Luxemburg", "Tyskland", "Österrike", "Spanien", "Italien", "Portugal",
+                    "Storbritannien", "Irland", "USA", "Mexiko", "Brasilien", "Sverige", "Ryssland"],
+    },
+    "ru": {
+        "continuer": "Продолжить", "retour": "Назад", "passer": "Пропустить", "commencer": "Начать", "accepter": "Принять",
+        "plus_tard": "Позже",
+        "langue_titre": "Язык", "langue_note": "Будет применён при следующем входе в систему.",
+        "region_titre": "Выберите страну или регион",
+        "profil_titre": "Ваш профиль",
+        "profil_intro": "Выберите имя и изображение, которые будут представлять вас в Pontis OS. Пароль был создан во время установки.",
+        "profil_nom": "Полное имя", "profil_note": "Вы сможете изменить это позже в Параметрах.",
+        "cond_titre": "Условия использования",
+        "cond_intro": "Важно: использование этого компьютера, Pontis OS и связанного программного обеспечения регулируется настоящими условиями. Внимательно прочитайте их.",
+        "cond_a_t": "A. Лицензии на программы",
+        "cond_a": "Pontis OS — это набор свободного программного обеспечения. Каждый компонент распространяется по собственной лицензии (GNU GPL, LGPL, MIT, BSD и др.), которая даёт вам право использовать, изучать, изменять и распространять его. Исходный код используемых пакетов Debian доступен в репозиториях Debian.",
+        "cond_b_t": "B. Гарантии",
+        "cond_b": "Это программное обеспечение предоставляется «как есть», без каких-либо гарантий, в пределах, допускаемых законом. Делайте резервные копии важных файлов.",
+        "cond_c_t": "C. Ваши файлы", "cond_c": "Ваши файлы и настройки хранятся на этом компьютере.",
+        "wifi_titre": "Выберите сеть Wi-Fi", "wifi_recherche": "Поиск сетей…", "wifi_mdp": "Пароль",
+        "wifi_connecter": "Подключиться", "wifi_connecte": "✓ подключено",
+        "wifi_off": "Wi-Fi отключён или отсутствует. Вы сможете подключиться позже.",
+        "wifi_aucun": "Сети не найдены. Вы сможете подключиться позже.",
+        "wifi_connexion": "Подключение к {ssid}…", "wifi_ok": "Подключено к {ssid}.",
+        "style_titre": "Выберите оформление",
+        "style_intro": "Выберите внешний вид панели, меню, кнопок и окон. Вы сможете изменить его позже в Параметрах.",
+        "clair": "Светлое", "sombre": "Тёмное", "accent": "Цвет акцента",
+        "pret_titre": "Всё готово", "pret_intro": "Несколько советов для начала:",
+        "c1": "Найти приложение или файл", "c2": "Все ваши приложения", "c3": "Ваши файлы", "c4": "Заблокировать экран",
+        "regions": ["Франция", "Бельгия", "Швейцария", "Канада", "Люксембург", "Германия", "Австрия", "Испания", "Италия", "Португалия",
+                    "Великобритания", "Ирландия", "США", "Мексика", "Бразилия", "Швеция", "Россия"],
     },
 }
 

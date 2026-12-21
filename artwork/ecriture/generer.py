@@ -7,8 +7,9 @@ au lieu de l'afficher.
 
  • a–z : cursive monotrait « Hershey Script Simplex » (domaine public, via le paquet pip
    `Hershey-Fonts`, licence MIT) — c'est la seule donnée reprise ;
- • accents : dessinés à la main ici. (Pas d'alphabets non latins : mes essais de hiragana et de
-   cyrillique tracés à la main n'étaient pas assez beaux.)
+ • accents : dessinés à la main ici ;
+ • cyrillique : cursive russe, qui reprend les formes latines (п=n, и=u, т=m, р=p, е=e) + un « в » maison.
+   (Pas d'autres alphabets non latins : mes essais de hiragana tracés à la main n'étaient pas assez beaux.)
 
 Repère : y vers le haut, ligne de base = 0, hauteur de x = 1.0.
 Usage : pip install Hershey-Fonts && python3 artwork/ecriture/generer.py
@@ -42,6 +43,13 @@ for car, (base, nom) in {"é": ("e", "aigu"), "è": ("e", "grave"), "ê": ("e", 
                          "í": ("i", "aigu"), "ú": ("u", "aigu")}.items():
     adv, tr = GLYPHES[base]
     GLYPHES[car] = (adv, tr + accent(nom, 0.55))
+
+# --- cyrillique cursif : en cursive russe, п ressemble à un n, и à un u, т à un m, р à un p, е à un e.
+for cyr, lat in {"п": "n", "и": "u", "т": "m", "р": "p", "е": "e"}.items():
+    GLYPHES[cyr] = GLYPHES[lat]
+# в : tige, puis deux panses (petite en haut, grande en bas) et une attache de sortie
+GLYPHES["в"] = (1.25, [[(0.0, 0.5), (0.12, 0.95), (0.22, 1.0), (0.2, 0.55), (0.14, 0.05),
+                        (0.4, 0.55), (0.65, 0.5), (0.82, 0.3), (0.62, 0.02), (0.35, 0.05), (0.2, 0.3), (1.2, 0.5)]])
 
 def arrondi(t):
     return [[(round(x, 3), round(y, 3)) for x, y in s] for s in t]

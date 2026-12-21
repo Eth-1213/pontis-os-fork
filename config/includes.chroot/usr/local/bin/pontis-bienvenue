@@ -117,7 +117,7 @@ def conseils(langue=trad.DEFAUT):
 # ---------- interface ----------
 FOND = "/usr/share/wallpapers/Pontis/pont.png"
 # mots écrits à la main par l'assistant (alphabet latin : voir artwork/ecriture/)
-SALUTS = ["bonjour", "hello", "hola", "hallo", "ciao", "olá"]   # un mot par langue disponible (traductions_bienvenue.LANGUES)
+SALUTS = ["bonjour", "hello", "hola", "hallo", "ciao", "olá", "hej", "привет"]   # un mot par langue disponible (traductions_bienvenue.LANGUES)
 PERIODE_SALUT = 3.6   # secondes entre le début de deux mots
 
 
