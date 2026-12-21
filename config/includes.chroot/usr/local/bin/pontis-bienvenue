@@ -389,7 +389,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             b.pack_start(self.etiq("cond_intro", "doux", False), False, False, 0)
             defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=200)
             col = self.colonne(8); defil.add(col)
-            for sujet, texte in (("cond_a_t", "cond_a"), ("cond_b_t", "cond_b"), ("cond_c_t", "cond_c")):
+            for sujet, texte in tuple(("cond_%s_t" % k, "cond_%s" % k) for k in "abcde"):
                 col.pack_start(self.etiq(sujet, "sujet", False), False, False, 0)
                 col.pack_start(self.etiq(texte, "corps", False), False, False, 0)
             b.pack_start(defil, True, True, 0)
