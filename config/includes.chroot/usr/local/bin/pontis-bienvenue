@@ -259,7 +259,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         # --- pages ---
         def carte(self, contenu):
-            cadre = Gtk.Box(valign=Gtk.Align.CENTER); cadre.get_style_context().add_class("verre")
+            cadre = Gtk.Box(valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, margin=90); cadre.get_style_context().add_class("verre")  # marge : l'ombre ne doit pas être coupée
             cadre.set_size_request(620, 430); contenu.set_valign(Gtk.Align.CENTER); cadre.pack_start(contenu, True, True, 0)
             return cadre
 
