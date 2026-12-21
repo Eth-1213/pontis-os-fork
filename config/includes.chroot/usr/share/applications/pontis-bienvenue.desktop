@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Assistant de bienvenue
+Comment=Revoir les premiers réglages de Pontis OS
+Exec=pontis-bienvenue --forcer
+Icon=pontis
+Categories=Settings;

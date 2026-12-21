@@ -10,6 +10,10 @@ Obtenir une première ISO ARM64 utilisable dans UTM sur MacBook Air M4. Xcode a 
 2. Vérifier sur macOS la compilation Swift, la signature et le démarrage de la VM. Examiner boot.log et construction.log dans le dossier de sortie si nécessaire. Les tests Linux ont vérifié la syntaxe, les ressources et simulé les commandes Apple. Ils ne valident pas Xcode, la virtualisation Apple ni l’ISO.
 3. Vérifier la création de l’ISO puis la démarrer en mode **Virtualiser → Linux** dans UTM. Tester la session live, Calamares et un redémarrage sur disque virtuel. Conserver les données de toute ancienne VM. L’installation directe sur le matériel Apple est hors du périmètre actuel.
 
+## Première ouverture
+
+**Pontis Bienvenue** ([pontis-bienvenue](config/includes.chroot/usr/local/bin/pontis-bienvenue)) : assistant en 4 étapes, Bonjour, Wi-Fi, Apparence (sombre ou clair, accent), Prêt (raccourcis). Il s'ouvre une seule fois par compte (repère `~/.config/pontis/bienvenue-fait`), jamais dans la session live d'installation (`boot=live`) ; `pontis-bienvenue --forcer` ou l'entrée « Assistant de bienvenue » le rouvrent. Test : tests/test-bienvenue.py. Le compte, la langue et le clavier restent réglés par Calamares pendant l'installation. Non validé dans une vraie session ; pas encore de choix de langue, de nom d'ordinateur ni de confidentialité (demandent des droits root).
+
 ## Choix validés
 
 - **Bureau** — concept 50 Pulsar sombre, Material 3 Expressive, dock flottant inspiré de macOS. Conserver le [logo P1 Retour original](artwork/pulsar/logo/) monochrome. Les variantes sont des archives.

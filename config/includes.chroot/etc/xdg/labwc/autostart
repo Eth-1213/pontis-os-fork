@@ -9,3 +9,4 @@ pontis-style --init
 pontis-parametres --appliquer
 pontis-shell &
 pontis-widgets &
+pontis-bienvenue &
