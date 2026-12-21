@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tasks
+Name[fr]=Tâches
+Comment=Voir et arrêter les programmes en cours
+Exec=pontis-taches
+Icon=utilities-system-monitor
+Categories=System;Monitor;
+Keywords=tâches;processus;moniteur;processeur;mémoire;kill;
+StartupNotify=true

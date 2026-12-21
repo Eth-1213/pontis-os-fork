@@ -91,12 +91,9 @@ pipewire-pulse
 wireplumber
 gir1.2-vte-2.91
 gvfs-backends
-file-roller
 zenity
-galculator
 gparted
 system-config-printer
-xfce4-taskmanager
 papirus-icon-theme
 adwaita-icon-theme
 xserver-xorg

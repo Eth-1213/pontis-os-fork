@@ -1,0 +1,151 @@
+#!/usr/bin/python3
+"""Calculatrice Pontis : remplace Galculator."""
+import ast
+import math
+import operator
+import os
+from pathlib import Path
+import sys
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+BINAIRES = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+            ast.Pow: operator.pow, ast.Mod: operator.mod}
+FONCTIONS = {"sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan, "ln": math.log,
+             "log": math.log10, "abs": abs}
+CONSTANTES = {"pi": math.pi, "π": math.pi, "e": math.e}
+
+
+class ErreurCalcul(Exception):
+    pass
+
+
+# ---------- fonctions pures, testées sans écran ----------
+def calculer(texte):
+    """Évalue une expression sans eval : + − × ÷ ^ % parenthèses, sqrt sin cos tan ln log abs, pi, e."""
+    if len(texte) > 200:
+        raise ErreurCalcul("Expression trop longue")
+    t = texte.lower().replace(",", ".").replace("×", "*").replace("÷", "/").replace("−", "-").replace("^", "**").replace("√", "sqrt")
+    t = t.replace("²", "**2")
+    try:
+        arbre = ast.parse(t.strip(), mode="eval").body
+    except (SyntaxError, RecursionError, MemoryError):
+        raise ErreurCalcul("Expression invalide")
+
+    def lire(n, profondeur=0):
+        if profondeur > 120:
+            raise ErreurCalcul("Expression trop complexe")
+        if isinstance(n, ast.Constant) and type(n.value) in (int, float):
+            return float(n.value)
+        if isinstance(n, ast.Name) and n.id in CONSTANTES:
+            return CONSTANTES[n.id]
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd)):
+            v = lire(n.operand, profondeur + 1); return -v if isinstance(n.op, ast.USub) else v
+        if isinstance(n, ast.BinOp) and type(n.op) in BINAIRES:
+            g, d = lire(n.left, profondeur + 1), lire(n.right, profondeur + 1)
+            if isinstance(n.op, ast.Pow) and (abs(d) > 1000 or (abs(g) > 1 and d * math.log10(abs(g)) > 300)):
+                raise ErreurCalcul("Résultat trop grand")
+            if isinstance(n.op, (ast.Div, ast.Mod)) and d == 0:
+                raise ErreurCalcul("Division par zéro")
+            return BINAIRES[type(n.op)](g, d)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in FONCTIONS and len(n.args) == 1 and not n.keywords:
+            try:
+                return FONCTIONS[n.func.id](lire(n.args[0], profondeur + 1))
+            except ValueError:
+                raise ErreurCalcul("Valeur hors du domaine")
+        raise ErreurCalcul("Expression invalide")
+
+    try:
+        r = lire(arbre)
+    except (OverflowError, ZeroDivisionError):
+        raise ErreurCalcul("Résultat trop grand")
+    if isinstance(r, complex) or math.isnan(r) or math.isinf(r):
+        raise ErreurCalcul("Résultat impossible")
+    return r
+
+
+def formater(valeur):
+    """12 chiffres significatifs pour que 0,1 + 0,2 donne 0,3, et virgule décimale française."""
+    if valeur == int(valeur) and abs(valeur) < 1e15:
+        return str(int(valeur))
+    return f"{valeur:.12g}".replace(".", ",")
+
+
+def interface():
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, Gio, Gtk
+
+    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    CSS = """
+    #calculatrice, #calculatrice headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
+    #calculatrice label { color: @ink; }
+    #calculatrice entry { background: transparent; color: @ink; font-size: 30px; border: none; box-shadow: none; }
+    #calculatrice .historique { color: alpha(@ink,.6); font-size: 14px; }
+    #calculatrice button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 14px; font-size: 18px; min-height: 52px; }
+    #calculatrice button:hover { background: alpha(@accent,.22); }
+    #calculatrice button.operateur { background: alpha(@accent,.16); }
+    #calculatrice button.egal { background: @accent; color: @panel; }
+    """
+    TOUCHES = [["C", "(", ")", "÷"], ["7", "8", "9", "×"], ["4", "5", "6", "−"], ["1", "2", "3", "+"], ["0", ",", "⌫", "="]]
+
+    class Calculatrice(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title="Calculatrice", default_width=320, default_height=480, resizable=True)
+            self.set_name("calculatrice")
+            self.set_titlebar(Gtk.HeaderBar(show_close_button=True, title="Calculatrice"))
+            self.historique = Gtk.Label(xalign=1, margin_end=14, ellipsize=1); self.historique.get_style_context().add_class("historique")
+            self.champ = Gtk.Entry(xalign=1, hexpand=True, margin=6)
+            self.champ.connect("activate", lambda *_: self.egal())
+            self.champ.connect("changed", lambda *_: self.apercu())
+            grille = Gtk.Grid(row_spacing=6, column_spacing=6, margin=10, row_homogeneous=True, column_homogeneous=True)
+            for r, ligne in enumerate(TOUCHES):
+                for c, touche in enumerate(ligne):
+                    b = Gtk.Button(label=touche); b.connect("clicked", lambda _b, t=touche: self.appuyer(t))
+                    if touche in "÷×−+(": b.get_style_context().add_class("operateur")
+                    if touche == "=": b.get_style_context().add_class("egal")
+                    grille.attach(b, c, r, 1, 1)
+            grille.set_vexpand(True)
+            corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            for w, ext in ((self.historique, False), (self.champ, False), (grille, True)):
+                corps.pack_start(w, ext, ext, 0)
+            self.add(corps); self.show_all(); self.champ.grab_focus()
+
+        def appuyer(self, touche):
+            if touche == "C": self.champ.set_text(""); self.historique.set_text("")
+            elif touche == "⌫": self.champ.set_text(self.champ.get_text()[:-1])
+            elif touche == "=": self.egal()
+            else:
+                self.champ.set_text(self.champ.get_text() + touche)
+            self.champ.set_position(-1); self.champ.grab_focus_without_selecting()
+
+        def apercu(self):
+            texte = self.champ.get_text()
+            simple = texte.strip().lstrip("-").replace(",", "").replace(".", "").isdigit()  # un nombre seul n'a rien à prévisualiser
+            try:
+                self.historique.set_text("" if not texte or simple else "= " + formater(calculer(texte)))
+            except ErreurCalcul:
+                self.historique.set_text("")
+
+        def egal(self):
+            texte = self.champ.get_text()
+            if not texte.strip():
+                return
+            try:
+                resultat = formater(calculer(texte))
+            except ErreurCalcul as e:
+                self.historique.set_text(str(e)); return
+            self.champ.set_text(resultat); self.champ.set_position(-1)
+            self.historique.set_text(texte + " =")
+
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    return Gtk, Gio, Calculatrice
+
+
+if __name__ == "__main__":
+    Gtk, Gio, Calculatrice = interface()
+    app = Gtk.Application(application_id="org.pontis.Calculatrice", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda a: Calculatrice(a))
+    sys.exit(app.run([sys.argv[0]]))

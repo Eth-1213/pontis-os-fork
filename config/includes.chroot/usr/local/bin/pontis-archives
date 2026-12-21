@@ -1,0 +1,275 @@
+#!/usr/bin/python3
+"""Archives Pontis : afficher, extraire et créer des archives. Remplace File-roller.
+
+  pontis-archives [archive]            fenêtre
+  pontis-archives --extraire archive   extrait dans un nouveau dossier à côté de l'archive
+  pontis-archives --compresser f...    crée un ZIP à côté du premier fichier
+"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+TAR = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst")
+SEPT_Z = (".7z", ".rar", ".iso", ".cab", ".arj", ".lzh", ".wim", ".dmg", ".gz", ".bz2", ".xz", ".zst")
+
+
+class ErreurArchive(Exception):
+    pass
+
+
+# ---------- fonctions pures, testées sans écran ----------
+def format_de(chemin):
+    nom = str(chemin).lower()
+    if nom.endswith(".zip") or nom.endswith(".jar") or nom.endswith(".apk"):
+        return "zip"
+    if nom.endswith(TAR):
+        return "tar"
+    return "7z" if nom.endswith(SEPT_Z) else None
+
+
+def est_archive(chemin):
+    return format_de(chemin) is not None
+
+
+def sept_z():
+    for nom in ("7z", "7zz", "7za"):
+        if shutil.which(nom):
+            return nom
+    raise ErreurArchive("Ce format demande le paquet 7zip, qui n’est pas installé.")
+
+
+def sur(destination, nom):
+    """Chemin final d'un membre, ou ErreurArchive s'il sortirait du dossier de destination (« zip slip »)."""
+    base = Path(destination).resolve()
+    cible = (base / nom).resolve()
+    if cible != base and base not in cible.parents:
+        raise ErreurArchive(f"Archive dangereuse : « {nom} » sortirait du dossier de destination.")
+    return cible
+
+
+def dossier_libre(parent, nom):
+    n, candidat = 1, Path(parent) / nom
+    while candidat.exists():
+        n += 1; candidat = Path(parent) / f"{nom} ({n})"
+    return candidat
+
+
+def nom_sans_extension(chemin):
+    nom = Path(chemin).name
+    for ext in sorted(TAR + SEPT_Z + (".zip", ".jar", ".apk"), key=len, reverse=True):
+        if nom.lower().endswith(ext) and len(nom) > len(ext):
+            return nom[:-len(ext)]
+    return Path(nom).stem or nom
+
+
+def lister(archive):
+    """[(nom, taille, est_dossier)]"""
+    f = format_de(archive)
+    try:
+        if f == "zip":
+            with zipfile.ZipFile(archive) as z:
+                return [(i.filename.rstrip("/"), i.file_size, i.is_dir()) for i in z.infolist()]
+        if f == "tar":
+            with tarfile.open(archive) as t:
+                return [(m.name.rstrip("/"), m.size, m.isdir()) for m in t.getmembers()]
+        if f == "7z":
+            sortie = subprocess.run([sept_z(), "l", "-slt", "-ba", "--", str(archive)], capture_output=True, text=True, timeout=60)
+            if sortie.returncode not in (0, 1):
+                raise ErreurArchive("Archive illisible ou protégée par un mot de passe.")
+            lignes, bloc = [], {}
+            for ligne in sortie.stdout.splitlines() + [""]:
+                if ligne.strip() == "" and bloc:
+                    if "Path" in bloc:
+                        lignes.append((bloc["Path"], int(bloc.get("Size") or 0), bloc.get("Folder") == "+"))
+                    bloc = {}
+                elif " = " in ligne:
+                    k, v = ligne.split(" = ", 1); bloc[k] = v
+            return lignes
+    except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError) as e:
+        raise ErreurArchive(f"Archive illisible : {e}")
+    raise ErreurArchive("Format d’archive non reconnu.")
+
+
+def extraire(archive, destination):
+    """Extrait dans destination (créée si besoin). Refuse tout membre qui sortirait du dossier."""
+    destination = Path(destination)
+    cree = not destination.exists()
+    destination.mkdir(parents=True, exist_ok=True)
+    f = format_de(archive)
+    try:
+        if f == "zip":
+            with zipfile.ZipFile(archive) as z:
+                for i in z.infolist():
+                    sur(destination, i.filename)
+                z.extractall(destination)
+        elif f == "tar":
+            with tarfile.open(archive) as t:
+                for m in t.getmembers():
+                    sur(destination, m.name)
+                t.extractall(destination, filter="data")  # refuse aussi liens et droits dangereux
+        elif f == "7z":
+            for nom, *_ in lister(archive):
+                sur(destination, nom)
+            r = subprocess.run([sept_z(), "x", "-y", f"-o{destination}", "--", str(archive)], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise ErreurArchive("Extraction impossible (archive protégée, abîmée ou incomplète).")
+            for racine, dossiers, fichiers in os.walk(destination):  # un lien symbolique ne doit pas pointer dehors
+                for n in dossiers + fichiers:
+                    p = Path(racine) / n
+                    if p.is_symlink():
+                        sur(destination, os.path.join(racine, os.readlink(p)))  # un chemin absolu l'emporte sur racine
+        else:
+            raise ErreurArchive("Format d’archive non reconnu.")
+    except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError) as e:
+        if cree:
+            shutil.rmtree(destination, ignore_errors=True)
+        raise ErreurArchive(f"Extraction impossible : {e}")
+    except ErreurArchive:
+        if cree:
+            shutil.rmtree(destination, ignore_errors=True)
+        raise
+    return destination
+
+
+def creer_zip(sources, archive):
+    """ZIP de fichiers et dossiers. N'écrase jamais : renvoie le chemin réellement utilisé."""
+    archive = Path(archive)
+    n = 1
+    while archive.exists():
+        n += 1; archive = archive.with_name(f"{archive.stem.rsplit(' (', 1)[0]} ({n}){archive.suffix}")
+    sources = [Path(s) for s in sources]
+    try:
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            for s in sources:
+                if s.resolve() == archive.resolve():
+                    continue
+                if s.is_dir() and not s.is_symlink():
+                    z.write(s, s.name)
+                    for racine, dossiers, fichiers in os.walk(s):
+                        for nom in dossiers + fichiers:
+                            p = Path(racine) / nom
+                            if p.resolve() != archive.resolve():
+                                z.write(p, Path(s.name) / p.relative_to(s))
+                else:
+                    z.write(s, s.name)
+    except OSError as e:
+        archive.unlink(missing_ok=True)
+        raise ErreurArchive(f"Création impossible : {e}")
+    return archive
+
+
+def interface():
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    CSS = """
+    #archives, #archives treeview, #archives headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
+    #archives label { color: @ink; }
+    #archives treeview:selected { background: alpha(@accent,.28); color: @ink; }
+    #archives button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 10px; padding: 6px 14px; }
+    #archives button:hover { background: alpha(@accent,.24); }
+    """
+
+    class Archives(Gtk.ApplicationWindow):
+        def __init__(self, app, archive=None):
+            super().__init__(application=app, title="Archives", default_width=760, default_height=520)
+            self.set_name("archives"); self.archive = None
+            self.store = Gtk.ListStore(str, str, int)
+            vue = Gtk.TreeView(model=self.store)
+            for titre, col in (("Nom", 0), ("Taille", 1)):
+                c = Gtk.TreeViewColumn(titre, Gtk.CellRendererText(ellipsize=3), text=col); c.set_expand(col == 0)
+                vue.append_column(c)
+            defile = Gtk.ScrolledWindow(); defile.add(vue)
+            self.etat = Gtk.Label(xalign=0, margin=6)
+            corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            corps.pack_start(defile, True, True, 0); corps.pack_start(self.etat, False, False, 0); self.add(corps)
+            entete = Gtk.HeaderBar(show_close_button=True)
+            for nom, action in (("Ouvrir…", self.ouvrir), ("Extraire…", self.extraire_ici), ("Nouvelle archive ZIP…", self.nouvelle)):
+                b = Gtk.Button(label=nom); b.connect("clicked", lambda _b, a=action: a()); entete.pack_start(b)
+            self.set_titlebar(entete)
+            if archive:
+                self.charger(archive)
+            self.show_all()
+
+        def erreur(self, message):
+            d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                                  buttons=Gtk.ButtonsType.CLOSE, text=message)
+            d.run(); d.destroy()
+
+        def charger(self, archive):
+            try:
+                lignes = lister(archive)
+            except ErreurArchive as e:
+                return self.erreur(str(e))
+            self.archive = str(archive); self.store.clear()
+            for nom, taille, dossier in sorted(lignes, key=lambda l: (not l[2], l[0].casefold())):
+                self.store.append([nom + ("/" if dossier else ""), "" if dossier else f"{taille:,}".replace(",", " ") + " o", taille])
+            total = sum(l[1] for l in lignes if not l[2])
+            self.set_title(Path(archive).name + " — Archives")
+            self.etat.set_text(f"{len(lignes)} éléments · {total:,} octets décompressés".replace(",", " "))
+
+        def ouvrir(self):
+            d = Gtk.FileChooserNative(title="Ouvrir une archive", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            if d.run() == Gtk.ResponseType.ACCEPT:
+                self.charger(d.get_filename())
+
+        def extraire_ici(self):
+            if not self.archive:
+                return self.erreur("Ouvrez d’abord une archive.")
+            cible = dossier_libre(Path(self.archive).parent, nom_sans_extension(self.archive))
+            try:
+                extraire(self.archive, cible)
+            except ErreurArchive as e:
+                return self.erreur(str(e))
+            self.etat.set_text(f"Extrait dans {cible}")
+            Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(str(cible)).get_uri(), None)
+
+        def nouvelle(self):
+            d = Gtk.FileChooserNative(title="Fichiers à compresser", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            d.set_select_multiple(True)
+            if d.run() != Gtk.ResponseType.ACCEPT:
+                return
+            sources = d.get_filenames()
+            try:
+                archive = creer_zip(sources, Path(sources[0]).with_name(Path(sources[0]).stem + ".zip"))
+            except ErreurArchive as e:
+                return self.erreur(str(e))
+            self.charger(archive)
+
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    return Gtk, Gio, Archives
+
+
+def notifier(message):
+    subprocess.run(["notify-send", "-a", "Archives", "Pontis", message], check=False) if shutil.which("notify-send") else print(message)
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["--extraire"] and len(args) == 2:
+        try:
+            cible = extraire(args[1], dossier_libre(Path(args[1]).resolve().parent, nom_sans_extension(args[1])))
+            notifier(f"Extrait dans {cible.name}")
+        except ErreurArchive as e:
+            notifier(str(e)); sys.exit(1)
+    elif args[:1] == ["--compresser"] and len(args) >= 2:
+        premier = Path(args[1]).resolve()
+        try:
+            notifier(f"Archive créée : {creer_zip(args[1:], premier.with_name((premier.stem if len(args) == 2 and premier.is_file() else premier.name) + '.zip')).name}")
+        except ErreurArchive as e:
+            notifier(str(e)); sys.exit(1)
+    else:
+        Gtk, Gio, Archives = interface()
+        app = Gtk.Application(application_id="org.pontis.Archives", flags=Gio.ApplicationFlags.NON_UNIQUE)
+        app.connect("activate", lambda a: Archives(a, args[0] if args else None))
+        sys.exit(app.run([sys.argv[0]]))

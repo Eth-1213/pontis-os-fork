@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Name[fr]=Calculatrice
+Comment=Calculs, parenthèses et fonctions
+Exec=pontis-calculatrice
+Icon=accessories-calculator
+Categories=Utility;Calculator;
+Keywords=calculatrice;calcul;math;
+StartupNotify=true

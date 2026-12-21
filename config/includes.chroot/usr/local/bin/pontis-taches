@@ -1,0 +1,208 @@
+#!/usr/bin/python3
+"""Gestionnaire de tâches Pontis : processus, processeur, mémoire. Remplace xfce4-taskmanager."""
+import os
+from pathlib import Path
+import pwd
+import signal
+import sys
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+PROC = Path("/proc")
+TICKS = os.sysconf("SC_CLK_TCK")
+PAGE = os.sysconf("SC_PAGE_SIZE")
+
+
+# ---------- fonctions pures, testées sans écran ----------
+def lire_stat(contenu):
+    """/proc/PID/stat → (nom, état, ticks_cpu). Le nom est entre parenthèses et peut contenir espaces et « ) »."""
+    debut, fin = contenu.find("("), contenu.rfind(")")
+    nom, reste = contenu[debut + 1:fin], contenu[fin + 2:].split()
+    return nom, reste[0], int(reste[11]) + int(reste[12])  # utime + stime
+
+
+def utilisateur(uid):
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
+def instantane(racine=PROC):
+    """{pid: (nom, utilisateur, état, ticks, mémoire_ko, commande)} pour les processus lisibles."""
+    resultat = {}
+    for p in Path(racine).iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            nom, etat, ticks = lire_stat((p / "stat").read_text())
+            rss = int((p / "statm").read_text().split()[1]) * PAGE // 1024
+            commande = (p / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip() or f"[{nom}]"
+            resultat[int(p.name)] = (nom, utilisateur(p.stat().st_uid), etat, ticks, rss, commande)
+        except (OSError, ValueError, IndexError):
+            continue  # le processus vient de se terminer ou n'est pas lisible
+    return resultat
+
+
+def total_cpu(contenu=None):
+    """(ticks_actifs, ticks_totaux, nb_coeurs) d'après /proc/stat."""
+    contenu = contenu if contenu is not None else (PROC / "stat").read_text()
+    valeurs = [int(x) for x in contenu.splitlines()[0].split()[1:]]
+    inactif = valeurs[3] + (valeurs[4] if len(valeurs) > 4 else 0)
+    coeurs = sum(1 for l in contenu.splitlines() if l.startswith("cpu") and l[3:4].isdigit())
+    return sum(valeurs) - inactif, sum(valeurs), max(coeurs, 1)
+
+
+def memoire(contenu=None):
+    """(utilisée_ko, totale_ko) d'après /proc/meminfo."""
+    contenu = contenu if contenu is not None else (PROC / "meminfo").read_text()
+    m = {l.split(":")[0]: int(l.split()[1]) for l in contenu.splitlines() if ":" in l and l.split()[1:2]}
+    return m["MemTotal"] - m.get("MemAvailable", m.get("MemFree", 0)), m["MemTotal"]
+
+
+def pourcentages(avant, apres, delta_total, coeurs):
+    """% CPU par processus entre deux instantanés (100 % = un cœur entier, comme top)."""
+    if delta_total <= 0:
+        return {}
+    return {pid: max(0.0, 100.0 * coeurs * (v[3] - avant[pid][3]) / delta_total) for pid, v in apres.items() if pid in avant}
+
+
+def taille(ko):
+    for unite, diviseur in (("Go", 1048576), ("Mo", 1024)):
+        if ko >= diviseur:
+            return f"{ko / diviseur:.1f} {unite}".replace(".", ",")
+    return f"{ko} Ko"
+
+
+def terminer(pid, force=False):
+    """Envoie SIGTERM (ou SIGKILL). Refuse les processus vitaux : PID 1, soi-même et son parent."""
+    if pid <= 1 or pid in (os.getpid(), os.getppid()):
+        raise PermissionError("Ce processus est protégé.")
+    os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+
+
+def interface():
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk
+
+    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    CSS = """
+    #taches, #taches treeview, #taches headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
+    #taches label { color: @ink; } #taches .resume { color: alpha(@ink,.7); padding: 6px 12px; }
+    #taches treeview:selected { background: alpha(@accent,.28); color: @ink; }
+    #taches treeview header button { background: alpha(@ink,.05); color: @ink; border: none; box-shadow: none; }
+    #taches button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 10px; padding: 6px 14px; }
+    #taches button:hover { background: alpha(@accent,.24); }
+    #taches entry, #taches searchentry { background: alpha(@ink,.08); color: @ink; border: none; border-radius: 10px; box-shadow: none; }
+    """
+    PID, NOM, UTIL, CPU, MEM, MEMKO, CMD = range(7)
+
+    class Taches(Gtk.ApplicationWindow):
+        def __init__(self, app):
+            super().__init__(application=app, title="Tâches", default_width=880, default_height=560)
+            self.set_name("taches")
+            self.moi = utilisateur(os.getuid())
+            self.avant, self.total_avant = instantane(), total_cpu()[1]
+            self.store = Gtk.ListStore(int, str, str, float, str, int, str)
+            self.filtre = self.store.filter_new(); self.filtre.set_visible_func(self.visible)
+            self.tri = Gtk.TreeModelSort(model=self.filtre); self.tri.set_sort_column_id(CPU, Gtk.SortType.DESCENDING)
+            vue = Gtk.TreeView(model=self.tri)
+            for titre, col, tri, droite in (("Nom", NOM, NOM, False), ("PID", PID, PID, True), ("Utilisateur", UTIL, UTIL, False),
+                                            ("Processeur", CPU, CPU, True), ("Mémoire", MEM, MEMKO, True)):
+                rendu = Gtk.CellRendererText(xalign=1 if droite else 0, ellipsize=3)
+                c = Gtk.TreeViewColumn(titre, rendu, text=col); c.set_sort_column_id(tri); c.set_resizable(True); c.set_expand(col == NOM)
+                if col == CPU:
+                    c.set_cell_data_func(rendu, lambda _c, r, m, i, _d: r.set_property("text", f"{m[i][CPU]:.1f} %".replace(".", ",")))
+                vue.append_column(c)
+            vue.set_tooltip_column(CMD); self.vue = vue
+            defile = Gtk.ScrolledWindow(); defile.add(vue)
+
+            self.recherche = Gtk.SearchEntry(placeholder_text="Filtrer par nom ou PID")
+            self.recherche.connect("search-changed", lambda *_: self.filtre.refilter())
+            self.tous = Gtk.CheckButton(label="Tous les utilisateurs"); self.tous.connect("toggled", lambda *_: self.filtre.refilter())
+            fin, force = Gtk.Button(label="Terminer"), Gtk.Button(label="Forcer l’arrêt")
+            fin.connect("clicked", lambda *_: self.tuer(False)); force.connect("clicked", lambda *_: self.tuer(True))
+            entete = Gtk.HeaderBar(show_close_button=True)
+            entete.pack_start(fin); entete.pack_start(force); entete.pack_end(self.tous)
+            self.set_titlebar(entete)
+            self.resume = Gtk.Label(xalign=0); self.resume.get_style_context().add_class("resume")
+            corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            self.recherche.set_margin_start(8); self.recherche.set_margin_end(8); self.recherche.set_margin_top(8)
+            corps.pack_start(self.recherche, False, False, 0); corps.pack_start(defile, True, True, 6)
+            corps.pack_start(self.resume, False, False, 0); self.add(corps)
+            self.connect("key-press-event", lambda w, e: self.supprimer(e))
+            self.actualiser(); GLib.timeout_add_seconds(2, self.actualiser)
+            self.show_all()
+
+        def visible(self, modele, i, _d):
+            ligne = modele[i]
+            if not self.tous.get_active() and ligne[UTIL] != self.moi:
+                return False
+            texte = self.recherche.get_text().strip().casefold()
+            return not texte or texte in ligne[NOM].casefold() or texte == str(ligne[PID])
+
+        def actualiser(self):
+            if not self.get_visible():
+                return True
+            apres, (actif, total, coeurs) = instantane(), total_cpu()
+            cpu = pourcentages(self.avant, apres, total - self.total_avant, coeurs)
+            selection = self.pid_selectionne()
+            self.store.clear()
+            for pid, (nom, util, etat, ticks, ko, cmd) in apres.items():
+                self.store.append([pid, nom, util, cpu.get(pid, 0.0), taille(ko), ko, cmd])
+            self.avant, self.total_avant = apres, total
+            utilisee, totale = memoire()
+            charge = sum(cpu.values()) / coeurs
+            self.resume.set_text(f"{len(apres)} processus   ·   Processeur {min(charge, 100):.0f} %   ·   Mémoire {taille(utilisee)} sur {taille(totale)}")
+            if selection:
+                self.selectionner(selection)
+            return True
+
+        def pid_selectionne(self):
+            modele, i = self.vue.get_selection().get_selected()
+            return modele[i][PID] if i else None
+
+        def selectionner(self, pid):
+            for ligne in self.tri:
+                if ligne[PID] == pid:
+                    self.vue.get_selection().select_iter(ligne.iter); return
+
+        def supprimer(self, e):
+            if Gdk.keyval_name(e.keyval) == "Delete" and not self.recherche.has_focus():
+                self.tuer(False); return True
+            return False
+
+        def tuer(self, force):
+            pid = self.pid_selectionne()
+            if pid is None:
+                return
+            d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                  text=("Forcer l’arrêt de " if force else "Terminer ") + f"« {self.tri_nom(pid)} » ?",
+                                  secondary_text="Les données non enregistrées de ce programme seront perdues." if force else None)
+            d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "Confirmer", Gtk.ResponseType.OK)
+            reponse = d.run(); d.destroy()
+            if reponse != Gtk.ResponseType.OK:
+                return
+            try:
+                terminer(pid, force)
+            except (OSError, PermissionError) as e:
+                m = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
+                                      text=str(e) if isinstance(e, PermissionError) and not e.errno else (e.strerror or str(e)))
+                m.run(); m.destroy()
+            GLib.timeout_add(300, lambda: (self.actualiser(), False)[1])
+
+        def tri_nom(self, pid):
+            return next((l[NOM] for l in self.store if l[PID] == pid), str(pid))
+
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    return Gtk, Gio, Taches
+
+
+if __name__ == "__main__":
+    Gtk, Gio, Taches = interface()
+    app = Gtk.Application(application_id="org.pontis.Taches", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda a: Taches(a))
+    sys.exit(app.run([sys.argv[0]]))
