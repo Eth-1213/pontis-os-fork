@@ -1,4 +1,5 @@
 [Default Applications]
+inode/directory=pontis-fichiers.desktop
 application/x-ms-dos-executable=pontis-ouvrir.desktop
 application/x-msdownload=pontis-ouvrir.desktop
 application/vnd.microsoft.portable-executable=pontis-ouvrir.desktop

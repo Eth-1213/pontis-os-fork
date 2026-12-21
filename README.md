@@ -81,7 +81,7 @@ Pontis OS is distributed under the GNU GPLv3. It assembles free software project
 |---|---|---|
 | Linux 6.12 | Kernel | GPL-2.0 |
 | Debian 13 (trixie) | Base system | Free licenses (GPL, LGPL, MIT, Apache-2.0, BSD) |
-| labwc, SDDM, GTK 3, Thunar | Desktop and tools | GPL-2.0+ and LGPL-2.1+ |
+| labwc, SDDM, GTK 3 | Desktop and tools | GPL-2.0+ and LGPL-2.1+ |
 | Calamares | Installer | GPL-3.0+ |
 | Wine | Running `.exe` and `.msi` | LGPL-2.1+ |
 | Waydroid | Android container | GPL-3.0 |

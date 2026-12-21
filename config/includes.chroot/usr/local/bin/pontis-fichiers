@@ -1,0 +1,436 @@
+#!/usr/bin/python3
+"""Gestionnaire de fichiers Pontis : remplace Thunar."""
+import os
+from pathlib import Path
+import shutil
+import sys
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+CONFIG = Path(GLib.get_user_config_dir()) / "pontis"
+NOM, CHEMIN, ICONE, DOSSIER, TAILLE, DATE = range(6)
+LIEUX = [("Accueil", "user-home", None), ("Bureau", "user-desktop", GLib.UserDirectory.DIRECTORY_DESKTOP),
+         ("Documents", "folder-documents", GLib.UserDirectory.DIRECTORY_DOCUMENTS),
+         ("Téléchargements", "folder-download", GLib.UserDirectory.DIRECTORY_DOWNLOAD),
+         ("Images", "folder-pictures", GLib.UserDirectory.DIRECTORY_PICTURES),
+         ("Musique", "folder-music", GLib.UserDirectory.DIRECTORY_MUSIC),
+         ("Vidéos", "folder-videos", GLib.UserDirectory.DIRECTORY_VIDEOS)]
+
+
+def taille_lisible(octets):
+    for unite in ("o", "Ko", "Mo", "Go", "To"):
+        if octets < 1000 or unite == "To":
+            return f"{octets:.0f} {unite}" if unite == "o" else f"{octets:.1f} {unite}".replace(".", ",")
+        octets /= 1000
+
+
+def nom_libre(destination, nom):
+    """Évite d'écraser un fichier existant : « nom (copie 2).ext »."""
+    candidat = destination / nom
+    base, ext = os.path.splitext(nom)
+    n = 1
+    while candidat.exists() or candidat.is_symlink():
+        candidat = destination / ((f"{base} (copie)" if n == 1 else f"{base} (copie {n})") + ext)
+        n += 1
+    return candidat
+
+
+def copier(source, destination, deplacer):
+    cible = nom_libre(destination, source.name)
+    if deplacer:
+        shutil.move(str(source), str(cible))
+    elif source.is_dir() and not source.is_symlink():
+        if cible.resolve().is_relative_to(source.resolve()):
+            raise OSError("Impossible de copier un dossier dans lui-même.")
+        shutil.copytree(source, cible, symlinks=True)
+    else:
+        shutil.copy2(source, cible, follow_symlinks=False)
+    return cible
+
+
+def lister(dossier, caches):
+    """Dossiers d'abord, puis ordre alphabétique sans tenir compte des accents ni de la casse."""
+    lignes = []
+    with os.scandir(dossier) as entrees:
+        for e in entrees:
+            if e.name.startswith(".") and not caches:
+                continue
+            try:
+                est_dossier = e.is_dir()
+                st = e.stat()
+            except OSError:
+                est_dossier, st = False, None
+            lignes.append((e.name, e.path, est_dossier, -1 if est_dossier or st is None else st.st_size,
+                           st.st_mtime if st else 0))
+    lignes.sort(key=lambda l: (not l[2], l[0].casefold()))
+    return lignes
+
+
+class Fichiers(Gtk.ApplicationWindow):
+    presse = None  # (déplacer?, [chemins]) partagé entre les fenêtres
+
+    def __init__(self, app, dossier):
+        super().__init__(application=app, title="Fichiers", default_width=1000, default_height=640)
+        self.set_name("fichiers")
+        self.historique, self.position, self.caches = [], -1, False
+        self.store = Gtk.ListStore(str, str, Gio.Icon, bool, int, float)
+
+        self.arriere = self.bouton("go-previous-symbolic", "Précédent", lambda *_: self.aller_historique(-1))
+        self.avant = self.bouton("go-next-symbolic", "Suivant", lambda *_: self.aller_historique(1))
+        self.haut = self.bouton("go-up-symbolic", "Dossier parent", lambda *_: self.monter())
+        self.adresse = Gtk.Entry(hexpand=True)
+        self.adresse.connect("activate", lambda e: self.ouvrir_adresse(e.get_text()))
+        self.grille = self.bouton("view-grid-symbolic", "Alterner icônes et liste", lambda *_: self.alterner())
+        entete = Gtk.HeaderBar(show_close_button=True)
+        entete.set_custom_title(Gtk.Box())
+        for b in (self.arriere, self.avant, self.haut):
+            entete.pack_start(b)
+        entete.pack_end(self.grille)
+        self.set_titlebar(entete)
+
+        self.liste = Gtk.TreeView(model=self.store, headers_visible=True)
+        colonne = Gtk.TreeViewColumn("Nom"); colonne.set_expand(True); colonne.set_sort_column_id(NOM)
+        icone, texte = Gtk.CellRendererPixbuf(), Gtk.CellRendererText(ellipsize=3)
+        colonne.pack_start(icone, False); colonne.pack_start(texte, True)
+        colonne.add_attribute(icone, "gicon", ICONE); colonne.add_attribute(texte, "text", NOM)
+        self.liste.append_column(colonne)
+        t = Gtk.CellRendererText(xalign=1)
+        c = Gtk.TreeViewColumn("Taille", t); c.set_cell_data_func(
+            t, lambda _c, r, m, i, _d: r.set_property("text", "" if m[i][TAILLE] < 0 else taille_lisible(m[i][TAILLE])))
+        self.liste.append_column(c)
+        t = Gtk.CellRendererText()
+        c = Gtk.TreeViewColumn("Modifié", t); c.set_cell_data_func(
+            t, lambda _c, r, m, i, _d: r.set_property(
+                "text", GLib.DateTime.new_from_unix_local(int(m[i][DATE])).format("%d/%m/%Y %H:%M")))
+        self.liste.append_column(c)
+        self.liste.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
+        self.liste.connect("row-activated", lambda v, p, c: self.activer(p))
+        self.liste.connect("button-press-event", self.clic, self.liste)
+
+        self.icones = Gtk.IconView(model=self.store, item_width=104, selection_mode=Gtk.SelectionMode.MULTIPLE,
+                                   pixbuf_column=-1, margin=8)
+        r = Gtk.CellRendererPixbuf(stock_size=6, xalign=.5)
+        self.icones.pack_start(r, False); self.icones.add_attribute(r, "gicon", ICONE)
+        r = Gtk.CellRendererText(xalign=.5, alignment=2, wrap_mode=2, wrap_width=96)
+        self.icones.pack_start(r, False); self.icones.add_attribute(r, "text", NOM)
+        self.icones.connect("item-activated", lambda v, p: self.activer(p))
+        self.icones.connect("button-press-event", self.clic, self.icones)
+
+        self.pile = Gtk.Stack()
+        for vue, nom in ((self.icones, "icones"), (self.liste, "liste")):
+            fenetre = Gtk.ScrolledWindow(); fenetre.add(vue); self.pile.add_named(fenetre, nom)
+        self.pile.set_visible_child_name("icones")
+
+        self.lateral = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.lateral.get_style_context().add_class("lateral")
+        for nom, icone_nom, repertoire in LIEUX:
+            chemin = Path.home() if repertoire is None else GLib.get_user_special_dir(repertoire)
+            if chemin and Path(chemin).is_dir():
+                self.ajouter_lieu(nom, icone_nom, Path(chemin))
+        partage = Path.home() / "Pontis-Partage"
+        if partage.is_dir():
+            self.ajouter_lieu("Pontis-Partage", "folder-publicshare", partage)
+        self.ajouter_lieu("Corbeille", "user-trash", None)
+        self.lateral.connect("row-activated", lambda l, r: self.aller(r.chemin) if r.chemin else self.corbeille())
+
+        self.etat = Gtk.Label(xalign=0, margin=6)
+        corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        corps.pack_start(self.adresse, False, False, 8)
+        corps.pack_start(self.pile, True, True, 0)
+        corps.pack_start(self.etat, False, False, 0)
+        boite = Gtk.Box(); boite.pack_start(self.lateral, False, False, 0); boite.pack_start(corps, True, True, 0)
+        corps.set_margin_start(8); corps.set_margin_end(8)
+        self.add(boite)
+        self.menu_clic = None
+        self.connect("key-press-event", self.touche)
+        self.aller(dossier)
+        self.show_all()
+
+    # -- construction
+    def bouton(self, icone, aide, action):
+        b = Gtk.Button.new_from_icon_name(icone, Gtk.IconSize.BUTTON)
+        b.set_tooltip_text(aide); b.connect("clicked", action)
+        return b
+
+    def ajouter_lieu(self, nom, icone, chemin):
+        ligne = Gtk.ListBoxRow(); ligne.chemin = chemin
+        boite = Gtk.Box(spacing=10, margin=8)
+        boite.pack_start(Gtk.Image.new_from_icon_name(icone + "-symbolic", Gtk.IconSize.MENU), False, False, 0)
+        boite.pack_start(Gtk.Label(label=nom, xalign=0), True, True, 0)
+        ligne.add(boite); self.lateral.add(ligne)
+
+    # -- navigation
+    def aller(self, dossier, historiser=True):
+        dossier = Path(dossier).expanduser()
+        try:
+            lignes = lister(dossier, self.caches)
+        except OSError as e:
+            return self.erreur(e.strerror or str(e))
+        self.dossier, self.corbeille_active = dossier.resolve(), False
+        if historiser:
+            del self.historique[self.position + 1:]
+            self.historique.append(self.dossier); self.position = len(self.historique) - 1
+        self.store.clear()
+        for nom, chemin, est_dossier, taille, date in lignes:
+            info = Gio.File.new_for_path(chemin).query_info("standard::icon", 0, None)
+            self.store.append([nom, chemin, info.get_icon(), est_dossier, taille, date])
+        self.adresse.set_text(str(self.dossier)); self.set_title(self.dossier.name or "Fichiers")
+        self.arriere.set_sensitive(self.position > 0)
+        self.avant.set_sensitive(self.position < len(self.historique) - 1)
+        self.haut.set_sensitive(self.dossier.parent != self.dossier)
+        n = len(lignes)
+        self.etat.set_text(f"{n} élément" + ("s" if n > 1 else ""))
+
+    def aller_historique(self, sens):
+        if 0 <= self.position + sens < len(self.historique):
+            self.position += sens
+            self.aller(self.historique[self.position], False)
+
+    def monter(self):
+        self.aller(self.dossier.parent)
+
+    def ouvrir_adresse(self, texte):
+        chemin = Path(texte).expanduser()
+        if chemin.is_dir():
+            self.aller(chemin)
+        elif chemin.exists():
+            self.ouvrir(chemin)
+        else:
+            self.erreur(f"« {texte} » n’existe pas.")
+            self.adresse.set_text(str(self.dossier))
+
+    def alterner(self):
+        self.pile.set_visible_child_name("liste" if self.pile.get_visible_child_name() == "icones" else "icones")
+
+    def corbeille(self):
+        self.corbeille_active = True
+        self.store.clear()
+        fichier = Gio.File.new_for_uri("trash:///")
+        for info in fichier.enumerate_children("standard::name,standard::display-name,standard::icon,standard::type,"
+                                               "standard::size,time::modified", 0, None):
+            est_dossier = info.get_file_type() == Gio.FileType.DIRECTORY
+            self.store.append([info.get_display_name(), "trash:///" + info.get_name(), info.get_icon(), est_dossier,
+                               -1 if est_dossier else info.get_size(), float(info.get_attribute_uint64("time::modified"))])
+        self.adresse.set_text("Corbeille"); self.set_title("Corbeille")
+        self.etat.set_text("Corbeille — clic droit pour restaurer ou vider")
+
+    # -- sélection et actions
+    def vue_active(self):
+        return self.icones if self.pile.get_visible_child_name() == "icones" else self.liste
+
+    def selection(self):
+        vue = self.vue_active()
+        chemins = vue.get_selected_items() if vue is self.icones else vue.get_selection().get_selected_rows()[1]
+        return [self.store[p][CHEMIN] for p in chemins]
+
+    def activer(self, p):
+        ligne = self.store[p]
+        if self.corbeille_active:
+            return
+        self.aller(ligne[CHEMIN]) if ligne[DOSSIER] else self.ouvrir(Path(ligne[CHEMIN]))
+
+    def ouvrir(self, chemin):
+        # Les types inconnus passent par mimeapps.list (pontis-ouvrir pour .exe, .apk, .deb…).
+        try:
+            Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(str(chemin)).get_uri(), None)
+        except GLib.Error as e:
+            self.erreur(e.message)
+
+    def erreur(self, message):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                              buttons=Gtk.ButtonsType.CLOSE, text=message)
+        d.run(); d.destroy()
+
+    def demander(self, titre, defaut=""):
+        d = Gtk.Dialog(title=titre, transient_for=self, modal=True)
+        d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        champ = Gtk.Entry(text=defaut, activates_default=True, margin=12)
+        d.get_content_area().add(champ); d.show_all()
+        champ.select_region(0, len(os.path.splitext(defaut)[0]))
+        reponse, texte = d.run(), champ.get_text().strip()
+        d.destroy()
+        return texte if reponse == Gtk.ResponseType.OK and texte else None
+
+    def nouveau_dossier(self):
+        nom = self.demander("Nouveau dossier", "Nouveau dossier")
+        if nom:
+            try:
+                nom_libre(self.dossier, nom).mkdir()
+            except OSError as e:
+                self.erreur(e.strerror)
+            self.aller(self.dossier, False)
+
+    def renommer(self):
+        choix = self.selection()
+        if len(choix) != 1:
+            return
+        ancien = Path(choix[0]); nom = self.demander("Renommer", ancien.name)
+        if nom and nom != ancien.name:
+            if "/" in nom:
+                return self.erreur("Un nom ne peut pas contenir « / ».")
+            try:
+                ancien.rename(ancien.with_name(nom)) if not (ancien.with_name(nom)).exists() else \
+                    self.erreur("Ce nom existe déjà.")
+            except OSError as e:
+                self.erreur(e.strerror)
+            self.aller(self.dossier, False)
+
+    def mettre_en_presse(self, deplacer):
+        choix = self.selection()
+        if choix:
+            Fichiers.presse = (deplacer, choix)
+
+    def coller(self):
+        if not Fichiers.presse:
+            return
+        deplacer, sources = Fichiers.presse
+        for s in sources:
+            try:
+                copier(Path(s), self.dossier, deplacer)
+            except (OSError, shutil.Error) as e:
+                self.erreur(str(e)); break
+        if deplacer:
+            Fichiers.presse = None
+        self.aller(self.dossier, False)
+
+    def supprimer(self):
+        choix = self.selection()
+        if not choix:
+            return
+        for c in choix:
+            try:
+                Gio.File.new_for_path(c).trash(None)
+            except GLib.Error as e:
+                self.erreur(e.message); break
+        self.aller(self.dossier, False)
+
+    def restaurer(self):
+        for c in self.selection():
+            f = Gio.File.new_for_uri(c)
+            info = f.query_info("trash::orig-path", 0, None)
+            origine = info.get_attribute_byte_string("trash::orig-path")
+            if origine:
+                try:
+                    f.move(Gio.File.new_for_path(origine), Gio.FileCopyFlags.NONE, None, None, None)
+                except GLib.Error as e:
+                    self.erreur(e.message)
+        self.corbeille()
+
+    def vider_corbeille(self):
+        for ligne in list(self.store):
+            try:
+                Gio.File.new_for_uri(ligne[CHEMIN]).delete(None)
+            except GLib.Error:
+                pass
+        self.corbeille()
+
+    # -- clic droit et clavier
+    def clic(self, widget, evenement, vue):
+        if evenement.button != 3:
+            return False
+        x, y = evenement.x, evenement.y
+        if vue is self.icones:
+            p = vue.get_path_at_pos(x, y)
+            if p is not None and not vue.path_is_selected(p):
+                vue.unselect_all(); vue.select_path(p)
+            elif p is None:
+                vue.unselect_all()
+        else:
+            trouve = vue.get_path_at_pos(int(x), int(y))
+            if trouve and not vue.get_selection().path_is_selected(trouve[0]):
+                vue.get_selection().unselect_all(); vue.get_selection().select_path(trouve[0])
+            elif not trouve:
+                vue.get_selection().unselect_all()
+        menu = Gtk.Menu()
+        choix = self.selection()
+
+        def entree(titre, action, actif=True):
+            e = Gtk.MenuItem(label=titre); e.set_sensitive(actif); e.connect("activate", lambda *_: action())
+            menu.append(e)
+        if self.corbeille_active:
+            entree("Restaurer", self.restaurer, bool(choix)); entree("Vider la corbeille", self.vider_corbeille)
+        else:
+            if choix:
+                entree("Ouvrir", lambda: self.activer(self.chemin_de(choix[0])))
+                entree("Couper", lambda: self.mettre_en_presse(True))
+                entree("Copier", lambda: self.mettre_en_presse(False))
+                entree("Renommer…", self.renommer, len(choix) == 1)
+                entree("Mettre à la corbeille", self.supprimer)
+                menu.append(Gtk.SeparatorMenuItem())
+            entree("Coller", self.coller, bool(Fichiers.presse))
+            entree("Nouveau dossier…", self.nouveau_dossier)
+        menu.show_all(); menu.popup_at_pointer(evenement)
+        return True
+
+    def chemin_de(self, chemin):
+        return next(Gtk.TreePath(i) for i, l in enumerate(self.store) if l[CHEMIN] == chemin)
+
+    def touche(self, _w, e):
+        ctrl = bool(e.state & Gdk.ModifierType.CONTROL_MASK)
+        alt = bool(e.state & Gdk.ModifierType.MOD1_MASK)
+        maj = bool(e.state & Gdk.ModifierType.SHIFT_MASK)
+        k = Gdk.keyval_name(e.keyval)
+        if self.adresse.has_focus() and not (ctrl or alt):
+            return False
+        if self.corbeille_active and not (ctrl and k == "l"):
+            return False
+        if ctrl and k == "c": self.mettre_en_presse(False)
+        elif ctrl and k == "x": self.mettre_en_presse(True)
+        elif ctrl and k == "v": self.coller()
+        elif ctrl and k == "l": self.adresse.grab_focus()
+        elif ctrl and k == "h":
+            self.caches = not self.caches; self.aller(self.dossier, False)
+        elif ctrl and maj and k in ("N", "n"): self.nouveau_dossier()
+        elif ctrl and k == "w": self.destroy()
+        elif k == "Delete": self.supprimer()
+        elif k == "F2": self.renommer()
+        elif k == "F5": self.aller(self.dossier, False)
+        elif alt and k == "Left": self.aller_historique(-1)
+        elif alt and k == "Right": self.aller_historique(1)
+        elif (alt and k == "Up") or k == "BackSpace": self.monter()
+        else:
+            return False
+        return True
+
+
+STYLE = """
+@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;
+"""
+
+CSS = """
+#fichiers, #fichiers iconview, #fichiers treeview, #fichiers .lateral { background: @panel; color: @ink; }
+#fichiers label { color: @ink; }
+#fichiers .lateral row:hover { background: alpha(@accent,.14); }
+#fichiers iconview:selected, #fichiers treeview:selected, #fichiers iconview:selected label { background: alpha(@accent,.28); color: @ink; }
+#fichiers entry { background: alpha(@ink,.07); color: @ink; border: none; border-radius: 12px; box-shadow: none; padding: 6px 12px; }
+#fichiers button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 12px; }
+#fichiers button:hover { background: alpha(@accent,.22); }
+#fichiers headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
+"""
+
+
+def principal(argv):
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    couleurs = style.read_text() if style.exists() else STYLE
+    css.load_from_data((couleurs + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    arg = argv[1] if len(argv) > 1 else str(Path.home())
+    if arg.startswith("file://"):
+        arg = Gio.File.new_for_uri(arg).get_path() or str(Path.home())
+    dossier = Path(arg).expanduser()
+    if dossier.is_file():
+        dossier = dossier.parent
+    if not dossier.is_dir():
+        dossier = Path.home()
+    app = Gtk.Application(application_id="org.pontis.Fichiers", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda a: Fichiers(a, dossier))
+    return app.run([argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(principal(sys.argv))

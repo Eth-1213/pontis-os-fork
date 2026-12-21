@@ -23,6 +23,10 @@ Obtenir une première ISO ARM64 utilisable dans UTM sur MacBook Air M4. Xcode a 
 
 Remplacer progressivement les dépendances par des composants Pontis, en maintenant une version utilisable. Les pistes discutées incluent un gestionnaire de fichiers, les paramètres, la gestion des paquets, un compositeur puis un noyau indépendant et ses pilotes. Ce sont des objectifs futurs. Le système actuel dépend encore de Linux. Préserver autant que possible la compatibilité avec les logiciels d’autres plateformes.
 
+### Remplacement progressif des composants Linux
+
+Une brique à la fois. Fait : **Fichiers** ([pontis-fichiers](config/includes.chroot/usr/local/bin/pontis-fichiers)) remplace Thunar, testé par tests/test-fichiers.py (`xvfb-run -a python3 tests/test-fichiers.py`). Pas encore validé dans une ISO. Suite proposée : terminal (foot), paramètres, éditeur de texte, visionneuse PDF et images, puis services de bureau (SDDM, swaylock, mako), puis compositeur.
+
 ## Archives et vérifications
 
 [Les prototypes retenus](artwork/pulsar/) et leurs sources font référence. [Les premiers concepts](artwork/concepts/) et [les essais historiques](artwork/archives/) permettent de retrouver les alternatives et les scripts de travail. Certains scripts historiques supposent les dossiers de la session d’origine. Pour les présentations sur iPad, privilégier une page web accessible dans Safari.
