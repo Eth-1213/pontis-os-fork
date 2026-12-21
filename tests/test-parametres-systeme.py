@@ -12,6 +12,9 @@ faux("nmcli", r'''case "$*" in
  "radio wifi") echo enabled;;
  *"TYPE,STATE,CONNECTION"*) echo "ethernet:connected:Filaire";;
  *"NAME,TYPE"*) printf 'Maison:802-11-wireless\n';;
+ *"NAME,UUID,TYPE,DEVICE"*) printf 'Maison:11111111-2222-3333-4444-555555555555:802-11-wireless:wlan0\nMon VPN:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee:wireguard:\nlo:bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee:loopback:lo\n';;
+ *"-g ipv4.method"*) printf 'manual\n192.168.1.20/24\n192.168.1.1\n1.1.1.1\n';;
+ *"connection modify"*|*"connection up"*|*"connection down"*|*"connection delete"*|*"connection import"*) ;;
  *"dev wifi list"*) printf '*:Maison:70:WPA2\n:Voisin:55:WPA2\n:Cafe:40:--\n';;
  *"wifi connect"*) read mdp; [ "$mdp" = "bonmdp" ] || exit 4;;
 esac''')
@@ -29,6 +32,25 @@ faux("lsblk", '''cat <<'JSON'
  {"name":"sdb1","path":"/dev/sdb1","size":"31000000000","type":"part","fstype":"exfat","label":"CLE","mountpoints":["/run/media/u/CLE"],"fsused":"5000"}]}]}
 JSON''')
 faux("udisksctl", "exit 0")
+faux("wlr-randr", r'''if [ $# -eq 0 ]; then cat <<'X'
+eDP-1 "Panneau (eDP-1)"
+  Enabled: yes
+  Modes:
+    1920x1080 px, 60.000000 Hz
+    2560x1600 px, 60.000000 Hz (preferred, current)
+    2560x1600 px, 120.000000 Hz
+  Position: 0,0
+  Transform: normal
+  Scale: 1.000000
+HDMI-A-1 "Moniteur (HDMI-A-1)"
+  Enabled: yes
+  Modes:
+    1920x1080 px, 60.000000 Hz (preferred, current)
+  Position: 2560,0
+  Transform: normal
+  Scale: 1.000000
+X
+fi''')
 faux("wpctl", r'''if [ "$1" = status ]; then cat <<'S'
 Audio
  ├─ Sinks:
@@ -103,4 +125,43 @@ attendre(lambda: len(fen.boite_son.get_children()) >= 8)
 combos = [w for w in fen.boite_son.get_children() if isinstance(w, Gtk.ComboBoxText)]
 assert len(combos) == 2 and combos[0].get_active_id() == "46" and combos[1].get_active_id() == "48"
 combos[0].set_active_id("47"); attendre(lambda: "set-default 47" in appels())
+
+# Écran : deux cartes, réglage appliqué puis annulé faute de confirmation, puis confirmé et enregistré
+fen.pile.set_visible_child_name("ecran")
+attendre(lambda: len(getattr(fen, "cartes", {})) == 2)
+c = fen.cartes["eDP-1"]
+assert c["resolution"].get_active_id() == "2560x1600" and c["frequence"].get_active_id() == "60.000" and c["placement"] is not None
+assert fen.cartes["HDMI-A-1"]["placement"] is not None
+c["frequence"].set_active_id("120.000"); c["echelle"].set_active_id("2.00"); c["rotation"].set_active_id("270")
+c["placement"].set_active_id("droite|HDMI-A-1")
+n = appels().count("wlr-randr --output")
+fen.confirmer_ecran = lambda: False
+next(b for b in fen.boite_ecran.get_children()[0].get_children() if isinstance(b, Gtk.Button)).clicked()
+attendre(lambda: appels().count("wlr-randr --output") >= n + 2)       # réglage puis retour en arrière
+appliques = [l for l in appels().splitlines() if "wlr-randr --output" in l]
+assert "--mode 2560x1600@120.000Hz --scale 2.00 --transform 270 --pos 4480,0" in appliques[-2], appliques[-2]
+assert "--scale 1.00 --transform normal" in appliques[-1], appliques[-1]
+assert not (Path(os.environ["XDG_CONFIG_HOME"]) / "pontis/ecrans.json").exists()
+attendre(lambda: len(getattr(fen, "cartes", {})) == 2)
+c = fen.cartes["eDP-1"]; c["echelle"].set_active_id("1.50")
+fen.confirmer_ecran = lambda: True
+next(b for b in fen.boite_ecran.get_children()[0].get_children() if isinstance(b, Gtk.Button)).clicked()
+import json
+fichier = Path(os.environ["XDG_CONFIG_HOME"]) / "pontis/ecrans.json"
+attendre(lambda: fichier.exists())
+assert json.loads(fichier.read_text())["eDP-1"]["echelle"] == 1.5
+p.appliquer()                                                           # au démarrage de la session : réapplique le réglage enregistré
+assert "--scale 1.50" in appels().splitlines()[-1]
+
+# Réseau avancé : la boucle locale est cachée ; actions sur la connexion et sur le VPN
+fen.pile.set_visible_child_name("reseau_avance")
+attendre(lambda: len(fen.boite_av.get_children()) == 2)
+assert titres(fen.boite_av) == ["Maison", "Mon VPN"]
+assert not [b for b in fen.boite_av.get_children()[1].get_children() if isinstance(b, Gtk.Button) and b.get_label() == "Adresse IP…"]
+bouton(fen.boite_av, 1, "Activer").clicked(); attendre(lambda: "connection up uuid aaaaaaaa" in appels())
+bouton(fen.boite_av, 0, "Désactiver").clicked(); attendre(lambda: "connection down uuid 11111111" in appels())
+bouton(fen.boite_av, 1, "Supprimer").clicked(); attendre(lambda: "connection delete uuid aaaaaaaa" in appels())
+Gtk.Dialog.run = lambda self: Gtk.ResponseType.OK                       # la fenêtre d'adresse IP est acceptée telle quelle
+bouton(fen.boite_av, 0, "Adresse IP…").clicked()
+attendre(lambda: "ipv4.method manual ipv4.addresses 192.168.1.20/24 ipv4.gateway 192.168.1.1 ipv4.dns 1.1.1.1" in appels())
 print("Paramètres (système) : OK")

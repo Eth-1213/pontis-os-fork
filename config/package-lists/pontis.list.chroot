@@ -72,7 +72,6 @@ grim
 slurp
 mako-notifier
 wlr-randr
-wdisplays
 xdg-desktop-portal-wlr
 xdg-desktop-portal-gtk
 dbus-user-session
@@ -104,3 +103,4 @@ python3-gi-cairo
 bluez
 udisks2
 cups-client
+network-manager-openvpn

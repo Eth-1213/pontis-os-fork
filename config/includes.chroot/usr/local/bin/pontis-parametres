@@ -57,15 +57,8 @@ def analyser_reseaux(texte):
 
 def analyser_ecrans(texte):
     """Sortie de `wlr-randr` → [(nom, résolution actuelle)]."""
-    ecrans, nom = [], None
-    for ligne in texte.splitlines():
-        if ligne and not ligne[0].isspace():
-            nom = ligne.split()[0]; ecrans.append([nom, "?"])
-        elif "current" in ligne and ecrans:
-            m = re.search(r"(\d+x\d+) px, ([\d.]+) Hz", ligne)
-            if m:
-                ecrans[-1][1] = f"{m.group(1)} à {float(m.group(2)):.0f} Hz"
-    return [tuple(e) for e in ecrans]
+    return [(e["nom"], (lambda m: f"{m['largeur']}x{m['hauteur']} à {m['hz']:.0f} Hz" if m else "?")(systeme.mode_courant(e)))
+            for e in systeme.analyser_ecrans(texte)]
 
 
 def infos_systeme():
@@ -87,7 +80,14 @@ def fond_actuel():
 
 
 def appliquer():
-    """Relance fond d'écran et veille d'après la configuration."""
+    """Relance écrans, fond d'écran et veille d'après la configuration."""
+    try:
+        import json
+        enregistres = json.loads(lire(CONFIG / "ecrans.json", "{}"))
+        if isinstance(enregistres, dict) and enregistres:
+            systeme.ecrans_appliquer(enregistres)
+    except (ValueError, TypeError, systeme.ErreurSysteme):
+        pass  # écran débranché ou réglage devenu invalide : on garde les réglages automatiques
     for programme in ("swaybg", "swayidle"):
         subprocess.run(["pkill", "-x", programme], check=False)
     spawn = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -112,7 +112,7 @@ def interface():
 
     STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
     CSS = """
-    #parametres, #parametres .lateral, #parametres .page { background: @panel; color: @ink; }
+    #parametres, #parametres scrolledwindow, #parametres viewport, #parametres .lateral, #parametres .page { background: @panel; color: @ink; }
     #parametres label { color: @ink; } #parametres .discret { color: alpha(@ink,.6); }
     #parametres .titre { font-size: 18px; font-weight: bold; }
     #parametres .lateral row { padding: 2px; border-radius: 12px; margin: 2px 6px; }
@@ -134,6 +134,7 @@ def interface():
             self.pages = [("apparence", "Apparence", "preferences-desktop-theme", self.p_apparence),
                           ("son", "Son", "audio-volume-high", self.p_son),
                           ("reseau", "Réseau", "network-wireless", self.p_reseau),
+                          ("reseau_avance", "Réseau avancé", "network-wired", self.p_reseau_avance),
                           ("bluetooth", "Bluetooth", "bluetooth", self.p_bluetooth),
                           ("imprimantes", "Imprimantes", "printer", self.p_imprimantes),
                           ("disques", "Disques", "drive-harddisk", self.p_disques),
@@ -192,6 +193,9 @@ def interface():
 
         def agir(self, travail, rafraichir):
             self.en_fond(travail, lambda _r, e: (self.message(e) if e else None, rafraichir()))
+
+        def aller_page(self, cle):
+            self.lateral.select_row(self.lateral.get_row_at_index([p[0] for p in self.pages].index(cle)))
 
         def basculer(self, travail, rafraichir):
             """Réaction à un interrupteur actionné par l'utilisateur ; les changements venus de l'affichage sont ignorés."""
@@ -326,7 +330,7 @@ def interface():
             self.etat_wifi = self.texte(v, "Recherche des réseaux…", True)
             self.boite_wifi = self.liste_vide(v)
             self.rangee(v, [("Chercher à nouveau", self.maj_wifi),
-                            ("VPN et réglages avancés…", lambda: self.lancer("nm-connection-editor"))])
+                            ("Réseau avancé (IP fixe, VPN…)", lambda: self.aller_page("reseau_avance"))])
             lignes = analyser_reseaux(sortie("nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"))
             for type_, connecte, nom in lignes:
                 if type_ == "ethernet":
@@ -492,13 +496,179 @@ def interface():
 
         def p_ecran(self):
             v = self.page("Écran")
-            ecrans = analyser_ecrans(sortie("wlr-randr"))
-            if not ecrans:
-                self.texte(v, "Les écrans sont visibles seulement dans une session Pontis.", True)
-            for nom, resolution in ecrans:
-                self.texte(v, f"{nom} — {resolution}")
-            self.rangee(v, [("Disposition, résolution et échelle…", lambda: self.lancer("wdisplays"))])
+            self.etat_ecran = self.texte(v, "Recherche des écrans…", True)
+            self.boite_ecran = self.liste_vide(v)
+            self.maj_ecrans()
             return v
+
+        def maj_ecrans(self):
+            self.en_fond(systeme.ecrans_liste, self.afficher_ecrans)
+
+        def afficher_ecrans(self, ecrans, erreur):
+            self.vider(self.boite_ecran)
+            if erreur:
+                return self.etat_ecran.set_text(erreur)
+            self.etat_ecran.set_text("")
+            self.ecrans, self.cartes = ecrans, {}
+            for e in ecrans:
+                self.boite_ecran.pack_start(self.carte_ecran(e), False, False, 8)
+            self.boite_ecran.show_all()
+
+        def carte_ecran(self, e):
+            m = systeme.mode_courant(e) or (e["modes"][0] if e["modes"] else None)
+            c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            t = Gtk.Label(label=f"{e['nom']}  —  {e['description']}", xalign=0, wrap=True); t.get_style_context().add_class("titre")
+            c.pack_start(t, False, False, 0)
+            resolutions = sorted({(x["largeur"], x["hauteur"]) for x in e["modes"]}, reverse=True)
+            resolution, frequence = Gtk.ComboBoxText(), Gtk.ComboBoxText()
+            for l, h in resolutions:
+                resolution.append(f"{l}x{h}", f"{l} × {h}")
+            def remplir_frequences(*_):
+                frequence.remove_all()
+                l, _x, h = (resolution.get_active_id() or "0x0").partition("x")
+                for x in sorted((x for x in e["modes"] if f"{x['largeur']}x{x['hauteur']}" == resolution.get_active_id()), key=lambda x: -x["hz"]):
+                    frequence.append(f"{x['hz']:.3f}", f"{x['hz']:.0f} Hz")
+                actif = next((f"{x['hz']:.3f}" for x in e["modes"] if x["courant"] and f"{x['largeur']}x{x['hauteur']}" == resolution.get_active_id()), None)
+                frequence.set_active_id(actif) if actif else frequence.set_active(0)
+            resolution.connect("changed", remplir_frequences)
+            if m:
+                resolution.set_active_id(f"{m['largeur']}x{m['hauteur']}")
+            echelle, rotation = Gtk.ComboBoxText(), Gtk.ComboBoxText()
+            for valeur in (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0):
+                echelle.append(f"{valeur:.2f}", f"{round(valeur * 100)} %")
+            echelle.set_active_id(f"{e['echelle']:.2f}") if f"{e['echelle']:.2f}" in ("1.00", "1.25", "1.50", "1.75", "2.00", "2.50", "3.00") else echelle.set_active(0)
+            for cle, nom in (("normal", "Normale"), ("90", "90°"), ("180", "180°"), ("270", "270°")):
+                rotation.append(cle, nom)
+            rotation.set_active_id(e["transform"]) if e["transform"] in ("normal", "90", "180", "270") else rotation.set_active(0)
+            allume = Gtk.Switch(active=e["actif"], valign=Gtk.Align.CENTER, halign=Gtk.Align.START)
+            grille = Gtk.Grid(row_spacing=6, column_spacing=12)
+            for i, (nom, widget) in enumerate((("Résolution", resolution), ("Fréquence", frequence), ("Taille de l’affichage", echelle),
+                                               ("Rotation", rotation), ("Allumé", allume))):
+                grille.attach(Gtk.Label(label=nom, xalign=0), 0, i, 1, 1); grille.attach(widget, 1, i, 1, 1)
+            placement = None
+            autres = [x for x in self.ecrans if x["nom"] != e["nom"]]
+            if autres:
+                placement = Gtk.ComboBoxText(); placement.append("", "Ne pas changer")
+                for a in autres:
+                    for cote, nom in (("droite", "À droite de"), ("gauche", "À gauche de"), ("dessus", "Au-dessus de"), ("dessous", "En dessous de")):
+                        placement.append(f"{cote}|{a['nom']}", f"{nom} {a['nom']}")
+                placement.set_active(0)
+                grille.attach(Gtk.Label(label="Placement", xalign=0), 0, 5, 1, 1); grille.attach(placement, 1, 5, 1, 1)
+            c.pack_start(grille, False, False, 0)
+            b = Gtk.Button(label="Appliquer", halign=Gtk.Align.START)
+            self.cartes[e["nom"]] = dict(resolution=resolution, frequence=frequence, echelle=echelle, rotation=rotation, allume=allume, placement=placement)
+            b.connect("clicked", lambda *_: self.appliquer_ecran(e["nom"]))
+            c.pack_start(b, False, False, 0)
+            return c
+
+        def reglage_depuis_carte(self, nom):
+            e = next(x for x in self.ecrans if x["nom"] == nom); w = self.cartes[nom]
+            r = systeme.reglage_actuel(e)
+            r["actif"] = w["allume"].get_active()
+            if w["resolution"].get_active_id() and w["frequence"].get_active_id():
+                r["mode"] = f"{w['resolution'].get_active_id()}@{w['frequence'].get_active_id()}"
+            r["echelle"] = float(w["echelle"].get_active_id() or r["echelle"]); r["transform"] = w["rotation"].get_active_id() or r["transform"]
+            return r
+
+        def appliquer_ecran(self, nom):
+            avant = {e["nom"]: systeme.reglage_actuel(e) for e in self.ecrans}
+            apres = dict(avant); apres[nom] = self.reglage_depuis_carte(nom)
+            w = self.cartes[nom]
+            if w["placement"] is not None and w["placement"].get_active_id():
+                cote, _, ref = w["placement"].get_active_id().partition("|")
+                ecran_ref = next(x for x in self.ecrans if x["nom"] == ref); ecran = next(x for x in self.ecrans if x["nom"] == nom)
+                apres[nom]["position"] = list(systeme.position_relative(systeme.taille_logique(ecran_ref, apres[ref]), apres[ref]["position"],
+                                                                         systeme.taille_logique(ecran, apres[nom]), cote))
+            def apres_application(_r, erreur):
+                if erreur:
+                    self.message(erreur)
+                    return self.maj_ecrans()
+                if self.confirmer_ecran():
+                    ecrire("ecrans.json", __import__("json").dumps(apres)); self.maj_ecrans()
+                else:  # pas de confirmation : retour à l'ancien réglage
+                    self.en_fond(lambda: systeme.ecrans_appliquer(avant), lambda *_: self.maj_ecrans())
+            self.en_fond(lambda: systeme.ecrans_appliquer({k: v for k, v in apres.items() if v != avant[k]}), apres_application)
+
+        def confirmer_ecran(self, secondes=15):
+            """Garde le réglage seulement si l'utilisateur le confirme : un écran noir se rattrape tout seul."""
+            d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION)
+            d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "Garder ce réglage", Gtk.ResponseType.OK)
+            reste = [secondes]
+            def texte(): d.set_property("text", f"Garder ce réglage ? Retour automatique dans {reste[0]} s.")
+            def tic():
+                reste[0] -= 1; texte()
+                if reste[0] <= 0:
+                    d.response(Gtk.ResponseType.CANCEL); return False
+                return True
+            texte(); minuterie = GLib.timeout_add_seconds(1, tic)
+            reponse = d.run()
+            GLib.source_remove(minuterie) if reste[0] > 0 else None
+            d.destroy()
+            return reponse == Gtk.ResponseType.OK
+
+        def p_reseau_avance(self):
+            v = self.page("Réseau avancé")
+            self.etat_av = self.texte(v, "Recherche des connexions…", True)
+            self.boite_av = self.liste_vide(v)
+            self.rangee(v, [("Importer un VPN…", self.importer_vpn), ("Réseau Wi-Fi masqué…", self.wifi_masque)])
+            self.rangee(v, [("Actualiser", self.maj_avance), ("Wi-Fi d’entreprise (avancé)…", lambda: self.lancer("nm-connection-editor"))])
+            self.maj_avance()
+            return v
+
+        def maj_avance(self):
+            self.en_fond(systeme.connexions_liste, self.afficher_avance)
+
+        def afficher_avance(self, connexions, erreur):
+            self.vider(self.boite_av)
+            if erreur:
+                return self.etat_av.set_text(erreur)
+            connexions = [c for c in connexions if c["type"] not in ("loopback", "bridge", "bond")]
+            self.etat_av.set_text("" if connexions else "Aucune connexion enregistrée.")
+            for c in connexions:
+                vpn = c["type"] in ("wireguard", "vpn")
+                boutons = [("Supprimer", lambda u=c["uuid"]: self.agir(lambda: systeme.connexion_agir("supprimer", u), self.maj_avance), True)]
+                if not vpn:
+                    boutons.insert(0, ("Adresse IP…", lambda u=c["uuid"], n=c["nom"]: self.reglage_ip(u, n), True))
+                boutons.insert(0, ("Désactiver" if c["active"] else "Activer",
+                                   lambda u=c["uuid"], a=c["active"]: self.agir(lambda: systeme.connexion_agir("desactiver" if a else "activer", u), self.maj_avance), True))
+                self.boite_av.pack_start(self.ligne(c["nom"], ("VPN" if vpn else c["type"]) + ("  ·  active" if c["active"] else ""), boutons), False, False, 0)
+            self.boite_av.show_all()
+
+        def reglage_ip(self, uuid, nom):
+            self.en_fond(lambda: systeme.ip_lire(uuid), lambda ip, erreur: self.message(erreur) if erreur else self.dialogue_ip(uuid, nom, ip))
+
+        def dialogue_ip(self, uuid, nom, ip):
+            d = Gtk.Dialog(title=f"Adresse IP — {nom}", transient_for=self, modal=True)
+            d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "Enregistrer", Gtk.ResponseType.OK)
+            methode = Gtk.ComboBoxText(); methode.append("auto", "Automatique (DHCP)"); methode.append("manual", "Manuelle"); methode.set_active_id(ip["methode"])
+            champs = {c: Gtk.Entry(text=t, width_chars=28) for c, t in (("adresse", ip["adresse"]), ("passerelle", ip["passerelle"]), ("dns", ", ".join(ip["dns"])))}
+            grille = Gtk.Grid(row_spacing=8, column_spacing=12, margin=16)
+            grille.attach(Gtk.Label(label="Méthode", xalign=0), 0, 0, 1, 1); grille.attach(methode, 1, 0, 1, 1)
+            for i, (cle, titre) in enumerate((("adresse", "Adresse (ex. 192.168.1.20/24)"), ("passerelle", "Passerelle"), ("dns", "Serveurs DNS (séparés par des virgules)")), 1):
+                grille.attach(Gtk.Label(label=titre, xalign=0), 0, i, 1, 1); grille.attach(champs[cle], 1, i, 1, 1)
+            methode.connect("changed", lambda m: [w.set_sensitive(m.get_active_id() == "manual") for w in champs.values()])
+            [w.set_sensitive(ip["methode"] == "manual") for w in champs.values()]
+            d.get_content_area().add(grille); d.show_all()
+            reponse = d.run()
+            choix, adresse, passerelle, dns = methode.get_active_id(), champs["adresse"].get_text(), champs["passerelle"].get_text(), champs["dns"].get_text()
+            d.destroy()
+            if reponse == Gtk.ResponseType.OK:
+                self.agir(lambda: systeme.ip_definir(uuid, choix, adresse, passerelle, [x for x in dns.replace(" ", "").split(",") if x]), self.maj_avance)
+
+        def importer_vpn(self):
+            d = Gtk.FileChooserNative(title="Importer un VPN (WireGuard .conf ou OpenVPN .ovpn)", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            if d.run() == Gtk.ResponseType.ACCEPT:
+                chemin = d.get_filename()
+                self.agir(lambda: systeme.vpn_importer(chemin), self.maj_avance)
+
+        def wifi_masque(self):
+            ssid = self.demander("Réseau Wi-Fi masqué", "Nom du réseau")
+            if not ssid:
+                return
+            mdp = self.demander("Réseau Wi-Fi masqué", f"Mot de passe de « {ssid} » (laisser vide si le réseau est ouvert)", secret=True)
+            if mdp is None:
+                return
+            self.agir(lambda: systeme.wifi_masque_connecter(ssid, mdp or None), self.maj_avance)
 
         def p_energie(self):
             v = self.page("Veille et énergie")

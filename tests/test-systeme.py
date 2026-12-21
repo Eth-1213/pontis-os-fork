@@ -146,3 +146,77 @@ os.environ["PATH"] = "/nonexistent"; vider()
 try: s.wifi_liste(); raise SystemExit("outil absent ignoré")
 except s.ErreurSysteme as e: assert "pas installé" in str(e)
 print("Système : OK")
+
+# ---- Écrans
+os.environ["PATH"] = f"{bin_}:/usr/bin:/bin"
+SORTIE = '''eDP-1 "Panneau interne (eDP-1)"
+  Make: X
+  Enabled: yes
+  Modes:
+    1920x1080 px, 60.000999 Hz
+    2560x1600 px, 60.000000 Hz (preferred, current)
+    2560x1600 px, 120.000000 Hz
+  Position: 0,0
+  Transform: normal
+  Scale: 1.500000
+HDMI-A-1 "Moniteur (HDMI-A-1)"
+  Enabled: yes
+  Modes:
+    1920x1080 px, 60.000000 Hz (preferred, current)
+  Position: 1707,0
+  Transform: 90
+  Scale: 1.000000
+'''
+e = s.analyser_ecrans(SORTIE)
+assert [x["nom"] for x in e] == ["eDP-1", "HDMI-A-1"] and e[0]["echelle"] == 1.5 and e[1]["transform"] == "90" and e[1]["position"] == (1707, 0)
+assert s.texte_mode(s.mode_courant(e[0])) == "2560×1600 à 60 Hz" and len(e[0]["modes"]) == 3
+assert s.reglage_actuel(e[0])["mode"] == "2560x1600@60.000"
+assert s.taille_logique(e[0]) == (1707, 1067) and s.taille_logique(e[1]) == (1080, 1920)   # échelle puis rotation
+assert s.position_relative((1707, 1067), (0, 0), (1080, 1920), "droite") == (1707, 0)
+assert s.position_relative((1707, 1067), (0, 0), (1080, 1920), "gauche") == (-1080, 0)
+assert s.position_relative((1707, 1067), (0, 0), (1080, 1920), "dessus") == (0, -1920)
+assert s.position_relative((1707, 1067), (0, 0), (1080, 1920), "dessous") == (0, 1067)
+assert s.arguments_ecrans({"eDP-1": dict(mode="2560x1600@120.000", echelle=2, transform="270", position=[0, 0])}, e) == \
+    ["--output", "eDP-1", "--on", "--mode", "2560x1600@120.000Hz", "--scale", "2.00", "--transform", "270", "--pos", "0,0"]
+assert s.arguments_ecrans({"HDMI-A-1": dict(actif=False)}, e) == ["--output", "HDMI-A-1", "--off"]
+for mauvais, message in (({"eDP-1; reboot": {}}, "inconnu"), ({"VGA-1": {}}, "inconnu"), ({"eDP-1": dict(mode="1x1@60.000")}, "pris en charge"),
+                         ({"eDP-1": dict(mode="oups")}, "pris en charge"), ({"eDP-1": dict(echelle=9)}, "Échelle"),
+                         ({"eDP-1": dict(transform="45")}, "Rotation"), ({"eDP-1": dict(position=[10 ** 9, 0])}, "limites"),
+                         ({"eDP-1": dict(actif=False), "HDMI-A-1": dict(actif=False)}, "dernier")):
+    try: s.arguments_ecrans(mauvais, e); raise SystemExit(f"accepté : {mauvais}")
+    except s.ErreurSysteme as err: assert message in str(err), (mauvais, str(err))
+faux("wlr-randr", f"if [ $# -eq 0 ]; then cat <<'X'\n{SORTIE}X\nfi")
+vider(); s.ecrans_appliquer({"eDP-1": dict(echelle=2)}); assert "wlr-randr --output eDP-1 --on --scale 2.00" in appels()
+
+# ---- Réseau avancé
+U1, U2 = "11111111-2222-3333-4444-555555555555", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+assert s.analyser_connexions(f"Maison:{U1}:802-11-wireless:wlan0\nMon VPN:{U2}:wireguard:\nmauvaise:pas-un-uuid:x:y\nCafé\\: bis:{U1}:802-3-ethernet:") == [
+    dict(nom="Maison", uuid=U1, type="wifi", appareil="wlan0", active=True), dict(nom="Mon VPN", uuid=U2, type="wireguard", appareil="", active=False),
+    dict(nom="Café: bis", uuid=U1, type="câble", appareil="", active=False)]
+faux("nmcli", r'''case "$*" in
+ *"-g ipv4.method"*) printf 'manual\n192.168.1.20/24\n192.168.1.1\n1.1.1.1,8.8.8.8\n';;
+ *"connection modify"*|*"connection up"*|*"connection down"*|*"connection delete"*|*"connection import"*) ;;
+ *"hidden yes"*) read mdp; [ "$mdp" = "bonmdp" ] || exit 4;;
+esac''')
+assert s.ip_lire(U1) == dict(methode="manual", adresse="192.168.1.20/24", passerelle="192.168.1.1", dns=["1.1.1.1", "8.8.8.8"])
+vider(); s.ip_definir(U1, "manual", "192.168.1.20/24", "192.168.1.1", ["1.1.1.1", "8.8.8.8"])
+assert "ipv4.method manual ipv4.addresses 192.168.1.20/24 ipv4.gateway 192.168.1.1 ipv4.dns 1.1.1.1 8.8.8.8" in appels() and f"connection up {U1}" in appels()
+vider(); s.ip_definir(U1, "auto"); assert "ipv4.method auto ipv4.addresses" in appels()
+for args in (("manual", "192.168.1.20", "192.168.1.1", []), ("manual", "pas une ip/24", "", []), ("manual", "192.168.1.20/24", "10.0.0.1", []),
+             ("manual", "192.168.1.20/24", "192.168.1.1", ["1.1.1.1; reboot"]), ("manual", "192.168.1.20/24;x", "", []), ("bizarre", "", "", [])):
+    try: s.ip_definir(U1, *args); raise SystemExit(f"IP acceptée : {args}")
+    except s.ErreurSysteme: pass
+for mauvais in ("", "-h", "pas-un-uuid", U1 + "; rm"):
+    try: s.connexion_agir("supprimer", mauvais); raise SystemExit(f"uuid accepté : {mauvais!r}")
+    except s.ErreurSysteme: pass
+vider(); s.connexion_agir("supprimer", U2); assert f"connection delete uuid {U2}" in appels()
+dossier = Path(tempfile.mkdtemp()); (dossier / "vpn.conf").write_text("[Interface]"); (dossier / "x.ovpn").write_text("client"); (dossier / "nope.txt").write_text("x")
+vider(); s.vpn_importer(dossier / "vpn.conf"); s.vpn_importer(dossier / "x.ovpn")
+assert "import type wireguard file" in appels() and "import type openvpn file" in appels()
+for mauvais in (dossier / "nope.txt", dossier / "absent.conf"):
+    try: s.vpn_importer(mauvais); raise SystemExit(f"import accepté : {mauvais}")
+    except s.ErreurSysteme: pass
+vider(); s.wifi_masque_connecter("Caché", "bonmdp"); assert "bonmdp" not in appels() and "hidden yes" in appels()
+try: s.wifi_masque_connecter("Caché", "faux"); raise SystemExit("mauvais mot de passe accepté")
+except s.ErreurSysteme: pass
+print("Système (écrans, réseau avancé) : OK")

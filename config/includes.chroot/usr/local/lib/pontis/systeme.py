@@ -363,3 +363,216 @@ def audio_liste():
 
 def audio_defaut(identifiant):
     exiger(lancer(["wpctl", "set-default", str(int(identifiant))]), "Impossible de changer le périphérique.")
+
+
+# ---------------- Écrans (wlr-randr) ----------------
+TRANSFORMATIONS = ("normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270")
+NOM_ECRAN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def analyser_ecrans(texte):
+    """Sortie de `wlr-randr` → [{nom, description, actif, modes: [{largeur, hauteur, hz, courant, prefere}], position, transform, echelle}]."""
+    ecrans = []
+    for ligne in texte.splitlines():
+        if not ligne.strip():
+            continue
+        if not ligne[0].isspace():
+            nom, _, reste = ligne.partition(" ")
+            ecrans.append(dict(nom=nom, description=reste.strip().strip('"'), actif=True, modes=[], position=(0, 0), transform="normal", echelle=1.0))
+            continue
+        if not ecrans:
+            continue
+        e, t = ecrans[-1], ligne.strip()
+        m = re.match(r"^(\d+)x(\d+) px, ([\d.]+) Hz(?: \((.*)\))?$", t)
+        if m:
+            drapeaux = m.group(4) or ""
+            e["modes"].append(dict(largeur=int(m.group(1)), hauteur=int(m.group(2)), hz=float(m.group(3)),
+                                   courant="current" in drapeaux, prefere="preferred" in drapeaux))
+        elif t.startswith("Enabled:"):
+            e["actif"] = t.split(":", 1)[1].strip() == "yes"
+        elif t.startswith("Position:"):
+            x, _, y = t.split(":", 1)[1].strip().partition(",")
+            e["position"] = (int(x or 0), int(y or 0)) if x.lstrip("-").isdigit() and y.lstrip("-").isdigit() else (0, 0)
+        elif t.startswith("Transform:"):
+            e["transform"] = t.split(":", 1)[1].strip()
+        elif t.startswith("Scale:"):
+            try:
+                e["echelle"] = float(t.split(":", 1)[1])
+            except ValueError:
+                pass
+    return ecrans
+
+
+def ecrans_liste():
+    code, sortie, erreur = lancer(["wlr-randr"])
+    if code != 0:
+        raise ErreurSysteme(erreur or "Les écrans ne sont visibles que dans une session Pontis.")
+    return analyser_ecrans(sortie)
+
+
+def mode_courant(ecran):
+    return next((m for m in ecran["modes"] if m["courant"]), None)
+
+
+def texte_mode(m):
+    return f"{m['largeur']}×{m['hauteur']} à {m['hz']:.0f} Hz"
+
+
+def reglage_actuel(ecran):
+    """Les réglages d'un écran sous la forme acceptée par ecrans_appliquer."""
+    m = mode_courant(ecran)
+    return dict(actif=ecran["actif"], mode=f"{m['largeur']}x{m['hauteur']}@{m['hz']:.3f}" if m else None, echelle=ecran["echelle"],
+                transform=ecran["transform"], position=list(ecran["position"]))
+
+
+def taille_logique(ecran, reglage=None):
+    """Taille de l'écran dans l'espace des coordonnées (résolution ÷ échelle, échangée si tournée de 90° ou 270°)."""
+    r = reglage or reglage_actuel(ecran)
+    m = next((m for m in ecran["modes"] if r["mode"] and f"{m['largeur']}x{m['hauteur']}@{m['hz']:.3f}" == r["mode"]), mode_courant(ecran))
+    if not m:
+        return 0, 0
+    l, h = m["largeur"], m["hauteur"]
+    if str(r["transform"]).endswith(("90", "270")):
+        l, h = h, l
+    return round(l / (r["echelle"] or 1)), round(h / (r["echelle"] or 1))
+
+
+def position_relative(taille_ref, position_ref, taille_ecran, cote):
+    """Coordonnées pour placer un écran à droite, à gauche, au-dessus ou en dessous d'un autre."""
+    (rl, rh), (rx, ry), (l, h) = taille_ref, position_ref, taille_ecran
+    return {"droite": (rx + rl, ry), "gauche": (rx - l, ry), "dessus": (rx, ry - h), "dessous": (rx, ry + rh)}[cote]
+
+
+def arguments_ecrans(reglages, ecrans):
+    """Arguments de wlr-randr pour {nom: réglage}. Tout est validé contre les écrans et modes réellement présents."""
+    connus = {e["nom"]: e for e in ecrans}
+    args = []
+    for nom, r in reglages.items():
+        if not NOM_ECRAN.match(nom) or nom not in connus:
+            raise ErreurSysteme(f"Écran inconnu : {nom}")
+        ecran = connus[nom]; args += ["--output", nom]
+        if r.get("actif") is False:
+            if not any(reglages.get(e["nom"], {}).get("actif", e["actif"]) is not False for e in ecrans):
+                raise ErreurSysteme("Impossible d’éteindre le dernier écran allumé.")
+            args.append("--off"); continue
+        args.append("--on")
+        if r.get("mode"):
+            m = re.match(r"^(\d+)x(\d+)@([\d.]+)$", r["mode"])
+            if not m or not any(x["largeur"] == int(m.group(1)) and x["hauteur"] == int(m.group(2)) and abs(x["hz"] - float(m.group(3))) < .01
+                                for x in ecran["modes"]):
+                raise ErreurSysteme(f"Mode non pris en charge par {nom}.")
+            args += ["--mode", r["mode"] + "Hz" if not r["mode"].endswith("Hz") else r["mode"]]
+        if r.get("echelle") is not None:
+            if not 0.5 <= float(r["echelle"]) <= 3:
+                raise ErreurSysteme("Échelle entre 0,5 et 3.")
+            args += ["--scale", f"{float(r['echelle']):.2f}"]
+        if r.get("transform") is not None:
+            if r["transform"] not in TRANSFORMATIONS:
+                raise ErreurSysteme("Rotation inconnue.")
+            args += ["--transform", r["transform"]]
+        if r.get("position") is not None:
+            x, y = (int(v) for v in r["position"])
+            if abs(x) > 100000 or abs(y) > 100000:
+                raise ErreurSysteme("Position hors limites.")
+            args += ["--pos", f"{x},{y}"]
+    return args
+
+
+def ecrans_appliquer(reglages):
+    ecrans = ecrans_liste()
+    args = arguments_ecrans(reglages, ecrans)
+    if args:
+        exiger(lancer(["wlr-randr", *args]), "Réglage de l’écran refusé.")
+
+
+# ---------------- Réseau avancé (NetworkManager) ----------------
+UUID = re.compile(r"^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
+
+
+def analyser_connexions(texte):
+    """Sortie de `nmcli -t -f NAME,UUID,TYPE,DEVICE connection show` → [{nom, uuid, type, appareil, active}]."""
+    resultat = []
+    for ligne in texte.splitlines():
+        c = separer_nmcli(ligne)
+        if len(c) >= 4 and UUID.match(c[1]):
+            type_ = {"802-11-wireless": "wifi", "802-3-ethernet": "câble"}.get(c[2], c[2])
+            resultat.append(dict(nom=c[0], uuid=c[1], type=type_, appareil=c[3], active=bool(c[3])))
+    return resultat
+
+
+def connexions_liste():
+    code, sortie, erreur = lancer(["nmcli", "-t", "-f", "NAME,UUID,TYPE,DEVICE", "connection", "show"])
+    if code != 0:
+        raise ErreurSysteme(erreur or "NetworkManager indisponible.")
+    return analyser_connexions(sortie)
+
+
+def valider_uuid(uuid):
+    if not UUID.match(uuid or ""):
+        raise ErreurSysteme("Connexion invalide.")
+    return uuid
+
+
+def ip_lire(uuid):
+    """{methode, adresse, passerelle, dns} d'une connexion IPv4."""
+    valider_uuid(uuid)
+    code, sortie, erreur = lancer(["nmcli", "-g", "ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns", "connection", "show", uuid])
+    if code != 0:
+        raise ErreurSysteme(erreur or "Connexion introuvable.")
+    v = (sortie.splitlines() + ["", "", "", ""])[:4]
+    return dict(methode="manual" if v[0] == "manual" else "auto", adresse=v[1].split(",")[0].strip() if v[1] else "",
+                passerelle=v[2].strip(), dns=[d.strip() for d in re.split(r"[,\s]+", v[3]) if d.strip()])
+
+
+def ip_definir(uuid, methode, adresse="", passerelle="", dns=()):
+    """Passe une connexion en IP automatique ou fixe. Adresse « 192.168.1.20/24 », DNS IPv4."""
+    import ipaddress
+    valider_uuid(uuid)
+    if methode == "auto":
+        commande = ["nmcli", "connection", "modify", uuid, "ipv4.method", "auto", "ipv4.addresses", "", "ipv4.gateway", "", "ipv4.dns", ""]
+    elif methode == "manual":
+        try:
+            interface = ipaddress.IPv4Interface(adresse.strip())
+            if "/" not in adresse:
+                raise ValueError
+            gw = str(ipaddress.IPv4Address(passerelle.strip())) if passerelle.strip() else ""
+            serveurs = [str(ipaddress.IPv4Address(d.strip())) for d in dns if d.strip()]
+        except ValueError:
+            raise ErreurSysteme("Adresse invalide. Exemple : 192.168.1.20/24, passerelle 192.168.1.1, DNS 1.1.1.1.")
+        if gw and ipaddress.IPv4Address(gw) not in interface.network:
+            raise ErreurSysteme("La passerelle doit être dans le même réseau que l’adresse.")
+        commande = ["nmcli", "connection", "modify", uuid, "ipv4.method", "manual", "ipv4.addresses", str(interface), "ipv4.gateway", gw,
+                    "ipv4.dns", " ".join(serveurs)]
+    else:
+        raise ErreurSysteme("Méthode inconnue.")
+    exiger(lancer(commande), "Réglage refusé par NetworkManager.")
+    lancer(["nmcli", "connection", "up", uuid], delai=30)  # applique tout de suite si la connexion est active
+
+
+def connexion_agir(action, uuid):
+    """action : activer, desactiver, supprimer."""
+    valider_uuid(uuid)
+    verbe = {"activer": ["up"], "desactiver": ["down"], "supprimer": ["delete"]}.get(action)
+    if not verbe:
+        raise ErreurSysteme("Action inconnue.")
+    exiger(lancer(["nmcli", "connection", *verbe, "uuid", uuid], delai=45), "Opération impossible.")
+
+
+def vpn_importer(chemin):
+    from pathlib import Path
+    p = Path(chemin)
+    type_ = {".conf": "wireguard", ".ovpn": "openvpn"}.get(p.suffix.lower())
+    if not type_:
+        raise ErreurSysteme("Formats acceptés : WireGuard (.conf) et OpenVPN (.ovpn).")
+    if not p.is_file() or p.stat().st_size > 1_000_000:
+        raise ErreurSysteme("Fichier introuvable ou trop gros.")
+    exiger(lancer(["nmcli", "connection", "import", "type", type_, "file", str(p.resolve())]),
+           "Import impossible. OpenVPN demande le paquet network-manager-openvpn.")
+
+
+def wifi_masque_connecter(ssid, mot_de_passe=None):
+    if not ssid or ssid.startswith("-") or len(ssid) > 32 or "\0" in ssid or "\n" in ssid:
+        raise ErreurSysteme("Nom de réseau invalide.")
+    exiger(lancer(["nmcli", "--ask", "--wait", "30", "dev", "wifi", "connect", ssid, "hidden", "yes"],
+                  entree=(mot_de_passe + "\n") if mot_de_passe else "\n", delai=45),
+           "Connexion impossible : nom ou mot de passe incorrect, ou réseau hors de portée.")
