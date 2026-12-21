@@ -17,3 +17,14 @@ cmp Pulsar.html Pulsar-v7.html
 ```
 
 The generator uses the shared template in src/index.html and the interactive code in src/pulsar.inc. The font and icon licenses are included in src and embedded in the standalone HTML.
+
+## QuickSearch V5
+
+Open [QuickSearch.html](QuickSearch.html) in a browser. The prototype runs offline and needs no KDE libraries. It preserves the V7 desktop and animations, with Apps replacing the launcher in the dock.
+
+- Select QuickSearch in the top bar or press Alt + Space or Ctrl + K when the browser receives those keys.
+- Search in a single list. Applications and Fichiers switch to icon grids. The back arrow restores the original query.
+- Append `#quicksearch`, `#apps` or `#files` to open a specific view.
+- Apps, files and settings use sample data. The prototype does not index the host filesystem or start native programs.
+
+Run `python3 src/quicksearch.py` from this directory to regenerate QuickSearch.html from the V7 archive and src/quicksearch.inc. With Python Playwright and Chromium installed, run `python3 src/test_quicksearch.py` for touch and keyboard checks at two viewport sizes.
