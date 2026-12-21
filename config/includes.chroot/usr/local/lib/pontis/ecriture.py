@@ -33,11 +33,12 @@ class Mot:
         self.texte = texte
         self.traits = []          # chaque trait : liste de (x, y)
         x = 0.0
-        for c in texte.lower():
+        # un mot peut être un glyphe à lui seul (arabe : lettres liées, écriture de droite à gauche)
+        for c in ([texte] if texte in GLYPHES else texte.lower()):
             adv, traits = GLYPHES.get(c, GLYPHES[" "])
             for t in traits:
                 pts = lisser([(x + px + PENTE * py, py) for px, py in t])
-                if len(pts) == 1 or math.dist(pts[0], pts[-1]) < 0.03:      # un point : on lui donne une longueur
+                if len(pts) == 1 or sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) < 0.03:  # un point : on lui donne une longueur
                     pts = [pts[0], (pts[0][0] + 0.001, pts[0][1])]
                 self.traits.append(pts)
             x += adv

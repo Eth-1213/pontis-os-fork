@@ -10,7 +10,7 @@ import importlib.machinery, importlib.util
 l = importlib.machinery.SourceFileLoader("bv", str(rac / "config/includes.chroot/usr/local/bin/pontis-bienvenue"))
 s = importlib.util.spec_from_loader("bv", l); b = importlib.util.module_from_spec(s); l.exec_module(b)
 for mot in b.SALUTS:
-    assert all(c in GLYPHES for c in mot), mot
+    assert mot in GLYPHES or all(c in GLYPHES for c in mot), mot
     m = ecriture.Mot(mot)
     assert m.traits and m.largeur > 1 and m.total > 3, mot
 # tracé progressif : de plus en plus long, rien avant 0, tout à 1

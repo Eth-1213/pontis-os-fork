@@ -8,11 +8,13 @@ au lieu de l'afficher.
  • a–z : cursive monotrait « Hershey Script Simplex » (domaine public, via le paquet pip
    `Hershey-Fonts`, licence MIT) — c'est la seule donnée reprise ;
  • accents : dessinés à la main ici ;
+ • japonais, chinois, coréen, arabe : on dessine le caractère avec une vraie police, on en tire le squelette
+   (artwork/ecriture/squelettes.py) et on le découpe en traits d'un seul tenant ;
  • cyrillique : cursive russe, qui reprend les formes latines (п=n, и=u, т=m, р=p, е=e) + un « в » maison.
    (Pas d'autres alphabets non latins : mes essais de hiragana tracés à la main n'étaient pas assez beaux.)
 
 Repère : y vers le haut, ligne de base = 0, hauteur de x = 1.0.
-Usage : pip install Hershey-Fonts && python3 artwork/ecriture/generer.py
+Usage : pip install Hershey-Fonts numpy scipy scikit-image pillow && python3 artwork/ecriture/generer.py
 """
 from pathlib import Path
 from HersheyFonts import HersheyFonts
@@ -51,11 +53,27 @@ for cyr, lat in {"п": "n", "и": "u", "т": "m", "р": "p", "е": "e"}.items():
 GLYPHES["в"] = (1.25, [[(0.0, 0.5), (0.12, 0.95), (0.22, 1.0), (0.2, 0.55), (0.14, 0.05),
                         (0.4, 0.55), (0.65, 0.5), (0.82, 0.3), (0.62, 0.02), (0.35, 0.05), (0.2, 0.3), (1.2, 0.5)]])
 
+# --- japonais, chinois, coréen, arabe : squelettes de vraies polices (voir squelettes.py) ---
+import subprocess, sys, tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import squelettes
+with tempfile.TemporaryDirectory() as masques:
+    subprocess.run(["/usr/bin/python3.12", str(Path(__file__).resolve().parent / "rendre_masques.py"), masques], check=True)
+    for car, nom in zip("こんにちは", ["ja_%d" % i for i in range(5)]):
+        GLYPHES[car] = squelettes.traits_depuis_masque(f"{masques}/{nom}.png")
+    for car, nom in zip("你好", ["zh_0", "zh_1"]):
+        GLYPHES[car] = squelettes.traits_depuis_masque(f"{masques}/{nom}.png")
+    for car, nom in zip("안녕하세요", ["ko_%d" % i for i in range(5)]):
+        GLYPHES[car] = squelettes.traits_depuis_masque(f"{masques}/{nom}.png")
+    # l'arabe s'écrit de droite à gauche et les lettres se lient : le mot entier est un seul glyphe
+    GLYPHES["مرحبا"] = squelettes.traits_depuis_masque(f"{masques}/ar_0.png", rtl=True, elagage=7, flou_sigma=1.4)
+
+
 def arrondi(t):
-    return [[(round(x, 3), round(y, 3)) for x, y in s] for s in t]
+    return [[(round(float(x), 3), round(float(y), 3)) for x, y in s] for s in t]
 lignes = ['"""Généré par artwork/ecriture/generer.py — ne pas modifier à la main."""', "GLYPHES = {"]
 for k, (adv, tr) in GLYPHES.items():
-    lignes.append(f"    {k!r}: ({round(adv, 3)}, {arrondi(tr)!r}),")
+    lignes.append(f"    {k!r}: ({round(float(adv), 3)}, {arrondi(tr)!r}),")
 lignes.append("}")
 SORTIE.write_text("\n".join(lignes) + "\n")
 print("écrit", SORTIE, len(GLYPHES), "glyphes")
