@@ -1,6 +1,6 @@
 # Pontis OS · Pulsar
 
-This directory preserves the selected desktop prototype and logo. It does not change the KDE Plasma session or the ISO build.
+This directory preserves the selected desktop prototype and logo. The native Wayland session is maintained separately under config/. See [the handoff](../../REPRISE.md).
 
 Open [Pulsar V7](Pulsar-v7.html) locally in a browser. The standalone prototype includes desktop concept 50, the bottom dock, stacked windows, and the selected launch and return animations. Click a dock icon to launch a simulated app, then press Escape to see it return to the dock.
 

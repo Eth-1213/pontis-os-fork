@@ -19,6 +19,8 @@ With Pulsar on Debian 13, a single double-click opens Windows, Android and other
 
 ![QuickSearch running on Pulsar in a Debian 13 test session](docs/pulsar.png)
 
+[Reprendre le projet — décisions, état des tests et prochaine étape sur Mac](REPRISE.md)
+
 ## What it is
 
 Pontis OS is a personal Linux distribution built on Debian 13 with the Pulsar desktop. The idea is simple: one desktop that runs software written for other systems, with no setup and no compatibility jargon. You double-click a file, Pontis OS picks the right engine, and a plain window tells you what is happening.

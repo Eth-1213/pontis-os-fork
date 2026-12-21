@@ -1,0 +1,68 @@
+<!doctype html><meta charset=utf-8><title>Pontis • 25 bureaux</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141519;font:15px "DejaVu Sans";color:white}main{position:relative;width:1440px;height:900px;overflow:hidden;transform-origin:0 0}#wall{position:absolute;inset:0}section,header,nav,aside,article{position:absolute;background:var(--p);color:var(--t);border:1px solid color-mix(in srgb,currentColor 14%,transparent);box-shadow:0 16px 50px #0002;border-radius:var(--r);backdrop-filter:blur(26px)}header,nav,.row,.app,.title{display:flex;align-items:center;gap:16px}header{height:44px;padding:0 22px;left:0;right:0;top:0;border-radius:0;font-size:14px}i{flex:1}svg{vertical-align:middle;flex-shrink:0}nav{padding:11px;gap:12px;bottom:24px;left:50%;transform:translateX(-50%)}.icon{display:grid;place-items:center;width:49px;height:49px;border-radius:min(var(--r),15px);background:linear-gradient(145deg,#ffffff36,transparent),var(--c);color:white;box-shadow:inset 0 1px #fff4,0 3px 6px #0001}section{width:805px;height:500px;left:300px;top:175px;overflow:hidden}.title{height:56px;padding:0 22px;font-weight:bold;border-bottom:1px solid #8883}.side{width:205px;background:#8881;padding:22px 13px;height:450px;float:left}.row{padding:12px 14px;border-radius:min(10px,var(--r))}.selected{background:var(--a);color:var(--p2)}.content{padding:26px 30px;margin-left:205px}h2{margin:0;font-size:27px}small{opacity:.68;font-size:13px}b{font-weight:600}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-top:24px}.app{padding:20px 8px;flex-direction:column;gap:9px;background:#8881;border:1px solid #8882;border-radius:min(16px,var(--r))}article{width:260px;padding:24px;right:60px;top:158px}h1{font-size:64px;letter-spacing:-4px;margin:0}aside{padding:24px;width:260px;right:60px;top:405px}.flat .icon{background:none;color:var(--a);box-shadow:none}.retro section,.retro nav,.retro article,.retro aside{border:3px solid var(--t);box-shadow:7px 7px var(--t)}.retro .title{background:var(--a);color:var(--p2)}.retro{font-family:monospace;font-size:17px}.rail nav{flex-direction:column;left:24px;top:50%;bottom:auto;transform:translateY(-50%)}.wide nav{left:0;right:0;bottom:0;transform:none;border-radius:0;justify-content:center}.wide header{top:auto;bottom:0;height:73px;background:none;border:none;box-shadow:none;backdrop-filter:none}.wide header center{display:none}.wide nav{padding-inline:240px}.float header{inset:18px 28px auto;border-radius:40px}.menu section{width:630px;height:570px;left:52px;top:168px}.menu .side{display:none}.menu .content{margin:0}.menu .grid{grid-template-columns:repeat(3,1fr)}.menu .app{padding:11px}.menu .title{height:64px}.list .grid{grid-template-columns:1fr;gap:4px}.list .app{flex-direction:row;padding:6px 12px;gap:15px}.list .app small{margin-left:auto}.list .app .icon{width:40px;height:40px}.list .app:nth-child(6){display:none}.list article,.list aside{right:55px}.list section{left:205px}.center section{left:318px}.center article,.center aside{display:none}
+.rail.menu section{left:160px}.flat .selected .icon{color:inherit}body{overflow:hidden}</style>
+<main></main>
+<script src="icons.js"></script>
+<script>
+const themes=`Fjord 091f2c 57ddc4 103444 86ffe3 center float
+Papier f6f0df b64727 f2bf81 883b2a rail list
+Orbite 161326 c6a8ff 21124e e880ff menu float
+Lagune efffff 087476 026e92 85ffcb wide center
+Basalte 191a1e e5e6ec 080a0d 75808a rail flat list
+Kyoto fbf4ec b93046 fabfb4 772538 menu
+Terminal 101a16 76ff98 04140e 1c7c59 retro flat list
+Sorbet fff7fc 8334af f9b4da 9490fe center float
+Désert 33241d ffbc71 c25b34 ffd792 rail menu
+Glacier f3f8ff 195bda 3964ca a2ebff wide list
+Éclipse 151515 ffa32c 171314 ff6726 center flat
+Atelier ffea92 202026 e08162 3c47b5 retro menu wide
+Minuit 09122c 88bcff 091744 357ef5 rail list
+Olive f1f0d9 44552b 758052 cbdb95 center
+Néon 20132e fc70db 21053b 17e0ee retro flat menu
+Brume e9eeee 39535d 8eafb8 e6dcd2 float list flat
+Brique 31171a ff967d 570d19 f44631 wide center
+Bauhaus fff6dc 163eb4 f2cd64 cc3624 rail retro list
+Aurore 0a2421 66efbd 073546 52fcb5 menu float
+Encre f5f4ef 202020 dadad6 474747 center flat retro
+Volcan 221e28 ff8060 321e43 f27046 float list
+Piscine eaffff 054cc0 29bed6 073d8c rail menu
+Prisme 1c1a36 f1aaff 361570 69d6ff wide list
+Argile ffe9dc 943935 ad5149 f5bd92 center float
+Cosmos 10142a f1d68c 080c25 a379cf rail list flat`.split('\n')
+let n=Number(location.hash.slice(1)||1)-1
+const $=document.querySelector('main'),ic=(k,s=20)=>icons[k].replace('<svg ',`<svg width="${s}" height="${s}" `)
+function render(){
+let [name,p,a,b,c,...m]=themes[n].split(' '),light=parseInt(p.slice(0,2),16)>180,t=light?'#212330':'#f7f8ff'
+p='#'+p;a='#'+a;b='#'+b;c='#'+c
+$.className=m.join(' ');$.style.cssText=`--p:${p}${m.includes('retro')?'ff':'e6'};--p2:${p};--a:${a};--t:${t};--r:${m.includes('retro')?0:[22,12,28,16][n%4]}px; background:linear-gradient(${125+n*23}deg,${b},${c})`
+let seed=n+41,r=()=> (seed=seed*16807%2147483647)/2147483647
+const rep=(count,fn)=>Array.from({length:count},(_,i)=>fn(i)).join('')
+let art='',x=n%2?1080:350
+if([0,5,8,13,15,20].includes(n)){
+art=`<circle cx="${x}" cy="260" r="130" fill="#ffebbb" opacity=".86"/>`+rep(8,i=>`<path fill="${i<4?b:'#071525'}" opacity="${.15+i*.085}" d="M-10 930 ${rep(51,j=>'L'+(j*30-10)+' '+(345+i*68+85*Math.sin(j*.19+i*1.7)+r()*38))}V930Z"/>`)
+}else if([2,10,16,24].includes(n)){
+art=rep(350,i=>`<circle cx="${r()*1440}" cy="${r()*900}" r="${r()*1.5}" fill="white" opacity="${r()}"/>`)+`<circle cx="${x}" cy="475" r="365" fill="url(#orb)"/>`+rep(6,i=>`<ellipse cx="${x}" cy="475" rx="${550+i*23}" ry="${120+i*8}" fill="none" stroke="${c}" opacity=".65" transform="rotate(-30 ${x} 475)"/>`)
+}else if([1,6,11,17,19,21].includes(n)){
+art=rep(40,i=>`<g transform="translate(${i%8*180} ${Math.floor(i/8)*180}) rotate(${90*Math.floor(r()*4)} 90 90)"><path d="M0 180V0A180 180 0 0 1 180 180Z" fill="${[p,b,c,a][Math.floor(r()*4)]}"/><circle cx="45" cy="135" r="32" fill="${r()>.5?b:c}"/></g>`)
+}else if([4,9,14,23].includes(n)){
+art=rep(95,i=>`<path d="M-30 ${i*12} C 420 ${-400+i*18} 800 ${1500-i*10} 1480 ${i*14-200}" fill="none" stroke="${n===14?a:p}" stroke-width="${1+i%6}" opacity=".52"/>`)
+}else{
+art=rep(9,i=>`<path d="M-100 ${i*120+50} Q${r()*1400} ${r()*1200-400} 1550 ${r()*1120} L1550 1200H-100Z" fill="url(#orb)" opacity=".74"/>`)
+}
+const names=['Firefox','Spotify','VLC','Krita','Signal','Notepad++','Fichiers','Console','Réglages'],keys=['flame','music','cone','palette','message-circle','notebook-pen','folder','terminal','settings'],colors=['ff6840','19b77b','ff942c','9557dc','397bfd','559760','278ccb','353a49','79869b']
+const icon=i=>`<div class="icon" style="--c:#${colors[i]}">${ic(keys[i],28)}</div>`
+$.innerHTML=`<svg id="wall" width="1440" height="900"><defs><radialGradient id="orb" cx=".28" cy=".2" r=".83"><stop stop-color="${c}"/><stop offset=".62" stop-color="${b}"/><stop offset="1" stop-color="${p}"/></radialGradient></defs>${art}</svg>
+<nav>${[6,0,1,3,4,7,8].map(icon).join('')}</nav>
+<header>${ic('waypoints',24)}<b>Pontis OS</b><i></i><center>Mar. 14 avril　 10:24</center><i></i>${['wifi','volume-2','battery-full'].map(k=>ic(k)).join('')}${m.includes('wide')?'10:24':''}</header>
+<section><div class="title">${ic('blocks')} Pontis Apps<i></i>${ic('minus',16)}${ic('square',14)}${ic('x',18)}</div>
+<div class="side">${['Toutes','Windows','Android','Debian','Fedora','Arch','Flatpak','AppImage'].map((s,i)=>`<div class="row ${i?'':'selected'}">${ic(['grid-2x2','panels-top-left','smartphone','disc','box','triangle','package','file'][i],18)}${s}</div>`).join('')}</div>
+<div class="content"><div class="row" style="padding:0"><h2>Applications</h2><i></i>${ic('search')}<div class="row selected">${ic('plus',17)} Installer</div></div>
+<div class="grid">${rep(m.includes('menu')?9:6,i=>`<div class="app">${icon(i)}<b>${names[i]}</b><small>${['Debian','Flatpak','Debian','AppImage','Android','Windows','Debian','Debian','Debian'][i]}</small></div>`)}</div></div></section>
+<article><small>MARDI　14 AVRIL</small><h1>10:24</h1><br>${ic('cloud-sun',31)}　18°　 Paris</article>
+<aside><div class="row" style="padding:0">${icon(1)}<div><b>Horizon</b><br><small>Solstice</small></div><i></i>${ic('pause')}</div><div style="height:4px;background:#8885;margin-top:22px"><div style="width:42%;background:var(--a);height:100%"></div></div></aside>`
+document.title=(n+1)+' · '+name;fit()
+}
+function fit(){$.style.transform='scale('+Math.min(innerWidth/1440,innerHeight/900)+')'}
+onresize=fit;onkeydown=e=>{if(e.key.startsWith('Arrow')){n=(n+(e.key==='ArrowLeft'?-1:1)+25)%25;location.hash=n+1;render()}};render()
+</script>

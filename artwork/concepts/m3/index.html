@@ -1,0 +1,116 @@
+<!doctype html><meta charset=utf-8><title>Pontis • M3 Expressive</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141519;font:15px "DejaVu Sans";color:white}main{position:relative;width:1440px;height:900px;overflow:hidden;transform-origin:0 0}#wall{position:absolute;inset:0}section,header,nav,aside,article{position:absolute;background:var(--p);color:var(--t);border:1px solid color-mix(in srgb,currentColor 14%,transparent);box-shadow:0 16px 50px #0002;border-radius:var(--r);backdrop-filter:blur(26px)}header,nav,.row,.app,.title{display:flex;align-items:center;gap:16px}header{height:44px;padding:0 22px;left:0;right:0;top:0;border-radius:0;font-size:14px}i{flex:1}svg{vertical-align:middle;flex-shrink:0}nav{padding:11px;gap:12px;bottom:24px;left:50%;transform:translateX(-50%)}.icon{display:grid;place-items:center;width:49px;height:49px;border-radius:min(var(--r),15px);background:linear-gradient(145deg,#ffffff36,transparent),var(--c);color:white;box-shadow:inset 0 1px #fff4,0 3px 6px #0001}section{width:805px;height:500px;left:300px;top:175px;overflow:hidden}.title{height:56px;padding:0 22px;font-weight:bold;border-bottom:1px solid #8883}.side{width:205px;background:#8881;padding:22px 13px;height:450px;float:left}.row{padding:12px 14px;border-radius:min(10px,var(--r))}.selected{background:var(--a);color:var(--p2)}.content{padding:26px 30px;margin-left:205px}h2{margin:0;font-size:27px}small{opacity:.68;font-size:13px}b{font-weight:600}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-top:24px}.app{padding:20px 8px;flex-direction:column;gap:9px;background:#8881;border:1px solid #8882;border-radius:min(16px,var(--r))}article{width:260px;padding:24px;right:60px;top:158px}h1{font-size:64px;letter-spacing:-4px;margin:0}aside{padding:24px;width:260px;right:60px;top:405px}.flat .icon{background:none;color:var(--a);box-shadow:none}.retro section,.retro nav,.retro article,.retro aside{border:3px solid var(--t);box-shadow:7px 7px var(--t)}.retro .title{background:var(--a);color:var(--p2)}.retro{font-family:monospace;font-size:17px}.rail nav{flex-direction:column;left:24px;top:50%;bottom:auto;transform:translateY(-50%)}.wide nav{left:0;right:0;bottom:0;transform:none;border-radius:0;justify-content:center}.wide header{top:auto;bottom:0;height:73px;background:none;border:none;box-shadow:none;backdrop-filter:none}.wide header center{display:none}.wide nav{padding-inline:240px}.float header{inset:18px 28px auto;border-radius:40px}.menu section{width:630px;height:570px;left:52px;top:168px}.menu .side{display:none}.menu .content{margin:0}.menu .grid{grid-template-columns:repeat(3,1fr)}.menu .app{padding:11px}.menu .title{height:64px}.list .grid{grid-template-columns:1fr;gap:4px}.list .app{flex-direction:row;padding:6px 12px;gap:15px}.list .app small{margin-left:auto}.list .app .icon{width:40px;height:40px}.list .app:nth-child(6){display:none}.list article,.list aside{right:55px}.list section{left:205px}.center section{left:318px}.center article,.center aside{display:none}
+.rail.menu section{left:160px}.flat .selected .icon{color:inherit}body{overflow:hidden}</style>
+<style>
+main{--t:#1b2630;--p:var(--p2);background:linear-gradient(145deg,var(--sky),var(--end));margin:auto}
+header,section,aside,article,nav{background:color-mix(in srgb,var(--p2) 91%,transparent)}
+article{top:147px}aside{top:366px}
+.v1 nav,.v3 nav{left:28px;bottom:50%;transform:translateY(50%);flex-direction:column}
+.v1 section,.v3 section{left:210px}
+.v2 article,.v2 aside{left:48px}.v2 section{left:390px}
+.v2 nav{border-radius:40px;gap:22px}
+.v3 article,.v3 aside{border-radius:12px}.v3 .app{background:none;border:0;border-bottom:1px solid #8884;border-radius:0}
+.v4 header{inset:0 0 auto;border-radius:0}.v4 section{left:130px}.v4 article,.v4 aside{right:100px}
+.v4 nav{gap:24px;border-radius:44px}
+.v0 section{left:193px}
+.v1 .grid,.v4 .grid{grid-template-columns:1fr 1fr;gap:12px}
+.v1 .app,.v4 .app{flex-direction:row;padding:20px 12px}.v1 .app small,.v4 .app small{margin-left:auto}
+.v2 .app{padding:13px 0}
+.line{display:flex;align-items:center;gap:16px;padding:16px 10px;border-bottom:1px solid #8883}
+.line svg,.tile svg{color:var(--a)}
+.tile{text-align:center;padding:20px 0;display:grid;justify-items:center;gap:12px;background:#8881;border-radius:var(--r)}
+input{accent-color:var(--a)}
+section.launch{top:163px;width:600px;height:auto;padding:24px;left:420px}
+.launch .grid{grid-template-columns:repeat(4,1fr);margin:20px 0}
+.v2 .launch{left:460px}
+.search{padding:15px;background:#8882;border-radius:12px;display:flex;gap:12px;align-items:center}
+footer{text-align:center;height:54px;padding:9px}
+select,button{font:15px sans-serif;padding:7px;border:none;border-radius:8px}
+main{margin:0}body{overflow:hidden}
+@font-face{font-family:Flex;src:url(flex.woff2);font-weight:100 1000}
+main{font:520 17px Flex;--soft:color-mix(in srgb,var(--a) 12%,var(--p2));--t:var(--ink)}
+main>*:not(svg){border:0;backdrop-filter:none;box-shadow:none;background:var(--p2)}
+main>section{box-shadow:0 15px 42px #19032d25!important;height:536px;top:150px;border-radius:36px}
+main>header{font-weight:650;font-size:16px}
+main>nav{border-radius:60px;padding:10px;gap:5px}
+nav .icon:first-child{background:var(--a);color:var(--p2);border-radius:50%;width:58px;height:58px}
+main>article{background:var(--pop)!important;color:#221c29;border-radius:70px 70px 22px 22px!important;text-align:center;top:145px}
+h1{font-size:74px;font-weight:920;letter-spacing:-5px}
+main>aside{border-radius:22px 22px 48px 48px!important;top:367px}
+aside .row>svg:last-child{background:var(--a);color:var(--p2);padding:13px;width:50px;height:50px;border-radius:17px}
+.title{border:none;font-weight:740;padding:0 28px;height:62px}
+.side{background:transparent;padding:10px 12px}
+.side .row{border-radius:40px;padding:13px 18px}
+.side .selected{background:var(--soft);color:var(--a);font-weight:800}
+.content{padding:12px 22px 0 10px}
+h2{font-size:38px;letter-spacing:-1.5px;font-weight:830}
+.content .selected{border-radius:20px;padding:16px 20px;font-weight:700}
+.content .grid,.launch .grid{gap:5px;border-radius:28px;overflow:hidden;margin-top:18px}
+main .grid>*{border:0;background:var(--soft);border-radius:6px}
+main .app .icon,.tile svg{background:var(--a);color:var(--p2);border-radius:50%;padding:9px;width:46px;height:46px}
+main .app:nth-child(even) .icon,.tile:nth-child(even) svg{background:var(--pop);color:#202033;border-radius:14px}
+main .app:nth-child(3n) .icon{border-radius:50% 50% 10px 50%}
+.line{background:var(--soft);border:0;margin:4px 0;border-radius:9px;padding:17px}
+.search{border-radius:36px;background:var(--soft);height:64px}
+.launch{border-radius:36px}
+.v1 article{border-radius:120px!important}
+.v2 article{border-radius:38px 100px 38px 38px!important}
+.v4 article{border-radius:40px!important;transform:rotate(4deg)}
+.v4 aside{transform:rotate(-3deg)}
+.v3 header{width:70%;margin:auto}
+.v0 nav .icon:nth-child(4),.v4 nav .icon:nth-child(2){background:var(--pop);color:#262238;border-radius:17px}
+</style>
+<footer><button onclick="move(-1)">←</button> <select id="theme" onchange="n=+this.value;render()"></select> <select id="view" onchange="v=+this.value;render()"></select> <button onclick="move(1)">→</button></footer>
+<main></main><script src="icons.js"></script>
+<script>
+const themes=[
+'Pollen fff7ff 6333c5 d9c6ff ae8afa 211134 28',
+'Canopée f3fff3 006953 9edcc2 33ae88 002f21 34',
+'Zeste fff4e8 b72f0c ffab88 f36639 802200 32',
+'Pulsar 171b33 b4c6ff 101335 384aa5 201136 22',
+'Confetti fff4fa 8b2768 ffcfe2 ef81aa 48213d 28']
+const views=['Bureau','Applications','Lanceur','Fichiers','Réglages']
+let n=0,v=0
+const $=document.querySelector('main'),ic=(k,s=20)=>icons[k].replace('<svg ',`<svg width="${s}" height="${s}" `)
+theme.innerHTML=themes.map((t,i)=>'<option value="'+i+'">'+(47+i)+' · '+t.split(' ')[0]+'</option>').join('')
+view.innerHTML=views.map((t,i)=>'<option value="'+i+'">'+t+'</option>').join('')
+const rep=(k,f)=>Array.from({length:k},(_,i)=>f(i)).join('')
+function render(){
+theme.value=n;view.value=v
+let [name,p,a,b,c,d,r]=themes[n].split(' ')
+document.title=(47+n)+' · '+name+' — '+views[v]
+$.className='flat float v'+n+([0,3].includes(n)?' list':'')
+$.style.cssText=`--p2:#${p};--a:#${a};--sky:#${b};--end:#${c};--r:${r}px`
+let seed=56+n*55,rand=()=> (seed=seed*16807%2147483647)/2147483647
+let [ink,pop]=[['251239','ffbcdb'],['102a23','e6ff77'],['421710','ffe281'],['e4edff','a5f3ff'],['311833','ffb5c2']][n]
+$.style.cssText+=';--ink:#'+ink+';--pop:#'+pop
+let fill=[b,c,a,pop,p]
+function flower(x,y,r,k,col,depth=.18){
+return '<path fill="#'+col+'" d="'+rep(360,i=>{let t=i*Math.PI/180,z=r*(1+depth*Math.cos(t*k));return (i?'L':'M')+(x+z*Math.cos(t)).toFixed(1)+' '+(y+z*Math.sin(t)).toFixed(1)})+'Z"/>'
+}
+let art='<rect width="1440" height="900" fill="#'+b+'"/>'
+if(n===0)art+=flower(155,630,460,9,a,.12)+flower(155,630,290,9,pop,.13)+flower(155,630,155,9,c,.15)+flower(1170,210,490,6,c,.18)+flower(1170,210,290,6,a,.18)
+if(n===1)art+=rep(12,i=>`<g transform="translate(${i%4*360} ${Math.floor(i/4)*360}) rotate(${90*(i%3)} 180 180)"><path fill="#${fill[(i*3)%4]}" d="M0 360V210Q0 0 210 0H360V150Q360 360 150 360Z"/><circle cx="180" cy="180" r="${i%2?70:0}" fill="#${p}"/></g>`)
+if(n===2)art+=rep(10,i=>`<path fill="none" stroke="#${[a,c,pop,b][i%4]}" stroke-width="110" d="M-80 ${i*105-280} C390 ${i*105+510} 940 ${i*105-690} 1540 ${i*105+180}"/>`)
+if(n===3)art+=rep(14,i=>`<ellipse cx="845" cy="462" rx="${160+i*68}" ry="${80+i*36}" transform="rotate(-32 845 462)" stroke="#${[c,a,pop][i%3]}" stroke-width="${i%3?5:22}" fill="none"/>`)+flower(250,670,142,12,pop)+flower(1230,120,98,4,a,.32)
+if(n===4)art+=rep(20,i=>flower(i%5*370,Math.floor(i/5)*315,152,4+i%5,[c,a,pop][i%3],.23)+flower(i%5*370,Math.floor(i/5)*315,61,6,b))
+let keys=['flame','music','cone','palette','message-circle','notebook-pen','folder','terminal','settings'],names=['Firefox','Spotify','VLC','Krita','Signal','Notes','Fichiers','Console','Réglages']
+let side=v===3?['Accueil','Documents','Images','Musique','Vidéos','Partage']:v===4?['Apparence','Affichage','Son','Réseau','Système']:['Toutes','Windows','Android','Debian','Fedora','Arch','Flatpak','AppImage']
+let item=(k,t)=>`<div class="tile">${ic(k,34)}${t}</div>`
+let body=[
+'',
+`<div class="grid">${rep([0,3].includes(n)?5:6,i=>`<div class="app"><div class="icon">${ic(keys[i],27)}</div><b>${names[i]}</b><small>${['Debian','Flatpak','Debian','AppImage','Android','Debian'][i]}</small></div>`)}</div>`,
+'',
+`<div class="grid" style="grid-template-columns:repeat(3,1fr)">${side.slice(1).concat('Bureau').map(t=>item('folder',t)).join('')}</div><div class="line">${ic('file')} Carnet de voyage.pdf<i></i><small>2,4 Mo</small></div>`,
+`<div class="line">${ic('palette')} Couleur d’accent<i></i>${themes.map((s,i)=>`<b style="background:#${s.split(' ')[2]};width:26px;height:26px;border-radius:50%;outline:${i===n?'2px solid var(--a)':'none'};outline-offset:3px"></b>`).join('')}</div>`+['Mode clair','Transparence','Dock flottant','Animations'].map((t,i)=>`<div class="line">${t}<i></i><div style="width:43px;height:24px;background:${i===3?'#aaa':'var(--a)'};border-radius:15px;padding:4px"><div style="width:16px;height:16px;border-radius:50%;background:white;margin-left:${i===3?0:19}px"></div></div></div>`).join('')][v]
+let win=v===0?'':v===2?`<section class="launch"><div class="search">${ic('search')} Rechercher une application ou un fichier…</div><div class="grid">${rep(8,i=>item(keys[i],names[i]))}</div><div class="line">${ic('file')} Carnet de voyage.pdf<i></i><small>Récent</small></div></section>`:`<section><div class="title">${ic(v===3?'folder':v===4?'settings':'blocks')} ${v===1?'Pontis Apps':views[v]}<i></i>${['minus','square','x'].map(k=>ic(k,15)).join('')}</div><div class="side">${side.map((t,i)=>`<div class="row ${i?'':'selected'}">${ic((v===1?['grid-2x2','panels-top-left','smartphone','disc','box','triangle','package','file']:v===3?['grid-2x2','file','palette','music','cone','folder']:['palette','panels-top-left','volume-2','wifi','settings'])[i],18)}${t}</div>`).join('')}</div><div class="content"><div class="row" style="padding:0"><h2>${v===1?'Applications':side[0]}</h2><i></i>${ic('search')}${v===1?'<div class="row selected">＋ Installer</div>':''}</div>${body}</div></section>`
+$.innerHTML=`<svg id="wall" width="1440" height="900">${art}</svg><header>${ic('waypoints',24)}<b>Pontis OS</b><i></i>Mar. 14 avril　 10:24<i></i>${['wifi','volume-2','battery-full'].map(k=>ic(k)).join('')}</header>
+<nav>${[6,0,1,3,4,7,8].map(i=>`<div class="icon">${ic(keys[i],28)}</div>`).join('')}</nav>
+<article><small>MARDI　14 AVRIL</small><h1>10:24</h1><br>${ic('cloud-sun',31)}　18°　 Paris</article>
+<aside><div class="row" style="padding:0">${ic('music',28)}<div><b>Horizon</b><br><small>Solstice</small></div><i></i>${ic('pause')}</div><div style="height:4px;background:#8885;margin-top:22px"><div style="width:42%;background:var(--a);height:100%"></div></div></aside>${win}`
+fit()}
+function fit(){let z=Math.min(innerWidth/1440,(innerHeight-54)/900);$.style.transform='scale('+z+')';$.style.marginLeft=(innerWidth-1440*z)/2+'px'}
+function move(d){let k=(5*n+v+d+25)%25;n=Math.floor(k/5);v=k%5;render()}
+onresize=fit;onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();move({ArrowLeft:-1,ArrowRight:1,ArrowUp:-5,ArrowDown:5}[e.key])}};render()
+</script>

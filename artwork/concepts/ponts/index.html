@@ -1,0 +1,91 @@
+<!doctype html><meta charset=utf-8><title>Pontis OS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#12151b;color:white;font:16px "DejaVu Sans";overflow:hidden}main{width:1440px;height:900px;position:relative;transform-origin:top left;color:var(--ink)}#world{position:absolute;inset:0}header,nav,section,.row,footer{display:flex;align-items:center;gap:16px}header,nav,section,footer{background:var(--panel);box-shadow:0 10px 34px #00112421;border:1px solid #aaa3;position:absolute;backdrop-filter:blur(22px)}header{top:0;width:100%;height:46px;padding:0 28px;font-size:14px}i{flex:1}nav{bottom:26px;left:50%;transform:translateX(-50%);padding:12px;gap:13px;border-radius:var(--radius)}.tile{width:50px;height:50px;display:grid;place-items:center;color:white;background:var(--color);border-radius:min(var(--radius),15px);box-shadow:inset 0 1px 2px #fff4}section{top:108px;left:74px;width:420px;align-items:stretch;flex-direction:column;padding:24px;border-radius:var(--radius);gap:18px}.row{gap:13px}small{font-size:14px;opacity:.78}h2{font-size:23px;letter-spacing:-.7px;margin:0}strong{display:block;margin-bottom:5px}.action{background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:min(var(--radius),12px);text-align:center;font-weight:bold}.right section{left:auto;right:72px}.rail nav{left:24px;top:50%;transform:translateY(-50%);bottom:auto;flex-direction:column}.rail:not(.right) section{left:140px}.wide nav{width:100%;bottom:0;justify-content:center;border-radius:0}.float header{top:20px;left:30px;width:1380px;border-radius:32px}.mono .tile{color:var(--ink);background:#8882;box-shadow:none}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 5px}.grid .row{flex-direction:column;text-align:center;gap:8px;font-size:14px}.grid small{font-size:12px}.grid i,.grid .row>svg{display:none}footer{position:static;justify-content:center;height:48px;box-shadow:none}button,select{font:inherit;padding:4px 12px}
+</style>
+<footer><button onclick="step(-1)">←</button><select onchange="n=+this.value;render()"></select><button onclick="step(1)">→</button></footer>
+<main></main>
+<script src="icons.js"></script>
+<script>
+const themes=[
+['Détroit','102039 68d7d5 113459 ffb98a 142641','float','Pontis Apps','', [0,1,2],'grid'],
+['Viaduc','fff7e6 ac4925 ee9169 ffe3a4 713d39','right rail','Installer un fichier','Installer avec APT',[3]],
+['Haubans','092438 82f9e3 005579 95ede6 063952','wide mono','Ouvrir avec Wine','Ouvrir',[4]],
+['Passerelle','ffeff1 c23454 e48f9c ffe6cb 61273e','right float','Applications Android','Démarrer Android',[1,5]],
+['Treillis','101321 fbc752 232354 92507c 111532','rail','Applications Linux','',[2,6,7]],
+['Aqueduc','faf7e9 2b755d 86baa7 f6e2b2 25564e','right mono','Dossier partagé','Ouvrir le dossier',[8]],
+['Horizon','16132d ff92ca 26155b e55790 210e42','float','Pontis Apps','',[4,5,3],'grid'],
+['Estuaire','eaf4ff 144982 347cc0 d8efff 15375d','right wide','Installer un APK','Installer avec Waydroid',[9]],
+['Arche','221b17 ffb866 98402c ffc059 381f20','mono','Paquets Linux','',[10,11]],
+['Confluence','101f29 82ebff 112339 448aa0 091827','right rail','Toutes les applications','',[0,1,2,6,7,5],'grid']]
+const apps=[
+['Notepad++','Windows','notebook-pen','498a3f'],['Signal','Android','message-circle','3678ed'],['Firefox','Debian','flame','ee5d32'],['éditeur.deb','Debian','package','bc3153'],['setup.exe','Windows','panels-top-left','346ce1'],['VLC','Android','cone','ed8020'],['Spotify','Flatpak','music','13a369'],['Krita','AppImage','palette','8749ca'],['Pontis-Partage','Fichiers accessibles depuis Wine','folder','3586c5'],['lecteur.apk','Android','smartphone','319768'],['studio.rpm','Fedora · Distrobox','box','3863ae'],['outil.pkg.tar.zst','Arch · Distrobox','triangle','1496c3']]
+let n=0
+const $=document.querySelector('main'),picker=document.querySelector('select')
+picker.innerHTML=themes.map(([s],i)=>'<option value="'+i+'">'+(26+i)+' · '+s+'</option>').join('')
+const ic=(k,s=20)=>icons[k].replace('<svg ',`<svg width="${s}" height="${s}" `)
+const rep=(k,f)=>Array.from({length:k},(_,i)=>f(i)).join('')
+function landscape(top,sky,ink,accent){
+let seed=37+n,rand=()=> (seed=seed*16807%2147483647)/2147483647
+let sun=n%2?430:1030
+const path=(d,w=4,color=ink)=>`<path d="${d}" stroke="${color}" stroke-width="${w}" fill="none"/>`
+const line=(x,y,u,v,w,color)=>path('M'+x+' '+y+'L'+u+' '+v,w,color)
+const dot=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
+let bridge=line(0,535,1440,535,16)
+const pier=x=>line(x,536,x,660,26)+line(x,650,x,667,60)
+if(n===0||n===6){
+bridge+=rep(2,i=>{
+let x=330+780*i
+return line(x,226,x,660,22)+line(x,212,x,248,12)+pier(x)+dot(x,212,5,accent)})
+bridge+=path('M-40 525Q180 515 330 240Q720 695 1110 240Q1260 515 1480 525',7)
+bridge+=rep(39,i=>line(330+20*i,240+910*i/39*(1-i/39),330+20*i,530,2))
+bridge+=rep(2,i=>rep(18,j=>{let t=j/18,x=-40+440*t-70*t*t;return line(i?1440-x:x,525-20*t-265*t*t,i?1440-x:x,530,2)}))
+if(n===6)bridge+=path('M-40 525Q180 515 330 240Q720 695 1110 240Q1260 515 1480 525',4,accent)+line(0,535,1440,535,5,accent)
+}else if(n===1||n===5){
+const arcade=(y,w,count,h)=>rep(count,i=>`<path fill="${ink}" d="M${i*w} ${y}h${w}v${h}h-13v-${h-94}a${w/2-13} 78 0 0 0 -${w-26} 0v${h-94}h-13Z"/>`)
+bridge=arcade(490,180,8,170)+line(0,490,1440,490,10)
+if(n===5)bridge+=arcade(385,90,16,105)+line(0,385,1440,385,9)
+else bridge+=rep(5,i=>`<rect x="${220+i*110}" y="454" width="107" height="30" rx="6" fill="${ink}"/>`+rep(6,j=>line(229+i*110+j*16,466,239+i*110+j*16,466,8,sky)))
+}else if(n===2||n===7){
+bridge+=rep(n===2?1:3,i=>{
+let x=n===2?950:260+i*460,dx=n===2?95:0,y=n===2?130:235+i*40
+return pier(x)+line(x,535,x+dx,y,20)+rep(15,j=>[-1,1].map(k=>line(x+dx*(1-j/22),y+14+j*(515-y)/22,x+k*(15-j)*(n===2?32:15),530,2,n===2?accent:ink)).join(''))})
+}else if(n===3){
+bridge=path('M-20 595 Q500 260 1460 590',27)+path('M-20 545 Q500 210 1460 540',6)
+bridge+=rep(41,i=>{let t=i/40,x=-20+1040*t+440*t*t,y=595-670*t+665*t*t;return line(x,y-58,x,i%4?y:660,i%4?5:15)})
+}else if(n===4){
+bridge+=rep(4,i=>pier(i*360)+line(i*360+60,428,i*360+300,428,10)+rep(6,j=>line(i*360+j*60,j%2?428:535,i*360+j*60+60,j%2?535:428,9)))
+}else{
+bridge+=rep(n===8?1:3,i=>{
+let w=n===8?1100:480,x=n===8?170:i*w,h=n===8?625:350-i*65
+return pier(x)+pier(x+w)+path(`M${x} 540q${w/2} -${h} ${w} 0`,17)+rep(24,j=>line(x+w*j/24,540-2*h*j/24*(1-j/24),x+w*j/24,532,3))})
+}
+if(![1,3,5].includes(n))bridge+=rep(90,i=>dot(i*16,524,2.4,'#fff2b3'))
+return `<svg id="world" width="1440" height="900"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="1" stop-color="${sky}"/></linearGradient><linearGradient id="water" x2="0" y2="1"><stop stop-color="${sky}"/><stop offset="1" stop-color="${ink}"/></linearGradient></defs>
+<rect width="1440" height="660" fill="url(#sky)"/>
+${rep(95,i=>dot(rand()*1440,rand()*380,rand()*1.5,'#ffffff88'))}
+${dot(sun,360,161,'#fff6c733')+dot(sun,360,133,'#fff6ce')}
+${rep(4,i=>`<path fill="${ink}" opacity="${.1+i*.11}" d="M0 660 ${rep(81,j=>'L'+18*j+' '+(455+i*53+Math.sin(j*.15+n+i)*58-rand()*28))}V660Z"/>`)}
+${[0,4,6,9].includes(n)?rep(70,i=>{let h=rand()*168;return line(i*21,660,i*21,660-h,19,ink+'99')+rep(6,j=>dot(i*21,660-h+9*j,1.5,'#ffd99a'))}):''}
+<g id="span">${bridge}</g><rect y="660" width="1440" height="240" fill="url(#water)"/><use href="#span" transform="translate(0 1056) scale(1 -.6)" opacity=".35"/>
+${rep(440,i=>{let x=rand()*1440,y=660+rand()*240;return line(x,y,x+rand()*100,y,rand()*3,'#ffffff35')})}
+${rep(65,i=>{let x=sun+rand()*175-100,y=660+rand()*236;return line(x,y,x+rand()*70,y,2,'#fff3b684')})}</svg>`
+}
+function render(){
+let [name,palette,layout,title,action,ids,mode]=themes[n]
+let [paper,accent,top,sky,ink]=palette.split(' ').map(s=>'#'+s)
+picker.value=n;document.title=(26+n)+' · '+name
+$.className=layout
+$.style.cssText=`--panel:${paper}ee;--ink:${n%2&&n!==9?"#202633":'#f7f8ff'};--paper:${paper};--radius:${[22,10,14,28,6,16,24,18,8,20][n]}px`
+const tile=(k,c)=>`<div class="tile" style="--color:#${c}">${ic(k,28)}</div>`
+const logo=`<svg width="32" height="26" viewBox="0 0 32 26" stroke="currentColor" stroke-width="2.5" fill="none"><path d="M1 19h30M7 4v19M25 4v19M1 15Q6 13 7 6Q16 24 25 6Q26 13 31 15"/></svg>`
+$.innerHTML=landscape(top,sky,ink,accent)+`<header>${logo}<b>Pontis OS</b>　 Applications　 Fichiers<i></i>Mar. 14 avril　 10:24<i></i>${ic('wifi')}${ic('volume-2')}${ic('battery-full')}</header>
+<nav>${tile('blocks','218f93')}${tile('folder','478be3')}${[2,0,1,6].map(i=>tile(...apps[i].slice(2))).join('')}${tile('terminal','273240')}${tile('settings','647486')}</nav>
+<section><div class="row">${logo}<h2>${title}</h2><i></i>${ic('x',17)}</div>
+<div class="${mode||''}" style="display:grid;gap:18px 5px">${ids.map(id=>{let [label,os,k,c]=apps[id];return `<div class="row">${tile(k,c)}<div><strong>${label}</strong><small>${os}</small></div><i></i>${ic('grid-2x2',16)}</div>`}).join('')}</div>
+${action?'<div class="action">'+action+'</div>':''}</section>`
+fit()
+}
+function fit(){$.style.transform='scale('+Math.min(innerWidth/1440,(innerHeight-48)/900)+')'}
+function step(d){n=(n+d+10)%10;render()}
+onresize=fit;onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}};render()
+</script>
