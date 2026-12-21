@@ -22,6 +22,10 @@ options=(
   --iso-volume PONTIS
   --bootappend-live "boot=live components quiet splash locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich"
 )
+# Fast local ARM builds for UTM. mksquashfs uses the available guest CPUs.
+if [[ "$arch" == arm64 ]]; then
+  options+=(--chroot-squashfs-compression-type zstd --chroot-squashfs-compression-level 6)
+fi
 lb config "${options[@]}"
 cp -a "$SRC/config/." config/
 if [[ "$arch" == arm64 ]]; then bash "$SRC/tools/arm64-profile" config; fi

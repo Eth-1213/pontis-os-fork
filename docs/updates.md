@@ -29,8 +29,8 @@ Pour les publications suivantes, utiliser `gh release upload updates-beta /tmp/p
 
 ## MacBook Air M4
 
-1. Sur le Mac, [télécharger le projet](https://github.com/Eth-1213/pontis-os-fork/archive/refs/heads/design/pulsar.zip), décompresser le ZIP puis double-cliquer sur **Pontis.command**. Garder le fichier dans son dossier. Si macOS bloque le script, vérifier sa provenance et consulter Réglages Système → Confidentialité et sécurité.
-2. Si nécessaire, installer Docker Desktop pour Apple Silicon, terminer son premier démarrage et relancer Pontis.command. Prévoir environ 30 Go libres pour la construction. Le lanceur exécute live-build en mode privilégié dans la VM Linux de Docker Desktop. Utiliser uniquement des sources de confiance. Le volume pontis-trixie-arm64-cache conserve les paquets. Le journal et l’ISO vérifiée apparaissent dans Téléchargements/Pontis, dans un nouveau dossier par construction. Télécharger à nouveau le ZIP pour changer de version.
+1. Sur le Mac, [télécharger le projet](https://github.com/Eth-1213/pontis-os-fork/archive/refs/heads/design/pulsar.zip), décompresser le ZIP et ouvrir **Mac/Pontis.xcodeproj** dans Xcode. Choisir **My Mac** puis ▶.
+2. Cliquer sur **Créer l’ISO** puis **Afficher dans le Finder**. Voir [les prérequis de Pontis Builder](../Mac/README.md). L’ancien lanceur Pontis.command utilise Docker Desktop et reste facultatif.
 3. Dans [UTM](https://mac.getutm.app/), créer une VM avec **Virtualiser → Linux**, architecture ARM64 (aarch64), démarrage UEFI et image **pontis-os-arm64.iso**. Utiliser le moteur QEMU avec virtualisation matérielle. Laisser désactivée l’option de démarrage direct par noyau Linux.
 4. Commencer avec 4 cœurs, 4 à 6 Go de mémoire, un disque virtuel de 40 Go, un affichage VirtIO et le réseau partagé. En cas d’écran noir, essayer l’affichage VirtIO sans accélération 3D.
 5. Tester le bureau en session live. Pour conserver les changements, installer sur le disque virtuel de cette nouvelle VM, éjecter l’ISO virtuelle puis redémarrer.
