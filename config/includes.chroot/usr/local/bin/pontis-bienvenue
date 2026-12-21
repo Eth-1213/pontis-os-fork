@@ -1,9 +1,9 @@
 #!/usr/bin/python3
-"""Pontis Bienvenue — l'assistant de première ouverture (4 étapes, tout se change plus tard dans Paramètres).
+"""Pontis Bienvenue — l'assistant de première ouverture (8 étapes, tout se change plus tard dans Paramètres).
 
   pontis-bienvenue            ne s'ouvre qu'une fois (et jamais dans la session live d'installation)
   pontis-bienvenue --forcer   l'ouvre toujours
-  pontis-bienvenue --etape N  ouvre directement l'étape N (0 à 3), pour les tests et les captures
+  pontis-bienvenue --etape N  ouvre directement l'étape N (0 à 7), pour les tests et les captures
 """
 import os
 from pathlib import Path
@@ -18,7 +18,28 @@ CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "p
 MARQUE = "bienvenue-fait"
 ACCENTS = [("Turquoise", "#2ec4b6"), ("Bleu", "#3b82f6"), ("Ambre", "#f59e0b"),
            ("Violet", "#8b5cf6"), ("Rose", "#ec4899"), ("Vert", "#22c55e")]
-ETAPES = ["Bonjour", "Wi-Fi", "Apparence", "Prêt"]
+ETAPES = ["Bonjour", "Langue", "Région", "Wi-Fi", "Profil", "Conditions", "Apparence", "Prêt"]
+PAGES = ["p_bonjour", "p_langue", "p_region", "p_wifi", "p_profil", "p_conditions", "p_apparence", "p_pret"]
+LANGUES = [("Français", "fr"), ("English", "en"), ("Deutsch", "de"), ("Español", "es"), ("Italiano", "it"),
+           ("Português", "pt"), ("Nederlands", "nl"), ("Svenska", "sv"), ("Polski", "pl"), ("Türkçe", "tr")]
+REGIONS = [("France", "FR"), ("Belgique", "BE"), ("Suisse", "CH"), ("Canada", "CA"), ("Luxembourg", "LU"),
+           ("Allemagne", "DE"), ("Autriche", "AT"), ("Espagne", "ES"), ("Italie", "IT"), ("Portugal", "PT"),
+           ("Pays-Bas", "NL"), ("Royaume-Uni", "GB"), ("États-Unis", "US"), ("Irlande", "IE"),
+           ("Suède", "SE"), ("Pologne", "PL"), ("Turquie", "TR"), ("Brésil", "BR"), ("Mexique", "MX")]
+AVATARS = [("#64748b", "E"), ("#22c55e", "🐼"), ("#f59e0b", "🦊"), ("#ec4899", "🐙"), ("#3b82f6", "🐳"), ("#8b5cf6", "🦄")]
+CONDITIONS = [
+    ("Important : l'utilisation de votre ordinateur, de Pontis OS et des logiciels associés est soumise aux "
+     "présentes conditions. Lisez-les attentivement.", None),
+    ("A. Licences des logiciels",
+     "Pontis OS est un assemblage de logiciels libres. Chaque composant est distribué sous sa propre licence "
+     "(GNU GPL, LGPL, MIT, BSD, etc.) qui vous donne le droit de l'utiliser, de l'étudier, de le modifier et de le "
+     "partager. Le code source des paquets Debian utilisés est disponible dans les dépôts Debian."),
+    ("B. Garantie",
+     "Ce logiciel est fourni « en l'état », sans garantie d'aucune sorte, dans la mesure permise par la loi. "
+     "Faites des sauvegardes de vos fichiers importants."),
+    ("C. Vos fichiers",
+     "Vos fichiers et vos réglages sont enregistrés sur cet ordinateur."),
+]
 
 
 # ---------- logique pure, testée sans écran ----------
@@ -44,6 +65,50 @@ def doit_s_ouvrir(forcer=False, config=None, cmdline="/proc/cmdline"):
     if forcer:
         return True
     return not deja_fait(config) and not en_session_live(cmdline)
+
+
+def locale_pour(langue, region):
+    """« fr » + « CH » → fr_CH.UTF-8 ; None si l'un des deux n'a pas la forme attendue."""
+    import re
+    if not (re.fullmatch(r"[a-z]{2,3}", langue or "") and re.fullmatch(r"[A-Z]{2}", region or "")):
+        return None
+    return f"{langue}_{region}.UTF-8"
+
+
+def locale_actuelle(env=None):
+    """(langue, région) tirées de LANG, ex. fr_CH.UTF-8 → ('fr', 'CH') ; ('fr', 'FR') par défaut."""
+    import re
+    m = re.match(r"([a-z]{2,3})_([A-Z]{2})", (env if env is not None else os.environ).get("LANG", ""))
+    return (m.group(1), m.group(2)) if m else ("fr", "FR")
+
+
+def nom_valide(texte):
+    """Nom affiché : sans caractères de contrôle, espaces nettoyés, 64 caractères au plus."""
+    propre = "".join(c for c in (texte or "") if c.isprintable()).strip()
+    return " ".join(propre.split())[:64]
+
+
+def ecrire_atomique(chemin, texte):
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    tmp = chemin.with_name(chemin.name + ".tmp")
+    tmp.write_text(texte)
+    os.replace(tmp, chemin)
+
+
+def enregistrer_profil(langue, region, nom, avatar, config=None):
+    """Mémorise les choix : locale de session (~/.config/locale.conf, lu par systemd --user au prochain
+    login) et profil Pontis. Rien n'est appliqué si une valeur est invalide. Renvoie la liste des fichiers écrits."""
+    import json
+    config = config or CONFIG
+    ecrits = []
+    loc = locale_pour(langue, region)
+    if loc:
+        ecrire_atomique(config.parent / "locale.conf", f"LANG={loc}\n"); ecrits.append("locale.conf")
+    nom = nom_valide(nom)
+    if nom:
+        ecrire_atomique(config / "profil.json", json.dumps({"nom": nom, "avatar": int(avatar) % len(AVATARS)}, ensure_ascii=False))
+        ecrits.append("profil.json")
+    return ecrits
 
 
 def etape_suivante(n, sens=1):
@@ -116,8 +181,12 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.pile = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=350)
             self.pile.set_halign(Gtk.Align.CENTER); self.pile.set_valign(Gtk.Align.CENTER)
             tout.add_overlay(self.pile)
+            self.langue, self.region = locale_actuelle()
+            self.avatar = 0
             self.pile.add_named(self.p_bonjour(), "p_bonjour")
-            for nom, fabrique in (("p_wifi", self.p_wifi), ("p_apparence", self.p_apparence), ("p_pret", self.p_pret)):
+            for nom, fabrique in (("p_langue", self.p_langue), ("p_region", self.p_region), ("p_wifi", self.p_wifi),
+                                  ("p_profil", self.p_profil), ("p_conditions", self.p_conditions),
+                                  ("p_apparence", self.p_apparence), ("p_pret", self.p_pret)):
                 self.pile.add_named(self.carte(fabrique()), nom)
             # barre de navigation flottante en bas
             nav = self.nav = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=44)
@@ -166,6 +235,9 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             label {{ color: #f4f5ff; text-shadow: 0 2px 18px rgba(5,8,30,.55); }}
             .gros {{ font-size: 44px; font-weight: 800; }}
             .titre {{ font-size: 28px; font-weight: 700; }}
+            .globe {{ font-size: 54px; }}
+            .sujet {{ font-weight: 700; font-size: 15px; }}
+            .corps {{ font-size: 14px; opacity: .85; }}
             .doux {{ opacity: .78; font-size: 17px; }}
             .pastille {{ font-size: 9px; opacity: .35; }}
             .pastille.actif {{ opacity: 1; color: {acc}; }}
@@ -183,8 +255,9 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                       box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }}
             .verre label {{ text-shadow: none; }}
             .carte {{ border-radius: 18px; background: rgba(255,255,255,.10); padding: 14px; }}
+            button.choisie {{ background: alpha({acc}, .35); box-shadow: inset 0 0 0 2px {acc}; }}
             .carte.choisie {{ background: alpha({acc}, .30); box-shadow: inset 0 0 0 2px {acc}; }}
-            entry {{ border-radius: 12px; padding: 8px 12px; }}
+            entry {{ border-radius: 12px; padding: 10px 14px; background: rgba(255,255,255,.12); color: #f4f5ff; border: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }}
             list, scrolledwindow {{ background: transparent; }}
             row {{ border-radius: 12px; padding: 4px; background: transparent; }}
             row:selected {{ background: alpha({acc}, .35); color: #f4f5ff; }}
@@ -223,6 +296,87 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             b.pack_start(self.mot, False, False, 0)
             return b
 
+        def globe(self):
+            g = Gtk.Label(label="🌐"); g.get_style_context().add_class("globe"); return g
+
+        def liste_choix(self, elements, courant, rappel, hauteur=250):
+            """Liste défilante à choix unique ; `rappel(code)` à chaque sélection."""
+            defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=hauteur)
+            liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+            for nom, code in elements:
+                ligne = Gtk.ListBoxRow(); ligne.code = code
+                ligne.add(Gtk.Label(label=nom, xalign=0, margin=8)); liste.add(ligne)
+                if code == courant:
+                    liste.select_row(ligne); GLib.idle_add(lambda l=ligne: l.grab_focus() and False)
+            liste.connect("row-selected", lambda l, r: r and rappel(r.code))
+            defil.add(liste)
+            return defil
+
+        def p_langue(self):
+            b = self.colonne(12)
+            b.pack_start(self.globe(), False, False, 0)
+            b.pack_start(self.etiquette("Langue", "titre"), False, False, 0)
+            b.pack_start(self.liste_choix(LANGUES, self.langue, lambda c: setattr(self, "langue", c)), True, True, 0)
+            b.pack_start(self.etiquette("Appliquée à votre prochaine ouverture de session.", "doux"), False, False, 0)
+            return b
+
+        def p_region(self):
+            b = self.colonne(12)
+            b.pack_start(self.globe(), False, False, 0)
+            b.pack_start(self.etiquette("Choisir un pays ou une région", "titre"), False, False, 0)
+            b.pack_start(self.liste_choix(REGIONS, self.region, lambda c: setattr(self, "region", c)), True, True, 0)
+            return b
+
+        def p_profil(self):
+            import pwd
+            b = self.colonne(14)
+            b.pack_start(self.etiquette("Votre profil", "titre", False), False, False, 0)
+            b.pack_start(self.etiquette("Choisissez le nom et l'image qui vous représentent dans Pontis OS. "
+                                        "Votre mot de passe a été créé pendant l'installation.", "doux", False), False, False, 0)
+            rangee = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER); b.pack_start(rangee, False, False, 0)
+            self.avatars = []
+            for i, (couleur, signe) in enumerate(AVATARS):
+                bouton = Gtk.Button(); bouton.set_size_request(58, 58)
+                zone = Gtk.DrawingArea(); zone.set_size_request(42, 42)
+                zone.connect("draw", self.dessiner_avatar, couleur, signe); bouton.add(zone)
+                bouton.connect("clicked", lambda w, n=i: self.choisir_avatar(n))
+                rangee.pack_start(bouton, False, False, 0); self.avatars.append(bouton)
+            try:
+                suggestion = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0]
+            except KeyError:
+                suggestion = ""
+            self.nom = Gtk.Entry(placeholder_text="Nom complet", text=suggestion, max_length=64)
+            b.pack_start(self.nom, False, False, 0)
+            b.pack_start(self.etiquette("Vous pourrez le modifier plus tard dans Paramètres.", "doux", False), False, False, 0)
+            self.choisir_avatar(0)
+            return b
+
+        def dessiner_avatar(self, zone, cr, couleur, signe):
+            w, h = zone.get_allocated_width(), zone.get_allocated_height()
+            rgba = Gdk.RGBA(); rgba.parse(couleur)
+            cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1); cr.arc(w / 2, h / 2, min(w, h) / 2, 0, 6.2832); cr.fill()
+            lay = PangoCairo.create_layout(cr); lay.set_font_description(Pango.FontDescription("Sans Bold 18"))
+            lay.set_text(signe, -1); tw, th = lay.get_pixel_size()
+            cr.set_source_rgb(1, 1, 1); cr.move_to((w - tw) / 2, (h - th) / 2); PangoCairo.show_layout(cr, lay)
+
+        def choisir_avatar(self, n):
+            self.avatar = n
+            for i, bouton in enumerate(self.avatars):
+                (bouton.get_style_context().add_class if i == n else bouton.get_style_context().remove_class)("choisie")
+
+        def p_conditions(self):
+            b = self.colonne(10)
+            titre, intro = "Conditions générales", CONDITIONS[0][0]
+            b.pack_start(self.etiquette(titre, "titre", False), False, False, 0)
+            b.pack_start(self.etiquette(intro, "doux", False), False, False, 0)
+            defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=200)
+            col = self.colonne(8); defil.add(col)
+            for sujet, texte in CONDITIONS[1:]:
+                col.pack_start(self.etiquette(sujet, "sujet", False), False, False, 0)
+                col.pack_start(self.etiquette(texte, "corps", False), False, False, 0)
+            b.pack_start(defil, True, True, 0)
+            return b
+
         def p_wifi(self):
             b = self.colonne(12)
             b.pack_start(self.etiquette("Choisissez un réseau Wi-Fi", "titre", False), False, False, 0)
@@ -243,10 +397,12 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def p_apparence(self):
             b = self.colonne(18)
-            b.pack_start(self.etiquette("Choisissez votre apparence", "titre"), False, False, 0)
+            b.pack_start(self.etiquette("Choisissez votre style", "titre"), False, False, 0)
+            b.pack_start(self.etiquette("Sélectionnez une apparence pour la barre, les menus, les boutons et les fenêtres. "
+                                        "Vous pourrez la modifier plus tard dans Paramètres.", "doux"), False, False, 0)
             cartes = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER); b.pack_start(cartes, False, False, 0)
             self.cartes = {}
-            for nom, sombre in (("Sombre", True), ("Clair", False)):
+            for nom, sombre in (("Clair", False), ("Sombre", True)):
                 bouton = Gtk.Button(); bouton.get_style_context().add_class("carte")
                 v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
                 apercu = Gtk.DrawingArea(); apercu.set_size_request(190, 110)
@@ -398,12 +554,12 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         # --- navigation ---
         def aller(self, sens):
             if sens > 0 and self.etape == len(ETAPES) - 1:
-                return self.fermer()
+                return self.fermer(True)
             self.montrer(etape_suivante(self.etape, sens))
 
         def montrer(self, n):
             self.etape = n
-            self.pile.set_visible_child_name(["p_bonjour", "p_wifi", "p_apparence", "p_pret"][n])
+            self.pile.set_visible_child_name(PAGES[n])
             self.retour.set_visible(n > 0)
             accueil = n == 0     # comme sur un Mac : juste un petit bouton, ni pastilles ni barre
             for classe, actif in (("accueil", accueil),):
@@ -411,8 +567,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             (self.suite.get_style_context().add_class if accueil else self.suite.get_style_context().remove_class)("clair")
             (self.suite.get_style_context().remove_class if accueil else self.suite.get_style_context().add_class)("principal")
             self.points.set_visible(not accueil)
-            self.suite.set_label({0: "Continuer", 1: "Continuer", 2: "Continuer", 3: "Commencer"}[n])
-            if n == 1:
+            self.suite.set_label({"Prêt": "Commencer", "Conditions": "Accepter"}.get(ETAPES[n], "Continuer"))
+            if ETAPES[n] == "Wi-Fi":
                 self.suite.set_label("Continuer" if self.connecte() else "Plus tard")
             for i, p in enumerate(self.pastilles):
                 (p.get_style_context().add_class if i == n else p.get_style_context().remove_class)("actif")
@@ -421,7 +577,13 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         def connecte(self):
             return any(l.reseau["actif"] for l in self.liste_wifi.get_children() if hasattr(l, "reseau"))
 
-        def fermer(self):
+        def fermer(self, enregistrer=False):
+            """`enregistrer` seulement à la fin de l'assistant : « Passer » ne change rien."""
+            if enregistrer:
+                try:
+                    enregistrer_profil(self.langue, self.region, self.nom.get_text(), self.avatar)
+                except OSError:
+                    pass
             marquer_fait()
             Gtk.main_quit()
 
@@ -439,7 +601,7 @@ def main(argv):
     n = 0
     if "--etape" in argv:
         try:
-            n = max(0, min(3, int(argv[argv.index("--etape") + 1])))
+            n = max(0, min(len(ETAPES) - 1, int(argv[argv.index("--etape") + 1])))
         except (ValueError, IndexError):
             n = 0
     fenetre, Gtk = interface(n)

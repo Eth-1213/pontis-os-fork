@@ -1,4 +1,4 @@
-import importlib.machinery, importlib.util, os, tempfile
+import importlib.machinery, importlib.util, json, os, tempfile
 from pathlib import Path
 rac = Path(__file__).resolve().parent.parent
 l = importlib.machinery.SourceFileLoader("bv", str(rac / "config/includes.chroot/usr/local/bin/pontis-bienvenue"))
@@ -12,14 +12,34 @@ assert not b.doit_s_ouvrir(config=cfg, cmdline=d / "live")          # jamais dan
 assert b.doit_s_ouvrir(forcer=True, config=cfg, cmdline=d / "live")
 b.marquer_fait(cfg)
 assert not b.doit_s_ouvrir(config=cfg, cmdline=d / "normal")        # une seule fois
-assert b.etape_suivante(0, -1) == 0 and b.etape_suivante(3) == 3 and b.etape_suivante(1) == 2
+n = len(b.ETAPES); assert n == len(b.PAGES) == 8
+assert b.etape_suivante(0, -1) == 0 and b.etape_suivante(n - 1) == n - 1 and b.etape_suivante(1) == 2
 assert [b.barres_signal(x) for x in (0, 10, 30, 60, 100)] == [0, 1, 2, 3, 4]
 assert len(b.conseils()) == 4
+assert b.locale_pour("fr", "CH") == "fr_CH.UTF-8" and b.locale_pour("fr; rm", "CH") is None and b.locale_pour("fr", "ch") is None and b.locale_pour("", "FR") is None
+assert b.locale_actuelle({"LANG": "es_MX.UTF-8"}) == ("es", "MX") and b.locale_actuelle({"LANG": "C"}) == ("fr", "FR")
+assert b.nom_valide("  Ada\n\x00 Lovelace ") == "Ada Lovelace" and b.nom_valide("x" * 99) == "x" * 64 and b.nom_valide(None) == ""
+c2 = d / "pf" / "pontis"
+assert b.enregistrer_profil("fr", "BE", "Zoé", 9, c2) == ["locale.conf", "profil.json"]
+assert (c2.parent / "locale.conf").read_text() == "LANG=fr_BE.UTF-8\n" and json.loads((c2 / "profil.json").read_text())["avatar"] == 9 % len(b.AVATARS)
+assert b.enregistrer_profil("x y", "BE", "", 0, d / "vide" / "pontis") == [] and not (d / "vide").exists()
 print("OK bienvenue (logique)")
 os.environ["XDG_CONFIG_HOME"] = str(d / "x"); b.CONFIG = d / "x" / "pontis"
 fen, Gtk = b.interface(0, plein_ecran=False, animer=False)
-for _ in range(3):
+for _ in range(n - 1):
     fen.aller(1)
-assert fen.etape == 3 and fen.suite.get_label() == "Commencer"
-fen.aller(-1); assert fen.etape == 2
+assert fen.etape == n - 1 and fen.suite.get_label() == "Commencer"
+fen.aller(-1); assert fen.etape == n - 2
+fen.montrer(b.ETAPES.index("Conditions")); assert fen.suite.get_label() == "Accepter"
+fen.montrer(0); assert not fen.points.get_visible()
+# les choix sont enregistrés seulement à la fin
+fen.langue, fen.region, fen.avatar = "de", "CH", 2; fen.nom.set_text("  Ada \x07 Lovelace  ")
+assert not (d / "x" / "locale.conf").exists()
+b.Gtk_main_quit_orig = None
+import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk as G
+G.main_quit = lambda: None
+fen.fermer(False); assert not (d / "x" / "locale.conf").exists() and (d / "x" / "pontis" / "bienvenue-fait").exists()
+fen.fermer(True)
+assert (d / "x" / "locale.conf").read_text() == "LANG=de_CH.UTF-8\n"
+import json; pr = json.loads((d / "x" / "pontis" / "profil.json").read_text()); assert pr == {"nom": "Ada Lovelace", "avatar": 2}
 print("OK bienvenue (interface)")
