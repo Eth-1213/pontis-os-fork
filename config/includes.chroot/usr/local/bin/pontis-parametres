@@ -95,7 +95,7 @@ def appliquer():
         subprocess.Popen(["swaybg", "-m", "fill", "-i", fond_actuel()], **spawn)
     minutes = lire(CONFIG / "veille", "10")
     if shutil.which("swayidle") and minutes.isdigit() and int(minutes) > 0:
-        verrou = "swaylock -f -c 101335"
+        verrou = "pontis-verrouiller"
         subprocess.Popen(["swayidle", "-w", "timeout", str(int(minutes) * 60), verrou, "before-sleep", verrou], **spawn)
 
 

@@ -1,0 +1,325 @@
+#!/usr/bin/python3
+"""Pontis Polkit — agent d'authentification de la session (remplace mate-polkit).
+
+Quand un programme demande une action privilégiée (pkexec, montage de disque,
+gestionnaire de réseau…), polkit appelle cet agent pour demander le mot de passe.
+
+Sécurité : cet agent n'authentifie rien lui-même. Le mot de passe est transmis
+uniquement à polkit (PolkitAgent.Session → polkit-agent-helper-1, programme
+privilégié) ; il n'est ni écrit, ni journalisé, ni passé en argument.
+Limite honnête : Python ne peut pas effacer une chaîne de la mémoire ; le champ
+est vidé dès l'envoi.
+"""
+import os
+import pwd
+import sys
+
+CHEMIN_AGENT = "/org/pontis/PolicyKit1/AuthenticationAgent"
+
+
+def nettoyer_invite(texte):
+    """« Password: » → « Mot de passe » ; sinon le texte de PAM sans les « : » finaux."""
+    t = (texte or "").strip().rstrip(":").strip()
+    if t.lower() in ("password", "mot de passe", ""):
+        return "Mot de passe"
+    return t
+
+
+def noms_utilisateurs(uids):
+    """Noms affichables pour une liste d'uid ; ignore les uid inconnus."""
+    resultat = []
+    for uid in uids:
+        try:
+            resultat.append((uid, pwd.getpwuid(uid).pw_name))
+        except KeyError:
+            continue
+    return resultat
+
+
+def choisir_uid(uids, uid_courant):
+    """L'utilisateur courant s'il peut s'authentifier lui-même, sinon le premier proposé."""
+    if uid_courant in uids:
+        return uid_courant
+    return uids[0] if uids else None
+
+
+class Demande:
+    """Une demande d'authentification. Sans GTK : la vue est injectée (testable)."""
+
+    def __init__(self, fabrique_session, identites, cookie, vue, fin):
+        # fabrique_session(identite, cookie) -> objet avec connect/initiate/response/cancel
+        self.fabrique, self.identites, self.cookie = fabrique_session, identites, cookie
+        self.vue, self.fin = vue, fin
+        self.session = None
+        self.identite = None
+        self.termine = False
+        self.annule = False
+
+    def demarrer(self, identite=None):
+        self.identite = identite if identite is not None else self.identites[0]
+        self._nouvelle_session()
+
+    def _nouvelle_session(self):
+        if self.session is not None:
+            self.session.cancel()
+        self.session = self.fabrique(self.identite, self.cookie)
+        self.session.connect("request", self._invite)
+        self.session.connect("show-error", lambda s, t: self.vue.afficher_erreur(t))
+        self.session.connect("show-info", lambda s, t: self.vue.afficher_info(t))
+        self.session.connect("completed", self._termine)
+        self.session.initiate()
+
+    def changer_identite(self, identite):
+        if not self.termine:
+            self.identite = identite
+            self._nouvelle_session()
+
+    def _invite(self, session, invite, echo):
+        if session is self.session and not self.termine:
+            self.vue.demander(nettoyer_invite(invite), bool(echo))
+
+    def repondre(self, secret):
+        if self.session is not None and not self.termine:
+            self.session.response(secret)
+
+    def _termine(self, session, gagne):
+        if session is not self.session or self.termine or self.annule:
+            return
+        if gagne:
+            self.termine = True
+            self.fin(True)
+        else:
+            # mauvais mot de passe : polkit veut une nouvelle session, on redemande
+            self.vue.afficher_erreur("Mot de passe incorrect. Réessayez.")
+            self._nouvelle_session()
+
+    def annuler(self):
+        if self.termine:
+            return
+        self.annule = self.termine = True
+        if self.session is not None:
+            self.session.cancel()
+        self.fin(False)
+
+
+def interface():
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Polkit", "1.0"); gi.require_version("PolkitAgent", "1.0")
+    from gi.repository import Gtk, GLib, Gio, Polkit, PolkitAgent  # noqa
+
+    class Fenetre(Gtk.Window):
+        def __init__(self, message, icone, action, details, identites, demande_cb):
+            super().__init__(title="Authentification requise")
+            self.set_modal(True); self.set_keep_above(True); self.set_resizable(False)
+            self.set_position(Gtk.WindowPosition.CENTER); self.set_default_size(420, -1)
+            self.set_border_width(18)
+            self.rappel = demande_cb
+            self.echo = False
+            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10); self.add(boite)
+            tete = Gtk.Box(spacing=12); boite.pack_start(tete, False, False, 0)
+            img = Gtk.Image.new_from_icon_name(icone or "dialog-password-symbolic", Gtk.IconSize.DIALOG)
+            tete.pack_start(img, False, False, 0)
+            titre = Gtk.Label(label=message, xalign=0, wrap=True, max_width_chars=44, selectable=False)
+            tete.pack_start(titre, True, True, 0)
+            self.choix = None
+            if len(identites) > 1:
+                self.choix = Gtk.ComboBoxText()
+                for _, nom in identites:
+                    self.choix.append_text(nom)
+                self.choix.set_active(0)
+                boite.pack_start(Gtk.Label(label="Compte à utiliser :", xalign=0), False, False, 0)
+                boite.pack_start(self.choix, False, False, 0)
+                self.choix.connect("changed", lambda c: self.rappel("identite", c.get_active()))
+            self.invite = Gtk.Label(label="Mot de passe", xalign=0); boite.pack_start(self.invite, False, False, 0)
+            self.champ = Gtk.Entry(visibility=False, activates_default=True)
+            self.champ.connect("activate", lambda e: self.envoyer())
+            boite.pack_start(self.champ, False, False, 0)
+            self.etat = Gtk.Label(label="", xalign=0, wrap=True); self.etat.get_style_context().add_class("dim-label")
+            boite.pack_start(self.etat, False, False, 0)
+            if action or details:
+                det = Gtk.Expander(label="Détails")
+                texte = f"Action : {action}\n" + "\n".join(f"{k} : {v}" for k, v in details)
+                det.add(Gtk.Label(label=texte, xalign=0, selectable=True, wrap=True, max_width_chars=50))
+                boite.pack_start(det, False, False, 0)
+            barre = Gtk.Box(spacing=8, halign=Gtk.Align.END); boite.pack_start(barre, False, False, 0)
+            annuler = Gtk.Button(label="Annuler"); annuler.connect("clicked", lambda b: self.rappel("annuler", None))
+            self.ok = Gtk.Button(label="Authentifier"); self.ok.get_style_context().add_class("suggested-action")
+            self.ok.connect("clicked", lambda b: self.envoyer())
+            self.ok.set_sensitive(False)
+            barre.pack_start(annuler, False, False, 0); barre.pack_start(self.ok, False, False, 0)
+            self.connect("delete-event", lambda w, e: (self.rappel("annuler", None), True)[1])
+            self.connect("key-press-event", self._touche)
+
+        def _touche(self, _w, ev):
+            from gi.repository import Gdk
+            if ev.keyval == Gdk.KEY_Escape:
+                self.rappel("annuler", None)
+                return True
+            return False
+
+        def envoyer(self):
+            if not self.ok.get_sensitive():
+                return
+            secret = self.champ.get_text()
+            self.champ.set_text("")
+            self.champ.set_sensitive(False); self.ok.set_sensitive(False)
+            self.rappel("reponse", secret)
+
+        # --- interface « vue » utilisée par Demande ---
+        def demander(self, texte, echo):
+            self.invite.set_text(texte)
+            self.champ.set_visibility(echo)
+            self.champ.set_sensitive(True); self.ok.set_sensitive(True)
+            self.champ.grab_focus()
+
+        def afficher_erreur(self, texte):
+            self.etat.set_markup(f"<span foreground='#ff5d6c'>{GLib.markup_escape_text(texte)}</span>")
+
+        def afficher_info(self, texte):
+            self.etat.set_text(texte)
+
+    XML = """<node><interface name="org.freedesktop.PolicyKit1.AuthenticationAgent">
+      <method name="BeginAuthentication">
+        <arg type="s" name="action_id" direction="in"/><arg type="s" name="message" direction="in"/>
+        <arg type="s" name="icon_name" direction="in"/><arg type="a{ss}" name="details" direction="in"/>
+        <arg type="s" name="cookie" direction="in"/><arg type="a(sa{sv})" name="identities" direction="in"/>
+      </method>
+      <method name="CancelAuthentication"><arg type="s" name="cookie" direction="in"/></method>
+    </interface></node>"""
+
+    class Agent:
+        """Agent D-Bus : polkitd nous appelle (BeginAuthentication), on répond à la fin."""
+
+        def __init__(self, bus):
+            self.bus = bus
+            self.courant = None   # (cookie, Demande)
+            self.file = []
+            self.info = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
+            bus.register_object(CHEMIN_AGENT, self.info, self.appel, None, None)
+
+        def proprietaire_polkit(self):
+            r = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                   "GetNameOwner", GLib.Variant("(s)", ("org.freedesktop.PolicyKit1",)),
+                                   None, Gio.DBusCallFlags.NONE, -1, None)
+            return r.unpack()[0]
+
+        def appel(self, bus, expediteur, chemin, interface_, methode, params, invocation):
+            try:
+                autorise = expediteur == self.proprietaire_polkit()
+            except GLib.Error:
+                autorise = False
+            if not autorise:  # seul polkitd a le droit de nous faire afficher une demande
+                invocation.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied", "Réservé à polkit")
+                return
+            if methode == "BeginAuthentication":
+                self.commencer(invocation, *params.unpack())
+            elif methode == "CancelAuthentication":
+                self.annuler_cookie(params.unpack()[0])
+                invocation.return_value(None)
+
+        def commencer(self, invocation, action, message, icone, details, cookie, identites):
+            uids = []
+            for genre, attrs in identites:
+                if genre == "unix-user" and "uid" in attrs:
+                    uids.append(int(attrs["uid"]))
+                elif genre == "unix-group" and "gid" in attrs:
+                    import grp
+                    try:
+                        for nom in grp.getgrgid(int(attrs["gid"])).gr_mem:
+                            uids.append(pwd.getpwnam(nom).pw_uid)
+                    except KeyError:
+                        pass
+            comptes = noms_utilisateurs(list(dict.fromkeys(uids)))
+            if not comptes:
+                invocation.return_dbus_error("org.freedesktop.PolicyKit1.Error.Failed",
+                                             "Aucun compte autorisé à s'authentifier")
+                return
+            premier = choisir_uid([u for u, _ in comptes], os.getuid())
+            comptes.sort(key=lambda c: c[0] != premier)
+            infos = [(k, v) for k, v in sorted(details.items()) if not k.startswith("polkit.")]
+            self.file.append((invocation, action, message, icone, infos, comptes, cookie))
+            if self.courant is None:
+                self.suivant()
+
+        def annuler_cookie(self, cookie):
+            if self.courant and self.courant[0] == cookie:
+                GLib.idle_add(self.courant[1].annuler)
+                return
+            for entree in list(self.file):
+                if entree[6] == cookie:
+                    self.file.remove(entree)
+                    entree[0].return_dbus_error("org.freedesktop.PolicyKit1.Error.Cancelled", "Annulé")
+
+        def suivant(self):
+            if not self.file:
+                self.courant = None
+                return False
+            invocation, action, message, icone, infos, comptes, cookie = self.file.pop(0)
+            ref = {}
+
+            def terminer(succes):
+                if ref.get("fen") is not None:
+                    ref["fen"].destroy()
+                if succes:
+                    invocation.return_value(None)
+                else:
+                    invocation.return_dbus_error("org.freedesktop.PolicyKit1.Error.Cancelled",
+                                                 "Authentification annulée")
+                self.courant = None
+                GLib.idle_add(self.suivant)
+
+            def cb(evenement, valeur):
+                if evenement == "reponse":
+                    demande.repondre(valeur)
+                elif evenement == "annuler":
+                    demande.annuler()
+                elif evenement == "identite":
+                    demande.changer_identite(Polkit.UnixUser.new(comptes[valeur][0]))
+
+            fenetre = Fenetre(message, icone, action, infos, comptes, cb)
+            ref["fen"] = fenetre
+            demande = Demande(lambda ident, ck: PolkitAgent.Session.new(ident, ck),
+                              [Polkit.UnixUser.new(comptes[0][0])], cookie, fenetre, terminer)
+            self.courant = (cookie, demande)
+            fenetre.show_all()
+            fenetre.present()
+            demande.demarrer()
+            return False
+
+    return Agent, Gio, GLib, Polkit, Gtk
+
+
+def args_enregistrement(GLib, locale):
+    """Arguments de RegisterAuthenticationAgent : qui est le propriétaire de l'agent (session logind,
+    sinon ce processus), la langue, le chemin D-Bus."""
+    sid = os.environ.get("XDG_SESSION_ID", "")
+    if sid and sid.isalnum():
+        sujet = ("unix-session", {"session-id": GLib.Variant("s", sid)})
+    else:
+        try:
+            with open("/proc/self/stat") as f:
+                debut = int(f.read().rsplit(")", 1)[1].split()[19])
+        except (OSError, ValueError, IndexError):
+            debut = 0
+        sujet = ("unix-process", {"pid": GLib.Variant("u", os.getpid()), "start-time": GLib.Variant("t", debut)})
+    return GLib.Variant("((sa{sv})ss)", (sujet, locale, CHEMIN_AGENT))
+
+
+def main():
+    Agent, Gio, GLib, Polkit, Gtk = interface()
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        agent = Agent(bus)  # noqa: F841 (doit rester vivant)
+        locale = (os.environ.get("LANG") or "C").split(".")[0] + ".UTF-8"
+        bus.call_sync("org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority",
+                      "org.freedesktop.PolicyKit1.Authority", "RegisterAuthenticationAgent",
+                      args_enregistrement(GLib, locale), None, Gio.DBusCallFlags.NONE, -1, None)
+    except Exception as e:
+        print(f"pontis-polkit : enregistrement impossible : {e}", file=sys.stderr)
+        return 1
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

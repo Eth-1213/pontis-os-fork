@@ -81,7 +81,8 @@ gir1.2-gtk-3.0
 gir1.2-gtklayershell-0.1
 network-manager
 nm-connection-editor
-mate-polkit
+polkitd
+gir1.2-polkit-1.0
 pipewire-pulse
 wireplumber
 gir1.2-vte-2.91

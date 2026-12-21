@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Pontis Verrouiller — écran de verrouillage aux couleurs de Pulsar.
+
+Ce programme NE vérifie PAS le mot de passe lui-même : il habille swaylock, qui
+utilise le protocole Wayland ext-session-lock (l'écran reste verrouillé même si
+le programme plante) et PAM pour l'authentification.
+
+Usage : pontis-verrouiller [--attendre]
+  --attendre   reste au premier plan jusqu'au déverrouillage (sinon swaylock se détache)
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "pontis"
+COULEUR = re.compile(r"^#?([0-9a-fA-F]{6})$")
+DEFAUTS = {"panel": "101335", "ink": "e8ebff", "accent": "7c8cff"}
+
+
+def couleur_valide(texte):
+    """Retourne 'rrggbb' (sans #) ou None : swaylock n'accepte que de l'hexadécimal."""
+    m = COULEUR.match((texte or "").strip())
+    return m.group(1).lower() if m else None
+
+
+def lire_theme(chemin=None):
+    chemin = Path(chemin) if chemin else CONFIG / "pulsar.css"
+    valeurs = dict(DEFAUTS)
+    try:
+        contenu = chemin.read_text()
+    except OSError:
+        return valeurs
+    for nom, val in re.findall(r"@define-color\s+(panel|ink|accent)\s+([^;]+);", contenu):
+        c = couleur_valide(val)
+        if c:
+            valeurs[nom] = c
+    return valeurs
+
+
+def fond_image():
+    """Fond d'écran choisi, seulement si c'est un vrai fichier image ordinaire."""
+    try:
+        chemin = Path((CONFIG / "fond").read_text().strip())
+        if chemin.is_file() and chemin.suffix.lower() in (".png", ".jpg", ".jpeg"):
+            return str(chemin)
+    except OSError:
+        pass
+    return None
+
+
+def arguments(theme, attendre=False, image=None):
+    p, i, a = theme["panel"], theme["ink"], theme["accent"]
+    args = ["swaylock"]
+    if not attendre:
+        args.append("-f")
+    args += ["-e", "-F", "-c", p,
+             "--inside-color", p + "dd", "--inside-clear-color", p + "dd", "--inside-ver-color", p + "dd",
+             "--inside-wrong-color", "3b1219dd",
+             "--ring-color", a, "--ring-clear-color", i, "--ring-ver-color", a, "--ring-wrong-color", "ff5d6c",
+             "--line-color", p, "--line-clear-color", p, "--line-ver-color", p, "--line-wrong-color", p,
+             "--key-hl-color", i, "--bs-hl-color", "ff5d6c", "--separator-color", p,
+             "--text-color", i, "--text-clear-color", i, "--text-ver-color", i, "--text-wrong-color", "ff5d6c",
+             "--indicator-radius", "90", "--indicator-thickness", "9"]
+    if image:
+        args += ["-i", image, "-s", "fill"]
+    return args
+
+
+def deja_verrouille():
+    return subprocess.run(["pgrep", "-x", "swaylock"], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL).returncode == 0
+
+
+def main(argv):
+    if "--aide" in argv or "-h" in argv:
+        print(__doc__)
+        return 0
+    if deja_verrouille():
+        return 0  # ne jamais empiler deux verrous
+    if not shutil.which("swaylock"):
+        subprocess.run(["notify-send", "Verrouillage impossible", "swaylock n'est pas installé."], check=False)
+        print("pontis-verrouiller : swaylock introuvable", file=sys.stderr)
+        return 1
+    cmd = arguments(lire_theme(), attendre="--attendre" in argv, image=fond_image())
+    return subprocess.run(cmd, stdin=subprocess.DEVNULL).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

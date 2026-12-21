@@ -2,7 +2,7 @@
 export XDG_SESSION_TYPE=wayland
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
 xdg-user-dirs-update
-/usr/libexec/polkit-mate-authentication-agent-1 &
+pontis-polkit &
 pontis-notifications &
 pontis-energie &
 pontis-style --init

@@ -1,7 +1,7 @@
 #!/bin/sh
 choix=$(zenity --list --title="Pontis OS" --column="Session" "Verrouiller" "Déconnexion" "Redémarrer" "Éteindre") || exit 0
 case "$choix" in
-  Verrouiller) swaylock -c 101335 ;;
+  Verrouiller) pontis-verrouiller ;;
   Déconnexion) labwc --exit ;;
   Redémarrer) systemctl reboot ;;
   Éteindre) systemctl poweroff ;;
