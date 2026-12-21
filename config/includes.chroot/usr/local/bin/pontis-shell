@@ -132,7 +132,7 @@ for name, icon, label, command in [
     ("files", "folder", "Fichiers", ["pontis-quicksearch", "files"]),
     ("apps", "grid-2x2", "Apps", ["pontis-quicksearch", "apps"]),
     ("hub", "blocks", "Applications Pontis", ["pontis-hub"]),
-    ("terminal", "terminal", "Terminal", ["foot"]),
+    ("terminal", "terminal", "Terminal", ["pontis-terminal"]),
 ]:
     pin(dock, name, label, command, image("/usr/share/pontis/" + icon + ".svg", 32))
 tasks = Gtk.Box()

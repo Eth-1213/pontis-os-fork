@@ -1,0 +1,149 @@
+#!/usr/bin/python3
+"""Terminal Pontis : onglets et thème Pulsar, remplace foot."""
+import os
+from pathlib import Path
+import sys
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("Vte", "2.91")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte
+
+CONFIG = Path(GLib.get_user_config_dir()) / "pontis"
+STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+CSS = """
+#terminal, #terminal notebook, #terminal header, #terminal tab { background: @panel; color: @ink; border: none; }
+#terminal tab { padding: 4px 12px; border-radius: 10px; margin: 4px 2px; }
+#terminal tab:checked { background: alpha(@accent,.22); }
+#terminal tab label, #terminal headerbar { color: @ink; }
+#terminal headerbar { background: @panel; border: none; box-shadow: none; }
+#terminal button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 10px; }
+#terminal button:hover { background: alpha(@accent,.22); }
+"""
+SOMBRE = ("#191f3a", "#f4f5ff", ["#2a3150", "#ff6b81", "#7ee2a8", "#ffd479", "#7aa7ff", "#c79bff", "#a5f3ff", "#d8dcf2",
+                                  "#4a5278", "#ff8fa0", "#9bf0c0", "#ffe29b", "#9dbfff", "#dbb8ff", "#c4f8ff", "#f4f5ff"])
+CLAIR = ("#eef2ff", "#151a33", ["#151a33", "#c0233c", "#1f8a52", "#9a6a00", "#245cad", "#7a3fc4", "#0f7a8c", "#d8dcf2",
+                                 "#4a5278", "#e04560", "#2fa86a", "#b8820a", "#3a78d0", "#9358dc", "#1d95aa", "#ffffff"])
+
+
+def rgba(texte):
+    c = Gdk.RGBA(); c.parse(texte); return c
+
+
+def palette():
+    config = Path(GLib.get_user_config_dir()) / "pontis"
+    return CLAIR if (config / "light").exists() else SOMBRE
+
+
+class Terminal(Gtk.ApplicationWindow):
+    def __init__(self, app, dossier, commande):
+        super().__init__(application=app, title="Terminal", default_width=900, default_height=560)
+        self.set_name("terminal")
+        self.taille = 12
+        self.onglets = Gtk.Notebook(scrollable=True, show_border=False)
+        self.onglets.connect("switch-page", lambda n, page, i: self.set_title(self.onglets.get_tab_label_text(page) or "Terminal"))
+        nouveau = Gtk.Button.new_from_icon_name("tab-new-symbolic", Gtk.IconSize.BUTTON)
+        nouveau.set_tooltip_text("Nouvel onglet (Ctrl+Maj+T)")
+        nouveau.connect("clicked", lambda *_: self.nouvel_onglet(self.dossier_courant()))
+        entete = Gtk.HeaderBar(show_close_button=True, title="Terminal")
+        entete.pack_start(nouveau)
+        self.set_titlebar(entete)
+        self.add(self.onglets)
+        self.connect("key-press-event", self.touche)
+        self.nouvel_onglet(dossier, commande)
+        self.show_all()
+
+    def dossier_courant(self):
+        vte = self.actif()
+        uri = vte.get_current_directory_uri() if vte else None
+        return Gio.File.new_for_uri(uri).get_path() if uri else str(Path.home())
+
+    def actif(self):
+        i = self.onglets.get_current_page()
+        return self.onglets.get_nth_page(i) if i >= 0 else None
+
+    def nouvel_onglet(self, dossier, commande=None):
+        vte = Vte.Terminal(scrollback_lines=10000, audible_bell=False, scroll_on_output=False, scroll_on_keystroke=True,
+                           cursor_blink_mode=Vte.CursorBlinkMode.ON)
+        fond, texte, couleurs = palette()
+        vte.set_colors(rgba(texte), rgba(fond), [rgba(c) for c in couleurs])
+        vte.set_cursor_shape(Vte.CursorShape.BLOCK)
+        vte.set_font(Pango.FontDescription(f"Monospace {self.taille}"))
+        vte.set_allow_hyperlink(True)
+        vte.connect("child-exited", lambda v, _s: self.fermer(v))
+        vte.connect("window-title-changed", lambda v: self.titre(v))
+        vte.connect("button-press-event", self.clic)
+        shell = os.environ.get("SHELL") or "/bin/bash"
+        argv = commande or [shell]
+        vte.spawn_async(Vte.PtyFlags.DEFAULT, dossier, argv, None, GLib.SpawnFlags.SEARCH_PATH, None, None, -1, None,
+                        lambda *_: None)
+        etiquette = Gtk.Label(label=Path(dossier).name or "/")
+        i = self.onglets.append_page(vte, etiquette)
+        self.onglets.set_tab_reorderable(vte, True)
+        self.onglets.set_show_tabs(self.onglets.get_n_pages() > 1)
+        vte.show(); self.onglets.set_current_page(i); vte.grab_focus()
+
+    def titre(self, vte):
+        texte = vte.get_window_title() or "Terminal"
+        self.onglets.set_tab_label_text(vte, texte[:28])
+        if self.actif() is vte:
+            self.set_title(texte)
+
+    def fermer(self, vte):
+        self.onglets.remove_page(self.onglets.page_num(vte))
+        self.onglets.set_show_tabs(self.onglets.get_n_pages() > 1)
+        if self.onglets.get_n_pages() == 0:
+            self.destroy()
+
+    def zoom(self, delta):
+        self.taille = 12 if delta == 0 else max(6, min(40, self.taille + delta))
+        for i in range(self.onglets.get_n_pages()):
+            self.onglets.get_nth_page(i).set_font(Pango.FontDescription(f"Monospace {self.taille}"))
+
+    def clic(self, vte, evenement):
+        if evenement.button != 3:
+            return False
+        menu = Gtk.Menu()
+        for titre, action, actif in (("Copier", vte.copy_clipboard_format, vte.get_has_selection()),
+                                     ("Coller", vte.paste_clipboard, True)):
+            e = Gtk.MenuItem(label=titre); e.set_sensitive(actif)
+            e.connect("activate", lambda _e, a=action: a(Vte.Format.TEXT) if a == vte.copy_clipboard_format else a())
+            menu.append(e)
+        menu.show_all(); menu.popup_at_pointer(evenement)
+        return True
+
+    def touche(self, _w, e):
+        ctrl = bool(e.state & Gdk.ModifierType.CONTROL_MASK)
+        maj = bool(e.state & Gdk.ModifierType.SHIFT_MASK)
+        k = Gdk.keyval_name(e.keyval)
+        vte = self.actif()
+        if ctrl and maj and k in ("C", "c") and vte: vte.copy_clipboard_format(Vte.Format.TEXT)
+        elif ctrl and maj and k in ("V", "v") and vte: vte.paste_clipboard()
+        elif ctrl and maj and k in ("T", "t"): self.nouvel_onglet(self.dossier_courant())
+        elif ctrl and maj and k in ("W", "w") and vte: self.fermer(vte)
+        elif ctrl and maj and k in ("N", "n"): self.get_application().activate()
+        elif ctrl and k in ("plus", "equal", "KP_Add"): self.zoom(1)
+        elif ctrl and k in ("minus", "KP_Subtract"): self.zoom(-1)
+        elif ctrl and k in ("0", "KP_0"): self.zoom(0)
+        elif ctrl and k == "Page_Down": self.onglets.next_page()
+        elif ctrl and k == "Page_Up": self.onglets.prev_page()
+        else:
+            return False
+        return True
+
+
+def principal(argv):
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    args = argv[1:]
+    commande = args[args.index("-e") + 1:] if "-e" in args else None
+    app = Gtk.Application(application_id="org.pontis.Terminal", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda a: Terminal(a, str(Path.home()), commande if commande else None))
+    return app.run([argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(principal(sys.argv))

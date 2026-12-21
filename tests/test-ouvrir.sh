@@ -3,7 +3,7 @@
 set -u
 ici=$(cd "$(dirname "$0")/.." && pwd)
 t=$(mktemp -d); mkdir "$t/bin" "$t/home"
-for c in pontis-android zenity wine pkexec waydroid flatpak distrobox setsid 7z foot; do
+for c in pontis-android zenity wine pkexec waydroid flatpak distrobox setsid 7z pontis-terminal; do
   printf '#!/bin/sh\necho "%s $*" >> "%s/log"\n[ "%s $1" = "waydroid status" ] && echo "Session: RUNNING"\nexit 0\n' "$c" "$t" "$c" > "$t/bin/$c"
 done
 chmod +x "$t"/bin/*

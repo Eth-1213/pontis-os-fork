@@ -25,7 +25,7 @@ Remplacer progressivement les dépendances par des composants Pontis, en mainten
 
 ### Remplacement progressif des composants Linux
 
-Une brique à la fois. Fait : **Fichiers** ([pontis-fichiers](config/includes.chroot/usr/local/bin/pontis-fichiers)) remplace Thunar, testé par tests/test-fichiers.py (`xvfb-run -a python3 tests/test-fichiers.py`). Pas encore validé dans une ISO. Suite proposée : terminal (foot), paramètres, éditeur de texte, visionneuse PDF et images, puis services de bureau (SDDM, swaylock, mako), puis compositeur.
+Une brique à la fois. Fait : **Fichiers** ([pontis-fichiers](config/includes.chroot/usr/local/bin/pontis-fichiers)) remplace Thunar, testé par tests/test-fichiers.py (`xvfb-run -a python3 tests/test-fichiers.py`). Pas encore validé dans une ISO. Fait aussi : **Terminal** ([pontis-terminal](config/includes.chroot/usr/local/bin/pontis-terminal), onglets, base VTE) remplace foot, testé par tests/test-terminal.py. Suite proposée : paramètres, éditeur de texte, visionneuse PDF et images, puis services de bureau (SDDM, swaylock, mako), puis compositeur.
 
 ## Archives et vérifications
 

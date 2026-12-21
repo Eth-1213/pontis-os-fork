@@ -89,7 +89,7 @@ blueman
 pavucontrol
 pipewire-pulse
 wireplumber
-foot
+gir1.2-vte-2.91
 gvfs-backends
 file-roller
 zenity
