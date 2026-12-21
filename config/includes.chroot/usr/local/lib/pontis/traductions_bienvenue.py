@@ -6,8 +6,9 @@ LANGUES = [("Français", "fr"), ("English", "en"), ("Deutsch", "de"), ("Español
 REGIONS_CODES = ["FR", "BE", "CH", "CA", "LU", "DE", "AT", "ES", "IT", "PT", "GB", "IE", "US", "MX", "BR"]
 
 # Bouton de l'écran d'accueil : dans la langue du mot qui s'écrit, comme sur un Mac.
+# Un seul mot par langue, et jamais deux fois le même mot (ni salutation, ni bouton).
 BOUTON_SALUT = {"bonjour": "Continuer", "hello": "Continue", "hola": "Continuar", "hallo": "Weiter", "ciao": "Continua",
-                "olá": "Continuar", "hej": "Fortsätt", "ahoj": "Pokračovat", "merhaba": "Devam", "salut": "Continuer"}
+                "olá": "Avançar", "hej": "Fortsätt", "ahoj": "Pokračovat", "merhaba": "Devam"}
 
 T = {
     "fr": {
