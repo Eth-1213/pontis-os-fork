@@ -70,7 +70,9 @@ def conseils():
 
 # ---------- interface ----------
 FOND = "/usr/share/wallpapers/Pontis/pont.png"
-SALUTS = ["Bonjour", "Hello", "Hola", "Hallo", "Ciao", "Olá", "こんにちは", "你好", "مرحبا", "Привет"]
+# mots écrits à la main par l'assistant (alphabet latin : voir artwork/ecriture/)
+SALUTS = ["bonjour", "hello", "hola", "hallo", "ciao", "olá", "hej", "ahoj", "merhaba", "salut"]
+PERIODE_SALUT = 3.6   # secondes entre le début de deux mots
 
 
 def fond_bienvenue():
@@ -84,7 +86,10 @@ def fond_bienvenue():
 def interface(etape_initiale=0, plein_ecran=True, animer=True):
     import gi
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("GdkPixbuf", "2.0")
-    from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
+    gi.require_version("Pango", "1.0"); gi.require_version("PangoCairo", "1.0")
+    from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango, PangoCairo
+    import cairo
+    import ecriture
 
     class Fenetre(Gtk.Window):
         def __init__(self):
@@ -115,7 +120,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             for nom, fabrique in (("p_wifi", self.p_wifi), ("p_apparence", self.p_apparence), ("p_pret", self.p_pret)):
                 self.pile.add_named(self.carte(fabrique()), nom)
             # barre de navigation flottante en bas
-            nav = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=44)
+            nav = self.nav = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=44)
             nav.get_style_context().add_class("nav")
             self.retour = Gtk.Button(label="Retour"); self.retour.connect("clicked", lambda b: self.aller(-1))
             self.points = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER, margin_start=10, margin_end=10)
@@ -150,7 +155,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 big = self.original.scale_simple(int(ow * k) + 1, int(oh * k) + 1, GdkPixbuf.InterpType.BILINEAR)
                 self.reduit = (w, h, big.new_subpixbuf((big.get_width() - w) // 2, (big.get_height() - h) // 2, w, h))
             Gdk.cairo_set_source_pixbuf(cr, self.reduit[2], 0, 0); cr.paint()
-            cr.set_source_rgba(0.03, 0.04, 0.12, 0.28 if self.etape == 0 else 0.45); cr.paint()  # lisibilité du texte
+            cr.set_source_rgba(0.03, 0.04, 0.12, 0.16 if self.etape == 0 else 0.45); cr.paint()  # lisibilité du texte
             return False
 
         # --- thème ---
@@ -159,7 +164,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             css = f"""
             window {{ background: #0b1030; }}
             label {{ color: #f4f5ff; text-shadow: 0 2px 18px rgba(5,8,30,.55); }}
-            .geant {{ font-family: "Pacifico", "Dancing Script", cursive; font-size: 110px; font-weight: 400; color: rgba(255,255,255,.9); }}
             .gros {{ font-size: 44px; font-weight: 800; }}
             .titre {{ font-size: 28px; font-weight: 700; }}
             .doux {{ opacity: .78; font-size: 17px; }}
@@ -171,6 +175,10 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             button.principal label {{ color: #0b1020; text-shadow: none; }}
             button.discret {{ background: transparent; padding: 6px 14px; opacity: .8; }}
             .nav {{ background: rgba(14,18,48,.55); border-radius: 999px; padding: 8px 10px; }}
+            .nav.accueil {{ background: transparent; }}
+            button.clair {{ background: rgba(255,255,255,.80); padding: 5px 22px; font-size: 13px; font-weight: 600; }}
+            button.clair label {{ color: #1d1d1f; text-shadow: none; }}
+            button.clair:hover {{ background: rgba(255,255,255,.95); }}
             .verre {{ background: rgba(14,18,48,.88); border-radius: 28px; padding: 30px 36px;
                       box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }}
             .verre label {{ text-shadow: none; }}
@@ -208,9 +216,11 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         def p_bonjour(self):
             """Pas de fenêtre : le texte est posé directement sur le pont."""
             b = self.colonne(20)
-            self.mot = self.etiquette(SALUTS[0], "geant")
+            self.mots = [ecriture.Mot(m) for m in SALUTS]
+            self.depart = None
+            self.mot = Gtk.DrawingArea(); self.mot.set_size_request(1000, 260)
+            self.mot.connect("draw", self.dessiner_mot)
             b.pack_start(self.mot, False, False, 0)
-            b.pack_start(self.etiquette("Bienvenue sur Pontis OS", "doux"), False, False, 0)
             return b
 
         def p_wifi(self):
@@ -269,15 +279,25 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         # --- animation du « Bonjour » : les langues défilent en fondu ---
         def tic(self):
             if self.etape != 0:
+                self.depart = None
                 return True
-            self.horloge = getattr(self, "horloge", 0) + 1
-            t = self.horloge % 75   # 3 s par mot
-            op = min(1.0, t / 10) if t < 55 else max(0.0, (75 - t) / 20)
-            self.mot.set_opacity(op)
-            if t == 0:
-                self.salut = (self.salut + 1) % len(SALUTS)
-                self.mot.set_text(SALUTS[self.salut])
+            if self.depart is None:
+                self.depart = GLib.get_monotonic_time() / 1e6
+            self.mot.queue_draw()
             return True
+
+        def dessiner_mot(self, zone, cr):
+            """Le mot s'écrit à la main en lettres de verre, puis s'efface pendant que le suivant s'écrit."""
+            w, h = zone.get_allocated_width(), zone.get_allocated_height()
+            t = 0.0 if self.depart is None else GLib.get_monotonic_time() / 1e6 - self.depart
+            k = int(t // PERIODE_SALUT)
+            for i in (k, k - 1):                      # le mot en cours et celui qui s'efface
+                if i < 0:
+                    continue
+                ph = ecriture.phase(t - i * PERIODE_SALUT)
+                if ph:
+                    ecriture.dessiner(cr, self.mots[i % len(self.mots)], ph[0], ph[1], 64, w / 2, h / 2)
+            return False
 
         # --- dessin des aperçus ---
         def dessiner_apercu(self, zone, cr, sombre):
@@ -385,6 +405,12 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.etape = n
             self.pile.set_visible_child_name(["p_bonjour", "p_wifi", "p_apparence", "p_pret"][n])
             self.retour.set_visible(n > 0)
+            accueil = n == 0     # comme sur un Mac : juste un petit bouton, ni pastilles ni barre
+            for classe, actif in (("accueil", accueil),):
+                (self.nav.get_style_context().add_class if actif else self.nav.get_style_context().remove_class)(classe)
+            (self.suite.get_style_context().add_class if accueil else self.suite.get_style_context().remove_class)("clair")
+            (self.suite.get_style_context().remove_class if accueil else self.suite.get_style_context().add_class)("principal")
+            self.points.set_visible(not accueil)
             self.suite.set_label({0: "Continuer", 1: "Continuer", 2: "Continuer", 3: "Commencer"}[n])
             if n == 1:
                 self.suite.set_label("Continuer" if self.connecte() else "Plus tard")
@@ -401,7 +427,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
     fenetre = Fenetre()
     fenetre.show_all()
-    fenetre.retour.set_visible(fenetre.etape > 0)
+    fenetre.retour.set_visible(fenetre.etape > 0); fenetre.points.set_visible(fenetre.etape > 0)
     fenetre.mdp.hide(); fenetre.bouton_connecter.hide()
     return fenetre, Gtk
 
