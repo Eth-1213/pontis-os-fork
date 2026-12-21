@@ -1,0 +1,242 @@
+#!/usr/bin/python3
+"""Visionneuse Pontis pour les images et les PDF : remplace Ristretto et Evince."""
+import os
+from pathlib import Path
+import sys
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg", ".ico", ".avif"}
+PDF = {".pdf"}
+
+
+# ---------- fonctions pures, testées sans écran ----------
+def genre(chemin):
+    ext = Path(chemin).suffix.lower()
+    return "pdf" if ext in PDF else "image" if ext in IMAGES else None
+
+
+def voisins(chemin):
+    """Les images du même dossier, dans l'ordre naturel (img2 avant img10) : [(liste), position]."""
+    import re
+    chemin = Path(chemin).resolve()
+    cle = lambda p: [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)", p.name)]
+    try:
+        freres = sorted((p for p in chemin.parent.iterdir() if p.is_file() and genre(p) == "image"), key=cle)
+    except OSError:
+        freres = [chemin]
+    return freres, (freres.index(chemin) if chemin in freres else 0)
+
+
+def zoom_ajuste(largeur, hauteur, zone_l, zone_h, agrandir=False):
+    """Zoom pour faire tenir le contenu dans la zone. Une petite image n'est pas agrandie sauf demande."""
+    if largeur <= 0 or hauteur <= 0:
+        return 1.0
+    z = min(zone_l / largeur, zone_h / hauteur)
+    return z if agrandir else min(z, 1.0)
+
+
+def interface():
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("Poppler", "0.18")
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Poppler
+
+    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    CSS = """
+    #visionneuse, #visionneuse headerbar, #visionneuse .barre { background: @panel; color: @ink; border: none; box-shadow: none; }
+    #visionneuse label { color: @ink; }
+    #visionneuse button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 10px; }
+    #visionneuse button:hover { background: alpha(@accent,.24); }
+    #visionneuse entry { background: alpha(@ink,.08); color: @ink; border: none; border-radius: 10px; box-shadow: none; }
+    """
+
+    class Visionneuse(Gtk.ApplicationWindow):
+        def __init__(self, app, chemin=None):
+            super().__init__(application=app, title="Visionneuse", default_width=960, default_height=680)
+            self.set_name("visionneuse")
+            self.chemin, self.type = None, None
+            self.pixbuf, self.document, self.page = None, None, 0
+            self.rotation, self.zoom, self.ajuste = 0, 1.0, True
+            self.freres, self.position = [], 0
+
+            self.zone = Gtk.DrawingArea(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            self.zone.connect("draw", self.dessiner)
+            self.defile = Gtk.ScrolledWindow(); self.defile.add(self.zone)
+            self.defile.connect("size-allocate", lambda *_: self.ajuste and self.recalculer())
+            self.defile.add_events(Gdk.EventMask.SCROLL_MASK)
+            self.defile.connect("scroll-event", self.molette)
+
+            self.etat = Gtk.Label(xalign=0, margin=6)
+            self.num = Gtk.Entry(width_chars=4, xalign=.5); self.num.connect("activate", lambda e: self.aller_page(e.get_text()))
+            self.total = Gtk.Label()
+            self.barre_pdf = Gtk.Box(spacing=6)
+            for w in (self.num, self.total):
+                self.barre_pdf.pack_start(w, False, False, 0)
+            corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            corps.pack_start(self.defile, True, True, 0)
+            corps.pack_start(self.etat, False, False, 0); self.add(corps)
+
+            entete = Gtk.HeaderBar(show_close_button=True)
+            def bouton(icone, aide, action):
+                b = Gtk.Button.new_from_icon_name(icone, Gtk.IconSize.BUTTON); b.set_tooltip_text(aide)
+                b.connect("clicked", lambda *_: action()); return b
+            self.precedent = bouton("go-previous-symbolic", "Précédent (←)", lambda: self.naviguer(-1))
+            self.suivant = bouton("go-next-symbolic", "Suivant (→)", lambda: self.naviguer(1))
+            for b in (bouton("document-open-symbolic", "Ouvrir (Ctrl+O)", self.ouvrir), self.precedent, self.suivant):
+                entete.pack_start(b)
+            entete.pack_start(self.barre_pdf)
+            for b in (bouton("object-rotate-right-symbolic", "Pivoter (R)", lambda: self.pivoter(90)),
+                      bouton("zoom-fit-best-symbolic", "Ajuster (0)", self.ajuster),
+                      bouton("zoom-in-symbolic", "Agrandir (+)", lambda: self.changer_zoom(1.25)),
+                      bouton("zoom-out-symbolic", "Réduire (−)", lambda: self.changer_zoom(.8))):
+                entete.pack_end(b)
+            self.set_titlebar(entete)
+            self.connect("key-press-event", self.touche)
+            if chemin:
+                self.charger(chemin)
+            self.show_all(); self.maj_barre()
+
+        # -- chargement
+        def ouvrir(self):
+            d = Gtk.FileChooserNative(title="Ouvrir", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            filtre = Gtk.FileFilter(); filtre.set_name("Images et PDF"); filtre.add_pixbuf_formats()
+            filtre.add_mime_type("application/pdf"); d.add_filter(filtre)
+            if d.run() == Gtk.ResponseType.ACCEPT:
+                self.charger(d.get_filename())
+
+        def charger(self, chemin):
+            chemin = str(Path(chemin).resolve()); type_ = genre(chemin)
+            if type_ is None and Path(chemin).is_file():
+                type_ = "pdf" if Gio.content_type_guess(chemin, None)[0] == "application/pdf" else "image"
+            pixbuf, document = None, None
+            try:
+                if type_ == "pdf":
+                    document = Poppler.Document.new_from_gfile(Gio.File.new_for_path(chemin), None, None)
+                else:
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file(chemin)
+                    pixbuf = pixbuf.apply_embedded_orientation() or pixbuf  # photos prises en portrait
+            except GLib.Error as e:
+                return self.etat.set_text(f"Impossible d’ouvrir ce fichier : {e.message}")
+            self.chemin, self.type, self.pixbuf, self.document = chemin, type_, pixbuf, document
+            self.page, self.rotation, self.ajuste = 0, 0, True
+            if type_ == "image":
+                self.freres, self.position = voisins(chemin)
+            else:
+                self.freres, self.position = [], 0
+            self.recalculer(); self.maj_barre()
+
+        def naviguer(self, sens):
+            if self.type == "pdf":
+                return self.aller_page(self.page + 1 + sens)
+            if self.freres and 0 <= self.position + sens < len(self.freres):
+                self.charger(self.freres[self.position + sens])
+
+        def aller_page(self, valeur):
+            try:
+                n = int(valeur) - 1
+            except (TypeError, ValueError):
+                return self.maj_barre()
+            if self.document and 0 <= n < self.document.get_n_pages():
+                self.page = n; self.recalculer()
+                self.defile.get_vadjustment().set_value(0)
+            self.maj_barre()
+
+        # -- affichage
+        def taille_naturelle(self):
+            if self.type == "pdf" and self.document:
+                l, h = self.document.get_page(self.page).get_size()
+            elif self.pixbuf:
+                l, h = self.pixbuf.get_width(), self.pixbuf.get_height()
+            else:
+                return 0, 0
+            return (h, l) if self.rotation % 180 else (l, h)
+
+        def recalculer(self):
+            l, h = self.taille_naturelle()
+            if self.ajuste and l:
+                zone = self.defile.get_allocation()
+                self.zoom = zoom_ajuste(l, h, max(zone.width - 8, 1), max(zone.height - 8, 1), self.type == "pdf")
+            self.zone.set_size_request(int(l * self.zoom), int(h * self.zoom))
+            self.zone.queue_draw(); self.maj_barre()
+
+        def dessiner(self, zone, cr):
+            l, h = self.taille_naturelle()
+            if not l:
+                return False
+            cr.scale(self.zoom, self.zoom)
+            cr.translate(l / 2, h / 2); cr.rotate(self.rotation * 3.14159265358979 / 180)
+            ll, hh = (h, l) if self.rotation % 180 else (l, h)
+            cr.translate(-ll / 2, -hh / 2)
+            if self.type == "pdf":
+                cr.set_source_rgb(1, 1, 1); cr.rectangle(0, 0, ll, hh); cr.fill()
+                self.document.get_page(self.page).render(cr)
+            else:
+                Gdk.cairo_set_source_pixbuf(cr, self.pixbuf, 0, 0)
+                cr.get_source().set_filter(1 if self.zoom < 1 else 3)  # lissé en réduction, net en agrandissement
+                cr.paint()
+            return True
+
+        def maj_barre(self):
+            pdf = self.type == "pdf" and self.document is not None
+            self.barre_pdf.set_visible(pdf)
+            if pdf:
+                n = self.document.get_n_pages()
+                self.num.set_text(str(self.page + 1)); self.total.set_text(f"/ {n}")
+                self.precedent.set_sensitive(self.page > 0); self.suivant.set_sensitive(self.page < n - 1)
+            else:
+                self.precedent.set_sensitive(self.position > 0); self.suivant.set_sensitive(self.position < len(self.freres) - 1)
+            if self.chemin:
+                l, h = self.taille_naturelle()
+                detail = f"page {self.page + 1}" if pdf else f"{self.pixbuf.get_width()}×{self.pixbuf.get_height()} px"
+                suite = f"   ·   {self.position + 1} sur {len(self.freres)}" if len(self.freres) > 1 else ""
+                self.etat.set_text(f"{Path(self.chemin).name}   ·   {detail}   ·   {round(self.zoom * 100)} %{suite}")
+                self.set_title(Path(self.chemin).name + " — Visionneuse")
+
+        # -- commandes
+        def changer_zoom(self, facteur):
+            self.ajuste = False; self.zoom = max(.05, min(self.zoom * facteur, 16)); self.recalculer()
+
+        def ajuster(self):
+            self.ajuste = True; self.recalculer()
+
+        def pivoter(self, degres):
+            self.rotation = (self.rotation + degres) % 360; self.recalculer()
+
+        def molette(self, _w, e):
+            if not e.state & Gdk.ModifierType.CONTROL_MASK:
+                return False
+            ok, _dx, dy = e.get_scroll_deltas()
+            self.changer_zoom(1.1 if (dy < 0 if ok else e.direction == Gdk.ScrollDirection.UP) else 1 / 1.1)
+            return True
+
+        def touche(self, _w, e):
+            ctrl = bool(e.state & Gdk.ModifierType.CONTROL_MASK)
+            k = Gdk.keyval_name(e.keyval)
+            if self.num.has_focus() and k not in ("Escape",):
+                return False
+            if ctrl and k == "o": self.ouvrir()
+            elif ctrl and k == "w": self.destroy()
+            elif k in ("Right", "Page_Down") or (k == "space" and self.type == "pdf"): self.naviguer(1)
+            elif k in ("Left", "Page_Up"): self.naviguer(-1)
+            elif k in ("plus", "equal", "KP_Add"): self.changer_zoom(1.25)
+            elif k in ("minus", "KP_Subtract"): self.changer_zoom(.8)
+            elif k in ("0", "KP_0"): self.ajuster()
+            elif k in ("r", "R"): self.pivoter(90)
+            elif k == "F11": self.fullscreen() if not (self.get_window().get_state() & Gdk.WindowState.FULLSCREEN) else self.unfullscreen()
+            elif k == "Escape": self.unfullscreen()
+            else:
+                return False
+            return True
+
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    return Gtk, Gio, Visionneuse
+
+
+if __name__ == "__main__":
+    Gtk, Gio, Visionneuse = interface()
+    fichiers = [Gio.File.new_for_commandline_arg(a).get_path() or a for a in sys.argv[1:]] or [None]
+    app = Gtk.Application(application_id="org.pontis.Visionneuse", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda a: [Visionneuse(a, f) for f in fichiers])
+    sys.exit(app.run([sys.argv[0]]))

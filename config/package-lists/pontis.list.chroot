@@ -93,9 +93,6 @@ gir1.2-vte-2.91
 gvfs-backends
 file-roller
 zenity
-mousepad
-evince
-ristretto
 galculator
 gparted
 system-config-printer
@@ -107,3 +104,6 @@ sddm-theme-debian-maui
 qt6-svg-plugins
 playerctl
 openssl
+gir1.2-poppler-0.18
+gir1.2-gtksource-3.0
+python3-gi-cairo

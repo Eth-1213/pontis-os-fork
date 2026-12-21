@@ -1,0 +1,232 @@
+#!/usr/bin/python3
+"""Éditeur de texte Pontis : remplace Mousepad."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+
+
+# ---------- fonctions pures, testées sans écran ----------
+def lire_texte(chemin):
+    """(texte, encodage). UTF-8 d'abord, Latin-1 en secours : un vieux fichier s'ouvre toujours."""
+    brut = Path(chemin).read_bytes()
+    if b"\0" in brut[:8192]:
+        raise ValueError("Ce fichier n’est pas du texte.")
+    try:
+        return brut.decode("utf-8-sig"), "utf-8"
+    except UnicodeDecodeError:
+        return brut.decode("latin-1"), "latin-1"
+
+
+def ecrire_texte(chemin, texte, encodage="utf-8"):
+    """Écriture atomique : en cas de panne, l'ancien fichier reste intact. Garde les droits d'origine."""
+    chemin = Path(chemin)
+    donnees = texte.encode(encodage, errors="replace")
+    fd, tmp = tempfile.mkstemp(dir=chemin.parent, prefix=f".{chemin.name}.")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(donnees); f.flush(); os.fsync(f.fileno())
+        if chemin.exists():
+            os.chmod(tmp, chemin.stat().st_mode & 0o7777)
+        os.replace(tmp, chemin)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def interface():
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("GtkSource", "3.0")
+    from gi.repository import Gdk, Gio, GLib, Gtk, GtkSource
+
+    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    CSS = """
+    #texte, #texte headerbar, #texte searchbar, #texte searchbar box { background: @panel; color: @ink; border: none; box-shadow: none; }
+    #texte label { color: @ink; }
+    #texte button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 10px; }
+    #texte button:hover { background: alpha(@accent,.24); }
+    #texte entry { background: alpha(@ink,.08); color: @ink; border: none; border-radius: 10px; box-shadow: none; }
+    #texte .etat { color: alpha(@ink,.65); padding: 4px 12px; }
+    """
+
+    class Texte(Gtk.ApplicationWindow):
+        def __init__(self, app, chemin=None):
+            super().__init__(application=app, default_width=860, default_height=600)
+            self.set_name("texte")
+            self.chemin, self.encodage = None, "utf-8"
+            self.tampon = GtkSource.Buffer()
+            self.tampon.set_highlight_matching_brackets(True)
+            clair = (CONFIG / "light").exists()
+            schemes = GtkSource.StyleSchemeManager.get_default()
+            self.tampon.set_style_scheme(schemes.get_scheme("classic" if clair else "oblivion"))
+            self.vue = GtkSource.View(buffer=self.tampon, show_line_numbers=True, auto_indent=True, insert_spaces_instead_of_tabs=True,
+                                      tab_width=4, highlight_current_line=True, monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                      left_margin=8, top_margin=8)
+            defile = Gtk.ScrolledWindow(); defile.add(self.vue)
+
+            self.recherche = Gtk.SearchEntry(placeholder_text="Rechercher", width_chars=28)
+            self.reglage = GtkSource.SearchSettings(wrap_around=True)
+            self.reglage.set_case_sensitive(False)
+            self.trouve = GtkSource.SearchContext(buffer=self.tampon, settings=self.reglage)
+            self.recherche.connect("search-changed", lambda e: (self.reglage.set_search_text(e.get_text() or None), self.suivant(True)))
+            self.recherche.connect("activate", lambda e: self.suivant(True))
+            self.remplacement = Gtk.Entry(placeholder_text="Remplacer par", width_chars=22)
+            barre = Gtk.Box(spacing=6)
+            for w in (self.recherche, self.remplacement):
+                barre.pack_start(w, False, False, 0)
+            for nom, action in (("Précédent", lambda *_: self.suivant(False)), ("Suivant", lambda *_: self.suivant(True)),
+                                ("Remplacer", lambda *_: self.remplacer(False)), ("Tout remplacer", lambda *_: self.remplacer(True))):
+                b = Gtk.Button(label=nom); b.connect("clicked", action); barre.pack_start(b, False, False, 0)
+            self.barre_recherche = Gtk.SearchBar(); self.barre_recherche.add(barre)
+            self.barre_recherche.connect_entry(self.recherche)
+
+            self.etat = Gtk.Label(xalign=0); self.etat.get_style_context().add_class("etat")
+            corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            corps.pack_start(self.barre_recherche, False, False, 0)
+            corps.pack_start(defile, True, True, 0); corps.pack_start(self.etat, False, False, 0)
+            self.add(corps)
+
+            entete = Gtk.HeaderBar(show_close_button=True)
+            for icone, aide, action in (("document-open-symbolic", "Ouvrir (Ctrl+O)", self.ouvrir),
+                                        ("document-save-symbolic", "Enregistrer (Ctrl+S)", self.enregistrer),
+                                        ("edit-find-symbolic", "Rechercher (Ctrl+F)", self.chercher)):
+                b = Gtk.Button.new_from_icon_name(icone, Gtk.IconSize.BUTTON); b.set_tooltip_text(aide)
+                b.connect("clicked", lambda _b, a=action: a()); entete.pack_start(b)
+            self.set_titlebar(entete)
+
+            self.tampon.connect("modified-changed", lambda *_: self.titre())
+            self.tampon.connect("notify::cursor-position", lambda *_: self.curseur())
+            self.connect("key-press-event", self.touche)
+            self.connect("delete-event", lambda *_: not self.confirmer())
+            if chemin:
+                self.charger(chemin)
+            self.titre(); self.curseur(); self.show_all()
+            self.vue.grab_focus()
+
+        # -- fichier
+        def titre(self):
+            nom = Path(self.chemin).name if self.chemin else "Sans titre"
+            self.set_title(("• " if self.tampon.get_modified() else "") + nom + " — Texte")
+
+        def curseur(self):
+            i = self.tampon.get_iter_at_mark(self.tampon.get_insert())
+            langage = self.tampon.get_language()
+            self.etat.set_text(f"Ligne {i.get_line() + 1}, colonne {i.get_line_offset() + 1}   ·   "
+                               f"{langage.get_name() if langage else 'Texte brut'}   ·   {self.encodage.upper()}")
+
+        def charger(self, chemin):
+            try:
+                texte, self.encodage = lire_texte(chemin)
+            except (OSError, ValueError) as e:
+                return self.erreur(str(e) if isinstance(e, ValueError) else e.strerror)
+            self.chemin = str(chemin)
+            self.tampon.begin_not_undoable_action(); self.tampon.set_text(texte); self.tampon.end_not_undoable_action()
+            self.tampon.set_modified(False); self.tampon.place_cursor(self.tampon.get_start_iter())
+            type_, _ = Gio.content_type_guess(self.chemin, None)
+            self.tampon.set_language(GtkSource.LanguageManager.get_default().guess_language(self.chemin, type_))
+            self.titre(); self.curseur()
+
+        def contenu(self):
+            return self.tampon.get_text(self.tampon.get_start_iter(), self.tampon.get_end_iter(), True)
+
+        def enregistrer(self, sous=False):
+            if sous or not self.chemin:
+                d = Gtk.FileChooserNative(title="Enregistrer sous", transient_for=self, action=Gtk.FileChooserAction.SAVE,
+                                          do_overwrite_confirmation=True)
+                if self.chemin:
+                    d.set_filename(self.chemin)
+                else:
+                    d.set_current_name("sans titre.txt")
+                if d.run() != Gtk.ResponseType.ACCEPT:
+                    return False
+                self.chemin = d.get_filename()
+            try:
+                ecrire_texte(self.chemin, self.contenu(), self.encodage)
+            except OSError as e:
+                self.erreur(e.strerror); return False
+            self.tampon.set_modified(False); self.titre()
+            return True
+
+        def ouvrir(self):
+            if not self.confirmer():
+                return
+            d = Gtk.FileChooserNative(title="Ouvrir", transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            if d.run() == Gtk.ResponseType.ACCEPT:
+                self.charger(d.get_filename())
+
+        def confirmer(self):
+            """Vrai si on peut perdre le contenu actuel."""
+            if not self.tampon.get_modified():
+                return True
+            d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                  text="Enregistrer les modifications ?", secondary_text="Sans enregistrement, elles seront perdues.")
+            d.add_buttons("Ne pas enregistrer", Gtk.ResponseType.REJECT, "Annuler", Gtk.ResponseType.CANCEL,
+                          "Enregistrer", Gtk.ResponseType.ACCEPT)
+            reponse = d.run(); d.destroy()
+            if reponse == Gtk.ResponseType.ACCEPT:
+                return self.enregistrer()
+            return reponse == Gtk.ResponseType.REJECT
+
+        def erreur(self, message):
+            d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
+                                  buttons=Gtk.ButtonsType.CLOSE, text=message)
+            d.run(); d.destroy()
+
+        # -- recherche
+        def chercher(self):
+            self.barre_recherche.set_search_mode(True); self.recherche.grab_focus()
+
+        def suivant(self, avant):
+            if not self.reglage.get_search_text():
+                return
+            debut, fin = self.tampon.get_selection_bounds() or (self.tampon.get_iter_at_mark(self.tampon.get_insert()),) * 2
+            trouve = self.trouve.forward(fin if avant else debut) if avant else self.trouve.backward(debut)
+            if trouve[0]:
+                self.tampon.select_range(trouve[1], trouve[2]); self.vue.scroll_to_iter(trouve[1], .1, False, 0, 0)
+
+        def remplacer(self, tout):
+            texte = self.remplacement.get_text()
+            self.reglage.set_search_text(self.recherche.get_text() or None)
+            try:
+                if tout:
+                    self.trouve.replace_all(texte, -1)
+                else:
+                    sel = self.tampon.get_selection_bounds()
+                    if sel and self.trouve.replace(sel[0], sel[1], texte, -1):
+                        self.suivant(True)
+            except GLib.Error as e:
+                self.erreur(e.message)
+
+        def touche(self, _w, e):
+            ctrl = bool(e.state & Gdk.ModifierType.CONTROL_MASK)
+            maj = bool(e.state & Gdk.ModifierType.SHIFT_MASK)
+            k = Gdk.keyval_name(e.keyval)
+            if ctrl and k in ("s", "S"): self.enregistrer(maj)
+            elif ctrl and k == "o": self.ouvrir()
+            elif ctrl and k == "f": self.chercher()
+            elif ctrl and k == "n": Texte(self.get_application())
+            elif ctrl and k == "w":
+                if self.confirmer(): self.destroy()
+            elif ctrl and k in ("z", "Z"): (self.tampon.redo if maj else self.tampon.undo)()
+            elif ctrl and k == "y": self.tampon.redo()
+            elif k == "Escape" and self.barre_recherche.get_search_mode():
+                self.barre_recherche.set_search_mode(False); self.vue.grab_focus()
+            else:
+                return False
+            return True
+
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    return Gtk, Gio, Texte
+
+
+if __name__ == "__main__":
+    Gtk, Gio, Texte = interface()
+    fichiers = [Gio.File.new_for_commandline_arg(a).get_path() or a for a in sys.argv[1:]] or [None]
+    app = Gtk.Application(application_id="org.pontis.Texte", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda a: [Texte(a, f) for f in fichiers])
+    sys.exit(app.run([sys.argv[0]]))
