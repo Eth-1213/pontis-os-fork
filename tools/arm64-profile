@@ -1,0 +1,20 @@
+#!/bin/bash
+# Modify the live-build working copy only.
+set -eu
+cd "${1:?staged config directory}"
+sed -i -E '/^(firmware-.*|bluez-firmware|intel-.*|amd64-microcode|open-vm-tools-desktop|wine.*|winetricks|winbind)$/d' package-lists/pontis.list.chroot
+printf '%s\n' grub-efi-arm64 qemu-guest-agent >> package-lists/pontis.list.chroot
+python3 - includes.chroot/etc/calamares/modules/pontis-groupes.yaml <<'PY'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+groups = json.loads(path.read_text())
+for group in groups:
+    group['subgroups'] = [item for item in group['subgroups']
+                          if not any('amd64' in p or ':i386' in p for p in item['packages'])]
+    for item in group['subgroups']:
+        if 'lutris' in item['packages']:
+            item['packages'].remove('lutris')
+            item['description'] = 'GameMode et Luanti'
+path.write_text(json.dumps(groups, ensure_ascii=False, indent=2))
+PY

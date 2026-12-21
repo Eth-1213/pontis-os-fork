@@ -3,9 +3,11 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 
 # Wine 32 bits
+if [ "$(dpkg --print-architecture)" = amd64 ]; then
 dpkg --add-architecture i386
 apt-get update
 apt-get install -y wine32:i386
+fi
 
 # Android : waydroid et python3-gbinder n'existent qu'en trixie-backports.
 # On les demande nommément et on plafonne backports, pour qu'il ne réécrive pas

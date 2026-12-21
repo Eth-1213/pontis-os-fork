@@ -1,4 +1,5 @@
 #!/bin/sh
+[ "$(dpkg --print-architecture)" = amd64 ] || exit 0
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update

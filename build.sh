@@ -8,11 +8,14 @@ WORK="${WORK:-/work}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y live-build ca-certificates xz-utils
+arch=$(dpkg --print-architecture)
+case "$arch" in amd64|arm64) ;; *) exit 2 ;; esac
+if [[ "$arch" == arm64 ]]; then apt-get install -y python3; fi
 mkdir -p "$WORK/live" "$SRC/out"
 
 cd "$WORK/live"
 options=(
-  --distribution trixie --architectures amd64
+  --distribution trixie --architectures "$arch"
   --archive-areas "main contrib non-free non-free-firmware"
   --backports true --apt-recommends true
   --binary-images iso-hybrid --debian-installer none
@@ -21,6 +24,7 @@ options=(
 )
 lb config "${options[@]}"
 cp -a "$SRC/config/." config/
+if [[ "$arch" == arm64 ]]; then bash "$SRC/tools/arm64-profile" config; fi
 bash "$SRC/tools/pulsar-package" "$WORK/seed"
 install -Dm644 "$WORK/seed/pulsar.deb" config/includes.chroot/var/lib/pontis-update/current.deb
 # Boot menu image: replace the ones shipped with the live-build templates.
@@ -37,6 +41,6 @@ find config/hooks config/package-lists config/includes.chroot -type f ! -name '*
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
 lb build
 iso=$(ls ./*.iso | head -n1)
-cp "$iso" "$SRC/out/pontis-os-amd64.iso"
-(cd "$SRC/out" && sha256sum pontis-os-amd64.iso > pontis-os-amd64.iso.sha256)
-echo "ISO ready: out/pontis-os-amd64.iso"
+cp "$iso" "$SRC/out/pontis-os-$arch.iso"
+(cd "$SRC/out" && sha256sum pontis-os-$arch.iso > pontis-os-$arch.iso.sha256)
+echo "ISO ready: out/pontis-os-$arch.iso"

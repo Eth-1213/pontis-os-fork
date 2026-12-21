@@ -1,0 +1,26 @@
+name: Pontis ARM64 for UTM
+on:
+  workflow_dispatch:
+  push:
+    branches: [design/pulsar]
+    paths: [.github/workflows/arm64.yml, build.sh, "tools/**", "config/**"]
+permissions:
+  contents: read
+jobs:
+  iso:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build on native ARM64
+        run: |
+          test "$(uname -m)" = aarch64
+          docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
+          cd out
+          sha256sum -c pontis-os-arm64.iso.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pontis-os-arm64
+          path: out/
+          compression-level: 0
+          if-no-files-found: error
