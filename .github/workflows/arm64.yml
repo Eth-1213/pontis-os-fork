@@ -1,9 +1,6 @@
 name: Pontis ARM64 for UTM
 on:
   workflow_dispatch:
-  push:
-    branches: [design/pulsar]
-    paths: [.github/workflows/arm64.yml, build.sh, "tools/**", "config/**"]
 permissions:
   contents: read
 jobs:
