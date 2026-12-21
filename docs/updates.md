@@ -29,4 +29,10 @@ Pour les publications suivantes, utiliser `gh release upload updates-beta /tmp/p
 
 ## MacBook Air M4
 
-L’image amd64 nécessite **UTM → Émuler → x86_64**. Choisir Linux, monter l’ISO comme lecteur de démarrage et créer un disque virtuel dédié. Installer sur ce disque puis éjecter l’ISO virtuelle pour conserver les mises à jour après redémarrage. L’émulation sera plus lente que la virtualisation ARM64. Cette image ne démarre pas directement sur le M4.
+1. Dans [GitHub Actions](https://github.com/Eth-1213/pontis-os-fork/actions/workflows/arm64.yml), ouvrir une exécution réussie sur design/pulsar. Télécharger l’artefact pontis-os-arm64 et décompresser le ZIP.
+2. Dans Terminal, depuis le dossier extrait, vérifier l’image avec `shasum -a 256 -c pontis-os-arm64.iso.sha256`.
+3. Dans [UTM](https://mac.getutm.app/), créer une VM avec **Virtualiser → Linux**, architecture ARM64 (aarch64), démarrage UEFI et image **pontis-os-arm64.iso**. Utiliser le moteur QEMU avec virtualisation matérielle. Laisser désactivée l’option de démarrage direct par noyau Linux.
+4. Commencer avec 4 cœurs, 4 à 6 Go de mémoire, un disque virtuel de 40 Go, un affichage VirtIO et le réseau partagé. En cas d’écran noir, essayer l’affichage VirtIO sans accélération 3D.
+5. Tester le bureau en session live. Pour conserver les changements, installer sur le disque virtuel de cette nouvelle VM, éjecter l’ISO virtuelle puis redémarrer.
+
+Une ancienne VM x86-64 ne peut pas changer d’architecture par une mise à jour Pulsar. Conserver son disque et copier les documents utiles avant de la supprimer. Cette image vise la virtualisation sur Apple Silicon. Elle ne prend pas en charge le démarrage direct sur le matériel Apple, les exécutables Windows x86 via Wine ou les pilotes NVIDIA pour PC.
