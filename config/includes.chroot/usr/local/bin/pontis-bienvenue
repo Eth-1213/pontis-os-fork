@@ -235,16 +235,21 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             button.clair {{ background: rgba(255,255,255,.80); padding: 5px 22px; font-size: 13px; font-weight: 600; }}
             button.clair label {{ color: #1d1d1f; text-shadow: none; }}
             button.clair:hover {{ background: rgba(255,255,255,.95); }}
-            .verre {{ background: rgba(14,18,48,.88); border-radius: 28px; padding: 30px 36px;
-                      box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }}
-            .verre label {{ text-shadow: none; }}
-            .carte {{ border-radius: 18px; background: rgba(255,255,255,.10); padding: 14px; }}
-            button.choisie {{ background: alpha({acc}, .35); box-shadow: inset 0 0 0 2px {acc}; }}
-            .carte.choisie {{ background: alpha({acc}, .30); box-shadow: inset 0 0 0 2px {acc}; }}
-            entry {{ border-radius: 12px; padding: 10px 14px; background: rgba(255,255,255,.12); color: #f4f5ff; border: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }}
+            .verre {{ background: #fbfbfd; border-radius: 30px; padding: 30px 36px;
+                      box-shadow: 0 24px 60px rgba(0,0,0,.35); }}
+            .verre label {{ color: #14161f; text-shadow: none; }}
+            .verre .doux, .verre .corps {{ color: #4a4e5c; }}
+            .verre button {{ background: rgba(20,22,31,.07); }}
+            .verre button:hover {{ background: rgba(20,22,31,.14); }}
+            .verre button.principal {{ background: {acc}; }}
+            .carte {{ border-radius: 18px; background: rgba(20,22,31,.06); padding: 14px; }}
+            button.choisie, .verre button.choisie {{ background: alpha({acc}, .22); box-shadow: inset 0 0 0 2px {acc}; }}
+            .carte.choisie {{ background: alpha({acc}, .22); box-shadow: inset 0 0 0 2px {acc}; }}
+            entry {{ border-radius: 12px; padding: 10px 14px; background: rgba(20,22,31,.06); color: #14161f; border: none; box-shadow: inset 0 0 0 1px rgba(20,22,31,.14); }}
             list, scrolledwindow {{ background: transparent; }}
             row {{ border-radius: 12px; padding: 4px; background: transparent; }}
-            row:selected {{ background: alpha({acc}, .35); color: #f4f5ff; }}
+            row:selected {{ background: alpha({acc}, .20); }}
+            row:selected label {{ color: #14161f; }}
             """
             if self.fournisseur is None:
                 self.fournisseur = Gtk.CssProvider()
