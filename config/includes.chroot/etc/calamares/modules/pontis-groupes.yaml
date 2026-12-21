@@ -103,7 +103,7 @@
     "packages": [
      "libreoffice",
      "libreoffice-l10n-fr",
-     "libreoffice-plasma"
+     "libreoffice-gtk3"
     ]
    },
    {

@@ -19,7 +19,7 @@ mkdir -p "$cache"
 
 confirmer() {
   [ -n "${PONTIS_GUI:-}" ] && return 0  # déjà confirmé dans la fenêtre
-  kdialog --warningyesno "$1 « $nom » ?
+  zenity --question --no-markup --text="$1 « $nom » ?
 
 N'installez que des fichiers dont vous connaissez la provenance." || exit 0
 }

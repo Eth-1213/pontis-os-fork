@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=QuickSearch
+Comment=Rechercher une application ou un fichier
+Icon=system-search
+Exec=pontis-quicksearch
+Categories=Utility;
+Keywords=Apps;Fichiers;Rechercher;

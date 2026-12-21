@@ -1,6 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Habillage Pontis
-Exec=/usr/local/bin/pontis-habillage
-X-KDE-autostart-phase=2
-NoDisplay=true

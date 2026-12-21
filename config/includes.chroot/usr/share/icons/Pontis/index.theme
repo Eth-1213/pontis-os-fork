@@ -1,7 +1,7 @@
 [Icon Theme]
 Name=Pontis
 Comment=Icônes de Pontis OS
-Inherits=breeze
+Inherits=Papirus-Dark,Adwaita,hicolor
 Directories=scalable/apps,scalable/places,scalable/mimetypes
 
 [scalable/apps]

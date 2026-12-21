@@ -84,9 +84,3 @@ c = re.sub(r"^update_db:.*\n", "", p.read_text(), flags=re.M) + "\nupdate_db: tr
 print(c)
 p.write_text(c)
 PY
-
-# Identité du bureau Pontis (thème global, couleurs, disposition au premier démarrage)
-kde() { kwriteconfig6 --file "/etc/xdg/$1" --group "$2" --key "$3" "$4"; }
-kde kdeglobals KDE LookAndFeelPackage org.pontis.desktop
-kde kdeglobals General ColorScheme Pontis
-kde ksplashrc KSplash Theme org.pontis.desktop

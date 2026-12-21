@@ -37,20 +37,9 @@ EOF
 dpkg-reconfigure -f noninteractive keyboard-configuration || true
 
 # Waydroid ne fonctionne que sous Wayland : la session live doit s'ouvrir en Wayland.
-session=plasmawayland
-for f in /usr/share/wayland-sessions/plasma*.desktop; do
-  if [ -e "$f" ]; then
-    session=$(basename "$f" .desktop)
-    break
-  fi
-done
-install -d /etc/sddm.conf.d
-cat > /etc/sddm.conf.d/20-pontis.conf <<EOF
-[Autologin]
-User=user
-Session=$session
-Relogin=false
-EOF
+session=labwc.desktop
+test -f /usr/share/wayland-sessions/$session
+sed -i 's/^Name=.*/Name=Pontis Pulsar/' /usr/share/wayland-sessions/$session
 
 # Catalogue Flathub
 flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -58,7 +47,9 @@ update-mime-database /usr/share/mime
 update-desktop-database /usr/share/applications
 
 # Habillage : icônes et animation de démarrage
-kwriteconfig6 --file /etc/xdg/kdeglobals --group Icons --key Theme Pontis
+for outil in labwc swaybg; do command -v "$outil" >/dev/null; done
+for outil in shell style widgets quicksearch session; do test -x "/usr/local/bin/pontis-$outil"; done
+test ! -e /usr/bin/plasmashell
 gtk-update-icon-cache -f /usr/share/icons/Pontis || true
 plymouth-set-default-theme pontis
 update-initramfs -u -k all

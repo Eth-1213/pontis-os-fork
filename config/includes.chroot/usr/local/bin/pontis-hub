@@ -192,14 +192,14 @@ class Hub(QWidget):
         v.addWidget(titre)
         ligne = QHBoxLayout()
         for nom, schema in (("Sombre", "Pontis"), ("Clair", "PontisClair")):
-            b = QPushButton(nom); b.clicked.connect(lambda _=False, s=schema: self.appliquer(["plasma-apply-colorscheme", s]))
+            b = QPushButton(nom); b.clicked.connect(lambda _=False, s=schema: self.appliquer(["pontis-style", s]))
             ligne.addWidget(b)
         ligne.addStretch(1); v.addLayout(ligne)
         v.addWidget(QLabel("Couleur d'accent"))
         pastilles = QHBoxLayout()
         for nom, c in ACCENTS:
             b = QPushButton(nom); b.setStyleSheet(f"QPushButton {{ border-left: 14px solid {c}; padding: 6px 12px; }}")
-            b.clicked.connect(lambda _=False, c=c: self.appliquer(["plasma-apply-colorscheme", "--accent-color", c]))
+            b.clicked.connect(lambda _=False, c=c: self.appliquer(["pontis-style", "--accent-color", c]))
             pastilles.addWidget(b)
         pastilles.addStretch(1); v.addLayout(pastilles)
         v.addSpacing(10)

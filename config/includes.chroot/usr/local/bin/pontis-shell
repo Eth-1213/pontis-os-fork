@@ -1,0 +1,154 @@
+#!/usr/bin/python3
+"""Barre et dock Pulsar. Les fenêtres restent gérées par le compositeur Wayland."""
+from pathlib import Path
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+gi.require_version("Libxfce4windowing", "0.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell as Layer
+from gi.repository import Libxfce4windowing as Windows
+
+STYLE = Path(GLib.get_user_config_dir()) / "pontis/pulsar.css"
+CSS = Gtk.CssProvider()
+
+
+def theme(*_):
+    CSS.load_from_data((STYLE.read_text() + """
+        #bar, #dock {background:alpha(@panel,.96); border:1px solid alpha(@ink,.25);
+            border-radius:24px; padding:6px;}
+        #bar button, #dock button {background:none; border:0; box-shadow:none;
+            border-radius:16px; padding:6px 10px; min-width:18px;}
+        #bar button:hover, #dock button:hover {background:alpha(@ink,.15);}
+        #bar label {color:@ink; text-shadow:none; font-family:sans-serif; font-weight:bold;}
+        #bar #brand {background:#262d51;}
+        #bar #brand label {color:white;}
+        #bar #search label {color:@accent;}
+        #dock button {min-width:34px; min-height:36px; padding:7px; margin:2px 4px;}
+        #dock #files {background:#237edc;}
+        #dock #apps {background:#178881;}
+        #dock #hub {background:#614acb;}
+        #dock #terminal {background:#41496a;}
+        #dock button:hover {box-shadow:inset 0 0 0 2px @ink;}
+        #dock #active {background:alpha(@accent,.24); border-bottom:3px solid @accent;}
+    """).encode())
+
+
+def panel(name, edge):
+    win = Gtk.Window()
+    win.set_title(name)
+    win.set_app_paintable(True)
+    win.set_visual(win.get_screen().get_rgba_visual())
+    Layer.init_for_window(win)
+    Layer.set_namespace(win, "pontis-" + name)
+    Layer.set_layer(win, Layer.Layer.TOP)
+    Layer.set_anchor(win, edge, True)
+    Layer.set_margin(win, edge, 10)
+    Layer.auto_exclusive_zone_enable(win)
+    box = Gtk.Box(name=name)
+    win.add(box)
+    return win, box
+
+
+def image(path, size):
+    return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True))
+
+
+def pin(box, name, label, command, icon=None, text=False):
+    button = Gtk.Button(name=name)
+    button.set_tooltip_text(label)
+    if text:
+        button.set_label(label)
+    if icon:
+        button.set_image(icon)
+        button.set_always_show_image(True)
+    button.connect("clicked", lambda _: Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE))
+    box.add(button)
+
+
+def clock_tick():
+    clock.set_text(GLib.DateTime.new_now_local().format("    %a %e %b    %H:%M    "))
+    return True
+
+
+def activate(_, window):
+    seats = screen.get_seats()
+    try:
+        if window.is_active():
+            window.set_minimized(True)
+        elif seats:
+            window.activate(seats[0], Gtk.get_current_event_time())
+    except GLib.Error as error:
+        print(error.message)
+
+
+def refresh(*_):
+    for button in tasks.get_children():
+        button.destroy()
+    for window in screen.get_windows():
+        if window.is_skip_tasklist():
+            continue
+        button = Gtk.Button(name="active" if window.is_active() else "task")
+        button.set_tooltip_text(window.get_name() or "Application")
+        icon = window.get_icon(36, 1)
+        button.set_image(Gtk.Image.new_from_pixbuf(icon) if icon else
+                         Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND))
+        button.connect("clicked", activate, window)
+        tasks.add(button)
+    tasks.show_all()
+    scroll.set_visible(bool(tasks.get_children()))
+
+
+def opened(_, window):
+    window.connect("name-changed", refresh)
+    window.connect("icon-changed", refresh)
+    refresh()
+
+
+theme()
+Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), CSS, 800)
+monitor = Gio.File.new_for_path(str(STYLE)).monitor_file(Gio.FileMonitorFlags.NONE, None)
+monitor.connect("changed", lambda _, f, other, event: theme() if event == Gio.FileMonitorEvent.CHANGES_DONE_HINT else None)
+top, bar = panel("bar", Layer.Edge.TOP)
+bottom, dock = panel("dock", Layer.Edge.BOTTOM)
+pin(bar, "brand", "Pontis OS", ["pontis-quicksearch", "apps"],
+    image("/usr/share/icons/Pontis/scalable/apps/pontis.svg", 24), True)
+pin(bar, "search", "QuickSearch", ["pontis-quicksearch"],
+    Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON), True)
+clock = Gtk.Label()
+bar.pack_start(clock, True, True, 0)
+clock_tick()
+GLib.timeout_add_seconds(5, clock_tick)
+for label, icon, command in [
+    ("Réseau", "network-wireless-symbolic", "nm-connection-editor"),
+    ("Bluetooth", "bluetooth-symbolic", "blueman-manager"),
+    ("Son", "audio-volume-high-symbolic", "pavucontrol"),
+    ("Session", "system-shutdown-symbolic", "pontis-session"),
+]:
+    pin(bar, "control", label, [command], Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+
+for name, icon, label, command in [
+    ("files", "folder", "Fichiers", ["pontis-quicksearch", "files"]),
+    ("apps", "grid-2x2", "Apps", ["pontis-quicksearch", "apps"]),
+    ("hub", "blocks", "Applications Pontis", ["pontis-hub"]),
+    ("terminal", "terminal", "Terminal", ["foot"]),
+]:
+    pin(dock, name, label, command, image("/usr/share/pontis/" + icon + ".svg", 32))
+tasks = Gtk.Box()
+scroll = Gtk.ScrolledWindow()
+scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+scroll.set_propagate_natural_width(True)
+scroll.set_max_content_width(480)
+scroll.add(tasks)
+dock.add(scroll)
+screen = Windows.Screen.get_default()
+screen.connect("window-opened", opened)
+screen.connect("window-closed", refresh)
+screen.connect("active-window-changed", refresh)
+for window in screen.get_windows():
+    opened(screen, window)
+top.show_all()
+bottom.show_all()
+refresh()
+Gtk.main()

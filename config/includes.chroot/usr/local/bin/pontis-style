@@ -1,0 +1,26 @@
+#!/usr/bin/python3
+"""Couleurs partagées par le dock, la barre et QuickSearch."""
+import os
+from pathlib import Path
+import re
+import sys
+
+folder = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"pontis"
+folder.mkdir(parents=True, exist_ok=True)
+css = folder/"pulsar.css"
+args = sys.argv[1:]
+light = (folder/"light").exists()
+accent = folder/"accent"
+if len(args) == 2 and args[0] == "--accent-color" and re.fullmatch("#[0-9a-fA-F]{6}", args[1]):
+    accent.write_text(args[1])
+elif args == ["PontisClair"]:
+    (folder/"light").touch()
+    light = True
+elif args == ["Pontis"]:
+    (folder/"light").unlink(missing_ok=True)
+    light = False
+elif args != ["--init"]:
+    sys.exit(2)
+color = accent.read_text() if accent.exists() else ("#245cad" if light else "#a5f3ff")
+panel, ink = ("#eef2ff", "#151a33") if light else ("#191f3a", "#f4f5ff")
+css.write_text(f"@define-color panel {panel};\n@define-color ink {ink};\n@define-color accent {color};\n")

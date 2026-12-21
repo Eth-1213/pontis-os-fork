@@ -1,11 +1,14 @@
 <div align="center">
 
-<img src="config/includes.chroot/usr/share/icons/Pontis/scalable/apps/pontis.svg" width="112" alt="Pontis OS logo">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="artwork/pulsar/logo/P1-blanc.svg">
+  <img src="artwork/pulsar/logo/P1-noir.svg" width="112" alt="Pontis OS logo">
+</picture>
 
 # Pontis OS
 
 **One Linux desktop, apps from everywhere.**<br>
-Debian 13 + KDE Plasma: a single double-click opens Windows, Android and other Linux software.
+With Pulsar on Debian 13, a single double-click opens Windows, Android and other Linux software.
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-1d3f72)](LICENSE)
 ![Base: Debian 13](https://img.shields.io/badge/base-Debian%2013-a80030)
@@ -14,11 +17,11 @@ Debian 13 + KDE Plasma: a single double-click opens Windows, Android and other L
 
 </div>
 
-![Pontis OS wallpaper](artwork/splash.png)
+![QuickSearch running on Pulsar in a Debian 13 test session](docs/pulsar.png)
 
 ## What it is
 
-Pontis OS is a personal Linux distribution built on Debian 13 with KDE Plasma. The idea is simple: one desktop that runs software written for other systems, with no setup and no compatibility jargon. You double-click a file, Pontis OS picks the right engine, and a plain window tells you what is happening.
+Pontis OS is a personal Linux distribution built on Debian 13 with the Pulsar desktop. The idea is simple: one desktop that runs software written for other systems, with no setup and no compatibility jargon. You double-click a file, Pontis OS picks the right engine, and a plain window tells you what is happening.
 
 ## Double-click anything
 
@@ -53,7 +56,13 @@ The sandbox limits file access; it is not a guarantee against malware (the netwo
 
 ## Desktop
 
-Pontis OS has its own identity: its colours, a top bar, a floating dock and a boot splash. The system ships with a Calamares installer, an "Drivers and software" page that adds extra drivers, a browser and applications on request, and compressed memory (zram) for machines with little RAM.
+Pontis provides the top bar, floating dock, widgets and QuickSearch in Python and GTK 3. The labwc Wayland compositor manages windows, input and displays. SDDM starts the session. Some packages still pull in KDE libraries.
+
+- **Alt + Space** or **Super + Space** opens QuickSearch. Search results appear in a list. The Applications and Fichiers buttons open icon grids.
+- **Super + A** opens Applications. **Super + E** opens Fichiers.
+- **Super + Enter** opens the terminal. **Super + L** locks the screen.
+
+QuickSearch scans up to 10,000 entries under the home directory, skipping hidden entries and symbolic links. The native desktop is under development. The dock animations in the [design prototype](artwork/pulsar/) are still exclusive to the prototype.
 
 ## Limits
 
@@ -70,7 +79,7 @@ Pontis OS is distributed under the GNU GPLv3. It assembles free software project
 |---|---|---|
 | Linux 6.12 | Kernel | GPL-2.0 |
 | Debian 13 (trixie) | Base system | Free licenses (GPL, LGPL, MIT, Apache-2.0, BSD) |
-| KDE Plasma, SDDM, Konsole, Dolphin | Desktop and tools | GPL-2.0+ and LGPL-2.1+ |
+| labwc, SDDM, GTK 3, Thunar | Desktop and tools | GPL-2.0+ and LGPL-2.1+ |
 | Calamares | Installer | GPL-3.0+ |
 | Wine | Running `.exe` and `.msi` | LGPL-2.1+ |
 | Waydroid | Android container | GPL-3.0 |

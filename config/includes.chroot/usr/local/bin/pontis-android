@@ -8,7 +8,7 @@ config=/usr/local/bin/pontis-android-config
 installee() { timeout 20 waydroid app list 2>/dev/null | grep -Eq "^packageName:[[:space:]]*${paquet//./\\.}[[:space:]]*$"; }
 reussite() { info "Application installée. Elle est dans le menu, catégorie Waydroid."; exit 0; }
 
-[ "${XDG_SESSION_TYPE:-}" = wayland ] || erreur "Android ne fonctionne que dans une session Wayland. Déconnectez-vous, puis choisissez « Plasma (Wayland) » à l'écran de connexion."
+[ "${XDG_SESSION_TYPE:-}" = wayland ] || erreur "Android ne fonctionne que dans une session Wayland. Déconnectez-vous, puis choisissez « Pontis Pulsar » à l'écran de connexion."
 
 if ! pret; then
   etape "Préparation d'Android (le premier téléchargement peut être long)…"
