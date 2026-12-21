@@ -69,102 +69,156 @@ def conseils():
 
 
 # ---------- interface ----------
-def interface(etape_initiale=0):
-    import gi
-    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
-    from gi.repository import Gtk, Gdk, GLib
+FOND = "/usr/share/wallpapers/Pontis/pont.png"
+SALUTS = ["Bonjour", "Hello", "Hola", "Hallo", "Ciao", "Olá", "こんにちは", "你好", "مرحبا", "Привет"]
 
-    def couleurs():
-        try:
-            return dict(l.replace("@define-color ", "").rstrip(";").split(" ", 1)
-                        for l in (CONFIG / "pulsar.css").read_text().splitlines() if l.startswith("@define-color"))
-        except OSError:
-            return {}
+
+def fond_bienvenue():
+    """Le pont, où qu'on l'ait installé (système ou dépôt)."""
+    for c in (FOND, Path(__file__).resolve().parents[2] / "share/wallpapers/Pontis/pont.png"):
+        if Path(c).is_file():
+            return str(c)
+    return None
+
+
+def interface(etape_initiale=0, plein_ecran=True, animer=True):
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import Gtk, Gdk, GLib, GdkPixbuf
 
     class Fenetre(Gtk.Window):
         def __init__(self):
             super().__init__(title="Bienvenue — Pontis OS")
-            self.set_default_size(820, 560); self.set_position(Gtk.WindowPosition.CENTER)
-            self.set_resizable(False)
+            self.set_decorated(False)
+            self.set_default_size(1280, 800)
             self.etape = 0
             self.sombre = not (CONFIG / "light").exists()
-            self.accent = (CONFIG / "accent").read_text().strip() if (CONFIG / "accent").exists() else "#a5f3ff"
+            self.accent = (CONFIG / "accent").read_text().strip() if (CONFIG / "accent").exists() else "#2ec4b6"
             self.reseau_choisi = None
+            self.salut = 0
+            self.fournisseur = None
             self.appliquer_css()
-            racine = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); self.add(racine)
-            self.pile = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, transition_duration=250)
-            racine.pack_start(self.pile, True, True, 0)
-            for fabrique in (self.p_bonjour, self.p_wifi, self.p_apparence, self.p_pret):
-                self.pile.add_named(fabrique(), fabrique.__name__)
-            pied = Gtk.Box(spacing=10, margin=18); racine.pack_start(pied, False, False, 0)
+            self.original = None
+            chemin = fond_bienvenue()
+            if chemin:
+                try:
+                    self.original = GdkPixbuf.Pixbuf.new_from_file(chemin)
+                except GLib.Error:
+                    pass
+            self.reduit = (0, 0, None)
+            tout = Gtk.Overlay(); self.add(tout)
+            fond = Gtk.DrawingArea(); fond.connect("draw", self.dessiner_fond); tout.add(fond)
+            self.pile = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=350)
+            self.pile.set_halign(Gtk.Align.CENTER); self.pile.set_valign(Gtk.Align.CENTER)
+            tout.add_overlay(self.pile)
+            self.pile.add_named(self.p_bonjour(), "p_bonjour")
+            for nom, fabrique in (("p_wifi", self.p_wifi), ("p_apparence", self.p_apparence), ("p_pret", self.p_pret)):
+                self.pile.add_named(self.carte(fabrique()), nom)
+            # barre de navigation flottante en bas
+            nav = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=44)
+            nav.get_style_context().add_class("nav")
             self.retour = Gtk.Button(label="Retour"); self.retour.connect("clicked", lambda b: self.aller(-1))
-            self.points = Gtk.Box(spacing=7, halign=Gtk.Align.CENTER)
+            self.points = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER, margin_start=10, margin_end=10)
             self.pastilles = []
             for _ in ETAPES:
                 p = Gtk.Label(label="●"); p.get_style_context().add_class("pastille"); self.pastilles.append(p)
                 self.points.pack_start(p, False, False, 0)
             self.suite = Gtk.Button(label="Continuer"); self.suite.get_style_context().add_class("principal")
             self.suite.connect("clicked", lambda b: self.aller(1))
-            pied.pack_start(self.retour, False, False, 0); pied.set_center_widget(self.points)
-            pied.pack_end(self.suite, False, False, 0)
+            for w in (self.retour, self.points, self.suite):
+                nav.pack_start(w, False, False, 0)
+            tout.add_overlay(nav)
+            passer = Gtk.Button(label="Passer", halign=Gtk.Align.END, valign=Gtk.Align.START, margin=28)
+            passer.get_style_context().add_class("discret"); passer.connect("clicked", lambda b: self.fermer())
+            tout.add_overlay(passer)
             self.connect("delete-event", lambda *a: self.fermer() or True)
+            self.connect("key-press-event", lambda w, e: (self.fermer(), True)[1] if e.keyval == Gdk.KEY_Escape else False)
+            if plein_ecran:
+                self.fullscreen()
             self.montrer(etape_initiale)
+            if animer:
+                GLib.timeout_add(40, self.tic)
+
+        # --- fond ---
+        def dessiner_fond(self, zone, cr):
+            w, h = zone.get_allocated_width(), zone.get_allocated_height()
+            if self.original is None:
+                cr.set_source_rgb(0.06, 0.08, 0.2); cr.paint(); return False
+            if self.reduit[:2] != (w, h):  # « cover » : remplit l'écran sans déformer
+                ow, oh = self.original.get_width(), self.original.get_height()
+                k = max(w / ow, h / oh)
+                big = self.original.scale_simple(int(ow * k) + 1, int(oh * k) + 1, GdkPixbuf.InterpType.BILINEAR)
+                self.reduit = (w, h, big.new_subpixbuf((big.get_width() - w) // 2, (big.get_height() - h) // 2, w, h))
+            Gdk.cairo_set_source_pixbuf(cr, self.reduit[2], 0, 0); cr.paint()
+            cr.set_source_rgba(0.03, 0.04, 0.12, 0.28 if self.etape == 0 else 0.45); cr.paint()  # lisibilité du texte
+            return False
 
         # --- thème ---
         def appliquer_css(self):
-            c = couleurs()
-            panel = c.get("panel", "#191f3a"); ink = c.get("ink", "#f4f5ff"); acc = self.accent
+            acc = self.accent
             css = f"""
-            window {{ background: {panel}; color: {ink}; }}
-            label {{ color: {ink}; }}
+            window {{ background: #0b1030; }}
+            label {{ color: #f4f5ff; text-shadow: 0 2px 18px rgba(5,8,30,.55); }}
+            .geant {{ font-size: 120px; font-weight: 800; }}
             .gros {{ font-size: 44px; font-weight: 800; }}
-            .titre {{ font-size: 26px; font-weight: 700; }}
-            .doux {{ opacity: .68; }}
-            .pastille {{ font-size: 9px; opacity: .25; }}
+            .titre {{ font-size: 28px; font-weight: 700; }}
+            .doux {{ opacity: .78; font-size: 17px; }}
+            .pastille {{ font-size: 9px; opacity: .35; }}
             .pastille.actif {{ opacity: 1; color: {acc}; }}
-            button {{ border-radius: 14px; padding: 9px 22px; background: alpha({ink}, .10); color: {ink}; border: none; box-shadow: none; }}
-            button:hover {{ background: alpha({ink}, .18); }}
+            button {{ border-radius: 999px; padding: 10px 26px; background: rgba(255,255,255,.16); color: #f4f5ff; border: none; box-shadow: none; text-shadow: none; }}
+            button:hover {{ background: rgba(255,255,255,.28); }}
             button.principal {{ background: {acc}; color: #0b1020; font-weight: 700; }}
-            .carte {{ border-radius: 18px; background: alpha({ink}, .08); padding: 16px; }}
-            .carte.choisie {{ background: alpha({acc}, .25); box-shadow: inset 0 0 0 2px {acc}; }}
+            button.principal label {{ color: #0b1020; text-shadow: none; }}
+            button.discret {{ background: transparent; padding: 6px 14px; opacity: .8; }}
+            .nav {{ background: rgba(14,18,48,.55); border-radius: 999px; padding: 8px 10px; }}
+            .verre {{ background: rgba(14,18,48,.88); border-radius: 28px; padding: 30px 36px;
+                      box-shadow: 0 20px 60px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }}
+            .verre label {{ text-shadow: none; }}
+            .carte {{ border-radius: 18px; background: rgba(255,255,255,.10); padding: 14px; }}
+            .carte.choisie {{ background: alpha({acc}, .30); box-shadow: inset 0 0 0 2px {acc}; }}
             entry {{ border-radius: 12px; padding: 8px 12px; }}
-            list {{ background: transparent; }}
-            row {{ border-radius: 12px; padding: 4px; }}
-            row:selected {{ background: alpha({acc}, .28); color: {ink}; }}
+            list, scrolledwindow {{ background: transparent; }}
+            row {{ border-radius: 12px; padding: 4px; background: transparent; }}
+            row:selected {{ background: alpha({acc}, .35); color: #f4f5ff; }}
             """
-            if getattr(self, "fournisseur", None) is None:
+            if self.fournisseur is None:
                 self.fournisseur = Gtk.CssProvider()
                 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.fournisseur,
                                                          Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
             self.fournisseur.load_from_data(css.encode())
 
         # --- pages ---
-        def centre(self, *, espace=14):
-            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=espace, margin=40)
-            b.set_valign(Gtk.Align.CENTER); b.set_halign(Gtk.Align.CENTER)
-            return b
+        def carte(self, contenu):
+            cadre = Gtk.Box(valign=Gtk.Align.CENTER); cadre.get_style_context().add_class("verre")
+            cadre.set_size_request(620, 430); contenu.set_valign(Gtk.Align.CENTER); cadre.pack_start(contenu, True, True, 0)
+            return cadre
 
         def etiquette(self, texte, classe=None, centre=True, large=60):
-            e = Gtk.Label(label=texte, wrap=True, max_width_chars=large, justify=Gtk.Justification.CENTER if centre else Gtk.Justification.LEFT)
+            e = Gtk.Label(label=texte, wrap=True, max_width_chars=large,
+                          justify=Gtk.Justification.CENTER if centre else Gtk.Justification.LEFT)
             if not centre:
                 e.set_xalign(0)
             if classe:
                 e.get_style_context().add_class(classe)
             return e
 
+        def colonne(self, espace=14):
+            return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=espace)
+
         def p_bonjour(self):
-            b = self.centre(espace=18)
-            b.pack_start(self.etiquette("Pontis", "doux"), False, False, 0)
-            b.pack_start(self.etiquette("Bonjour", "gros"), False, False, 0)
-            b.pack_start(self.etiquette("Quelques secondes pour régler l'essentiel.\nTout se change plus tard dans Paramètres.", "doux"), False, False, 0)
+            """Pas de fenêtre : le texte est posé directement sur le pont."""
+            b = self.colonne(20)
+            self.mot = self.etiquette(SALUTS[0], "geant")
+            b.pack_start(self.mot, False, False, 0)
+            b.pack_start(self.etiquette("Bienvenue sur Pontis OS", "doux"), False, False, 0)
             return b
 
         def p_wifi(self):
-            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=40)
+            b = self.colonne(12)
             b.pack_start(self.etiquette("Choisissez un réseau Wi-Fi", "titre", False), False, False, 0)
             self.etat_wifi = self.etiquette("Recherche des réseaux…", "doux", False)
             b.pack_start(self.etat_wifi, False, False, 0)
-            defil = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+            defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=230)
             self.liste_wifi = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
             self.liste_wifi.connect("row-selected", self.reseau_selectionne)
             defil.add(self.liste_wifi); b.pack_start(defil, True, True, 0)
@@ -178,7 +232,7 @@ def interface(etape_initiale=0):
             return b
 
         def p_apparence(self):
-            b = self.centre(espace=18)
+            b = self.colonne(18)
             b.pack_start(self.etiquette("Choisissez votre apparence", "titre"), False, False, 0)
             cartes = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER); b.pack_start(cartes, False, False, 0)
             self.cartes = {}
@@ -195,7 +249,6 @@ def interface(etape_initiale=0):
             self.boutons_accent = {}
             for nom, code in ACCENTS:
                 p = Gtk.Button(); p.set_size_request(40, 40); p.set_tooltip_text(nom)
-                p.get_style_context().add_class("rond")
                 zone = Gtk.DrawingArea(); zone.set_size_request(24, 24)
                 zone.connect("draw", self.dessiner_rond, code); p.add(zone)
                 p.connect("clicked", lambda w, c=code: self.choisir_accent(c))
@@ -204,7 +257,7 @@ def interface(etape_initiale=0):
             return b
 
         def p_pret(self):
-            b = self.centre(espace=16)
+            b = self.colonne(16)
             b.pack_start(self.etiquette("Tout est prêt", "gros"), False, False, 0)
             b.pack_start(self.etiquette("Quelques gestes pour bien commencer :", "doux"), False, False, 0)
             grille = Gtk.Grid(column_spacing=18, row_spacing=10, halign=Gtk.Align.CENTER); b.pack_start(grille, False, False, 0)
@@ -212,6 +265,19 @@ def interface(etape_initiale=0):
                 k = Gtk.Label(label=touches, xalign=1); k.get_style_context().add_class("carte")
                 grille.attach(k, 0, i, 1, 1); grille.attach(Gtk.Label(label=texte, xalign=0), 1, i, 1, 1)
             return b
+
+        # --- animation du « Bonjour » : les langues défilent en fondu ---
+        def tic(self):
+            if self.etape != 0:
+                return True
+            self.horloge = getattr(self, "horloge", 0) + 1
+            t = self.horloge % 75   # 3 s par mot
+            op = min(1.0, t / 10) if t < 55 else max(0.0, (75 - t) / 20)
+            self.mot.set_opacity(op)
+            if t == 0:
+                self.salut = (self.salut + 1) % len(SALUTS)
+                self.mot.set_text(SALUTS[self.salut])
+            return True
 
         # --- dessin des aperçus ---
         def dessiner_apercu(self, zone, cr, sombre):
@@ -237,7 +303,7 @@ def interface(etape_initiale=0):
         def choisir_theme(self, sombre):
             self.sombre = sombre
             style_theme(sombre, self.accent)
-            self.appliquer_css(); self.marquer_choix()
+            self.marquer_choix()
 
         def choisir_accent(self, code):
             self.accent = code
@@ -312,7 +378,7 @@ def interface(etape_initiale=0):
         # --- navigation ---
         def aller(self, sens):
             if sens > 0 and self.etape == len(ETAPES) - 1:
-                return self.fermer(termine=True)
+                return self.fermer()
             self.montrer(etape_suivante(self.etape, sens))
 
         def montrer(self, n):
@@ -321,14 +387,15 @@ def interface(etape_initiale=0):
             self.retour.set_visible(n > 0)
             self.suite.set_label({0: "Continuer", 1: "Continuer", 2: "Continuer", 3: "Commencer"}[n])
             if n == 1:
-                self.suite.set_label("Plus tard" if not self.connecte() else "Continuer")
+                self.suite.set_label("Continuer" if self.connecte() else "Plus tard")
             for i, p in enumerate(self.pastilles):
                 (p.get_style_context().add_class if i == n else p.get_style_context().remove_class)("actif")
+            self.queue_draw()
 
         def connecte(self):
             return any(l.reseau["actif"] for l in self.liste_wifi.get_children() if hasattr(l, "reseau"))
 
-        def fermer(self, termine=True):
+        def fermer(self):
             marquer_fait()
             Gtk.main_quit()
 

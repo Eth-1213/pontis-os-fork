@@ -17,7 +17,7 @@ assert [b.barres_signal(x) for x in (0, 10, 30, 60, 100)] == [0, 1, 2, 3, 4]
 assert len(b.conseils()) == 4
 print("OK bienvenue (logique)")
 os.environ["XDG_CONFIG_HOME"] = str(d / "x"); b.CONFIG = d / "x" / "pontis"
-fen, Gtk = b.interface(0)
+fen, Gtk = b.interface(0, plein_ecran=False, animer=False)
 for _ in range(3):
     fen.aller(1)
 assert fen.etape == 3 and fen.suite.get_label() == "Commencer"

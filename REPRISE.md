@@ -12,7 +12,7 @@ Obtenir une première ISO ARM64 utilisable dans UTM sur MacBook Air M4. Xcode a 
 
 ## Première ouverture
 
-**Pontis Bienvenue** ([pontis-bienvenue](config/includes.chroot/usr/local/bin/pontis-bienvenue)) : assistant en 4 étapes, Bonjour, Wi-Fi, Apparence (sombre ou clair, accent), Prêt (raccourcis). Il s'ouvre une seule fois par compte (repère `~/.config/pontis/bienvenue-fait`), jamais dans la session live d'installation (`boot=live`) ; `pontis-bienvenue --forcer` ou l'entrée « Assistant de bienvenue » le rouvrent. Test : tests/test-bienvenue.py. Le compte, la langue et le clavier restent réglés par Calamares pendant l'installation. Non validé dans une vraie session ; pas encore de choix de langue, de nom d'ordinateur ni de confidentialité (demandent des droits root).
+**Pontis Bienvenue** : assistant plein écran sur le fond « Pont » (artwork/pont.py), 4 étapes, Bonjour, Wi-Fi, Apparence (sombre ou clair, accent), Prêt (raccourcis). Le « Bonjour » (qui défile en plusieurs langues) est posé directement sur le fond, sans fenêtre ; les autres étapes sont dans une carte vitrée, Échap ou « Passer » quitte. Il s'ouvre une seule fois par compte (repère `~/.config/pontis/bienvenue-fait`), jamais dans la session live d'installation (`boot=live`) ; `pontis-bienvenue --forcer` ou l'entrée « Assistant de bienvenue » le rouvrent. Test : tests/test-bienvenue.py. Le compte, la langue et le clavier restent réglés par Calamares pendant l'installation. Non validé dans une vraie session ; pas encore de choix de langue, de nom d'ordinateur ni de confidentialité (demandent des droits root).
 
 ## Choix validés
 
