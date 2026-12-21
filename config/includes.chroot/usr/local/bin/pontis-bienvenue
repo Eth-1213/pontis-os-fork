@@ -13,6 +13,8 @@ import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 import systeme
+import traductions_bienvenue as trad
+from traductions_bienvenue import LANGUES
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 MARQUE = "bienvenue-fait"
@@ -20,26 +22,7 @@ ACCENTS = [("Turquoise", "#2ec4b6"), ("Bleu", "#3b82f6"), ("Ambre", "#f59e0b"),
            ("Violet", "#8b5cf6"), ("Rose", "#ec4899"), ("Vert", "#22c55e")]
 ETAPES = ["Bonjour", "Langue", "Région", "Wi-Fi", "Profil", "Conditions", "Apparence", "Prêt"]
 PAGES = ["p_bonjour", "p_langue", "p_region", "p_wifi", "p_profil", "p_conditions", "p_apparence", "p_pret"]
-LANGUES = [("Français", "fr"), ("English", "en"), ("Deutsch", "de"), ("Español", "es"), ("Italiano", "it"),
-           ("Português", "pt"), ("Nederlands", "nl"), ("Svenska", "sv"), ("Polski", "pl"), ("Türkçe", "tr")]
-REGIONS = [("France", "FR"), ("Belgique", "BE"), ("Suisse", "CH"), ("Canada", "CA"), ("Luxembourg", "LU"),
-           ("Allemagne", "DE"), ("Autriche", "AT"), ("Espagne", "ES"), ("Italie", "IT"), ("Portugal", "PT"),
-           ("Pays-Bas", "NL"), ("Royaume-Uni", "GB"), ("États-Unis", "US"), ("Irlande", "IE"),
-           ("Suède", "SE"), ("Pologne", "PL"), ("Turquie", "TR"), ("Brésil", "BR"), ("Mexique", "MX")]
 AVATARS = [("#64748b", "E"), ("#22c55e", "🐼"), ("#f59e0b", "🦊"), ("#ec4899", "🐙"), ("#3b82f6", "🐳"), ("#8b5cf6", "🦄")]
-CONDITIONS = [
-    ("Important : l'utilisation de votre ordinateur, de Pontis OS et des logiciels associés est soumise aux "
-     "présentes conditions. Lisez-les attentivement.", None),
-    ("A. Licences des logiciels",
-     "Pontis OS est un assemblage de logiciels libres. Chaque composant est distribué sous sa propre licence "
-     "(GNU GPL, LGPL, MIT, BSD, etc.) qui vous donne le droit de l'utiliser, de l'étudier, de le modifier et de le "
-     "partager. Le code source des paquets Debian utilisés est disponible dans les dépôts Debian."),
-    ("B. Garantie",
-     "Ce logiciel est fourni « en l'état », sans garantie d'aucune sorte, dans la mesure permise par la loi. "
-     "Faites des sauvegardes de vos fichiers importants."),
-    ("C. Vos fichiers",
-     "Vos fichiers et vos réglages sont enregistrés sur cet ordinateur."),
-]
 
 
 # ---------- logique pure, testée sans écran ----------
@@ -76,10 +59,10 @@ def locale_pour(langue, region):
 
 
 def locale_actuelle(env=None):
-    """(langue, région) tirées de LANG, ex. fr_CH.UTF-8 → ('fr', 'CH') ; ('fr', 'FR') par défaut."""
+    """(langue, région) tirées de LANG, ex. fr_CH.UTF-8 → ('fr', 'CH') ; ('en', 'US') par défaut."""
     import re
     m = re.match(r"([a-z]{2,3})_([A-Z]{2})", (env if env is not None else os.environ).get("LANG", ""))
-    return (m.group(1), m.group(2)) if m else ("fr", "FR")
+    return (m.group(1), m.group(2)) if m else ("en", "US")
 
 
 def nom_valide(texte):
@@ -126,11 +109,9 @@ def style_theme(sombre, accent):
     subprocess.run(["pontis-style", "--accent-color", accent], check=False)
 
 
-def conseils():
-    return [("Alt + Espace", "Chercher une application ou un fichier"),
-            ("Super + A", "Toutes vos applications"),
-            ("Super + E", "Vos fichiers"),
-            ("Super + L", "Verrouiller l'écran")]
+def conseils(langue=trad.DEFAUT):
+    return [("Alt + Space", trad.texte(langue, "c1")), ("Super + A", trad.texte(langue, "c2")),
+            ("Super + E", trad.texte(langue, "c3")), ("Super + L", trad.texte(langue, "c4"))]
 
 
 # ---------- interface ----------
@@ -181,7 +162,10 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.pile = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=350)
             self.pile.set_halign(Gtk.Align.CENTER); self.pile.set_valign(Gtk.Align.CENTER)
             tout.add_overlay(self.pile)
-            self.langue, self.region = locale_actuelle()
+            self.ui = trad.DEFAUT          # avant le choix de la langue : anglais
+            self.langue = trad.DEFAUT
+            self.region = locale_actuelle()[1]
+            self.lies, self.lignes_region, self.etat_cle = [], [], None
             self.avatar = 0
             self.pile.add_named(self.p_bonjour(), "p_bonjour")
             for nom, fabrique in (("p_langue", self.p_langue), ("p_region", self.p_region), ("p_wifi", self.p_wifi),
@@ -191,18 +175,18 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             # barre de navigation flottante en bas
             nav = self.nav = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=44)
             nav.get_style_context().add_class("nav")
-            self.retour = Gtk.Button(label="Retour"); self.retour.connect("clicked", lambda b: self.aller(-1))
+            self.retour = self.lie(Gtk.Button(), "retour", "set_label"); self.retour.connect("clicked", lambda b: self.aller(-1))
             self.points = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER, margin_start=10, margin_end=10)
             self.pastilles = []
             for _ in ETAPES:
                 p = Gtk.Label(label="●"); p.get_style_context().add_class("pastille"); self.pastilles.append(p)
                 self.points.pack_start(p, False, False, 0)
-            self.suite = Gtk.Button(label="Continuer"); self.suite.get_style_context().add_class("principal")
+            self.suite = Gtk.Button(label=self.t("continuer")); self.suite.get_style_context().add_class("principal")
             self.suite.connect("clicked", lambda b: self.aller(1))
             for w in (self.retour, self.points, self.suite):
                 nav.pack_start(w, False, False, 0)
             tout.add_overlay(nav)
-            passer = Gtk.Button(label="Passer", halign=Gtk.Align.END, valign=Gtk.Align.START, margin=28)
+            passer = self.lie(Gtk.Button(halign=Gtk.Align.END, valign=Gtk.Align.START, margin=28), "passer", "set_label")
             passer.get_style_context().add_class("discret"); passer.connect("clicked", lambda b: self.fermer())
             tout.add_overlay(passer)
             self.connect("delete-event", lambda *a: self.fermer() or True)
@@ -274,6 +258,26 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             cadre.set_size_request(620, 430); contenu.set_valign(Gtk.Align.CENTER); cadre.pack_start(contenu, True, True, 0)
             return cadre
 
+        def t(self, cle, **valeurs):
+            return trad.texte(self.ui, cle, **valeurs)
+
+        def lie(self, widget, cle, methode="set_text"):
+            """Widget dont le texte suit la langue choisie."""
+            self.lies.append((widget, cle, methode)); getattr(widget, methode)(self.t(cle)); return widget
+
+        def etiq(self, cle, classe=None, centre=True):
+            return self.lie(self.etiquette("", classe, centre), cle)
+
+        def rafraichir(self):
+            """Change la langue de toute l'interface, tout de suite."""
+            for w, cle, methode in self.lies:
+                getattr(w, methode)(self.t(cle))
+            for ligne, i in self.lignes_region:
+                ligne.get_child().set_text(trad.noms_regions(self.ui)[i])
+            if self.etat_cle:
+                self.etat_wifi.set_text(self.t(self.etat_cle[0], **self.etat_cle[1]))
+            self.montrer(self.etape)
+
         def etiquette(self, texte, classe=None, centre=True, large=60):
             e = Gtk.Label(label=texte, wrap=True, max_width_chars=large,
                           justify=Gtk.Justification.CENTER if centre else Gtk.Justification.LEFT)
@@ -315,24 +319,32 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         def p_langue(self):
             b = self.colonne(12)
             b.pack_start(self.globe(), False, False, 0)
-            b.pack_start(self.etiquette("Langue", "titre"), False, False, 0)
-            b.pack_start(self.liste_choix(LANGUES, self.langue, lambda c: setattr(self, "langue", c)), True, True, 0)
-            b.pack_start(self.etiquette("Appliquée à votre prochaine ouverture de session.", "doux"), False, False, 0)
+            b.pack_start(self.etiq("langue_titre", "titre"), False, False, 0)
+            b.pack_start(self.liste_choix(LANGUES, self.langue, self.choisir_langue), True, True, 0)
+            b.pack_start(self.etiq("langue_note", "doux"), False, False, 0)
             return b
+
+        def choisir_langue(self, code):
+            self.langue = code
+            if code != self.ui:
+                self.ui = code; self.rafraichir()
 
         def p_region(self):
             b = self.colonne(12)
             b.pack_start(self.globe(), False, False, 0)
-            b.pack_start(self.etiquette("Choisir un pays ou une région", "titre"), False, False, 0)
-            b.pack_start(self.liste_choix(REGIONS, self.region, lambda c: setattr(self, "region", c)), True, True, 0)
+            b.pack_start(self.etiq("region_titre", "titre"), False, False, 0)
+            regions = list(zip(trad.noms_regions(self.ui), trad.REGIONS_CODES))
+            defil = self.liste_choix(regions, self.region, lambda c: setattr(self, "region", c))
+            for i, ligne in enumerate(defil.get_child().get_child().get_children()):
+                self.lignes_region.append((ligne, i))
+            b.pack_start(defil, True, True, 0)
             return b
 
         def p_profil(self):
             import pwd
             b = self.colonne(14)
-            b.pack_start(self.etiquette("Votre profil", "titre", False), False, False, 0)
-            b.pack_start(self.etiquette("Choisissez le nom et l'image qui vous représentent dans Pontis OS. "
-                                        "Votre mot de passe a été créé pendant l'installation.", "doux", False), False, False, 0)
+            b.pack_start(self.etiq("profil_titre", "titre", False), False, False, 0)
+            b.pack_start(self.etiq("profil_intro", "doux", False), False, False, 0)
             rangee = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER); b.pack_start(rangee, False, False, 0)
             self.avatars = []
             for i, (couleur, signe) in enumerate(AVATARS):
@@ -345,9 +357,9 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 suggestion = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0]
             except KeyError:
                 suggestion = ""
-            self.nom = Gtk.Entry(placeholder_text="Nom complet", text=suggestion, max_length=64)
+            self.nom = self.lie(Gtk.Entry(text=suggestion, max_length=64), "profil_nom", "set_placeholder_text")
             b.pack_start(self.nom, False, False, 0)
-            b.pack_start(self.etiquette("Vous pourrez le modifier plus tard dans Paramètres.", "doux", False), False, False, 0)
+            b.pack_start(self.etiq("profil_note", "doux", False), False, False, 0)
             self.choisir_avatar(0)
             return b
 
@@ -366,30 +378,32 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def p_conditions(self):
             b = self.colonne(10)
-            titre, intro = "Conditions générales", CONDITIONS[0][0]
-            b.pack_start(self.etiquette(titre, "titre", False), False, False, 0)
-            b.pack_start(self.etiquette(intro, "doux", False), False, False, 0)
+            b.pack_start(self.etiq("cond_titre", "titre", False), False, False, 0)
+            b.pack_start(self.etiq("cond_intro", "doux", False), False, False, 0)
             defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=200)
             col = self.colonne(8); defil.add(col)
-            for sujet, texte in CONDITIONS[1:]:
-                col.pack_start(self.etiquette(sujet, "sujet", False), False, False, 0)
-                col.pack_start(self.etiquette(texte, "corps", False), False, False, 0)
+            for sujet, texte in (("cond_a_t", "cond_a"), ("cond_b_t", "cond_b"), ("cond_c_t", "cond_c")):
+                col.pack_start(self.etiq(sujet, "sujet", False), False, False, 0)
+                col.pack_start(self.etiq(texte, "corps", False), False, False, 0)
             b.pack_start(defil, True, True, 0)
             return b
 
+        def etat(self, cle, **valeurs):
+            self.etat_cle = (cle, valeurs); self.etat_wifi.set_text(self.t(cle, **valeurs))
+
         def p_wifi(self):
             b = self.colonne(12)
-            b.pack_start(self.etiquette("Choisissez un réseau Wi-Fi", "titre", False), False, False, 0)
-            self.etat_wifi = self.etiquette("Recherche des réseaux…", "doux", False)
+            b.pack_start(self.etiq("wifi_titre", "titre", False), False, False, 0)
+            self.etat_wifi = self.etiquette("", "doux", False); self.etat("wifi_recherche")
             b.pack_start(self.etat_wifi, False, False, 0)
             defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=230)
             self.liste_wifi = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
             self.liste_wifi.connect("row-selected", self.reseau_selectionne)
             defil.add(self.liste_wifi); b.pack_start(defil, True, True, 0)
             ligne = Gtk.Box(spacing=8); b.pack_start(ligne, False, False, 0)
-            self.mdp = Gtk.Entry(visibility=False, placeholder_text="Mot de passe", hexpand=True, no_show_all=True)
+            self.mdp = self.lie(Gtk.Entry(visibility=False, hexpand=True, no_show_all=True), "wifi_mdp", "set_placeholder_text")
             self.mdp.connect("activate", lambda e: self.connecter())
-            self.bouton_connecter = Gtk.Button(label="Se connecter", no_show_all=True)
+            self.bouton_connecter = self.lie(Gtk.Button(no_show_all=True), "wifi_connecter", "set_label")
             self.bouton_connecter.connect("clicked", lambda b: self.connecter())
             ligne.pack_start(self.mdp, True, True, 0); ligne.pack_start(self.bouton_connecter, False, False, 0)
             self.rechercher()
@@ -397,20 +411,19 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def p_apparence(self):
             b = self.colonne(18)
-            b.pack_start(self.etiquette("Choisissez votre style", "titre"), False, False, 0)
-            b.pack_start(self.etiquette("Sélectionnez une apparence pour la barre, les menus, les boutons et les fenêtres. "
-                                        "Vous pourrez la modifier plus tard dans Paramètres.", "doux"), False, False, 0)
+            b.pack_start(self.etiq("style_titre", "titre"), False, False, 0)
+            b.pack_start(self.etiq("style_intro", "doux"), False, False, 0)
             cartes = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER); b.pack_start(cartes, False, False, 0)
             self.cartes = {}
-            for nom, sombre in (("Clair", False), ("Sombre", True)):
+            for cle_nom, sombre in (("clair", False), ("sombre", True)):
                 bouton = Gtk.Button(); bouton.get_style_context().add_class("carte")
                 v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
                 apercu = Gtk.DrawingArea(); apercu.set_size_request(190, 110)
                 apercu.connect("draw", self.dessiner_apercu, sombre)
-                v.pack_start(apercu, False, False, 0); v.pack_start(Gtk.Label(label=nom), False, False, 0)
+                v.pack_start(apercu, False, False, 0); v.pack_start(self.lie(Gtk.Label(), cle_nom), False, False, 0)
                 bouton.add(v); bouton.connect("clicked", lambda w, s=sombre: self.choisir_theme(s))
                 cartes.pack_start(bouton, False, False, 0); self.cartes[sombre] = bouton
-            b.pack_start(self.etiquette("Couleur d'accent", "doux"), False, False, 0)
+            b.pack_start(self.etiq("accent", "doux"), False, False, 0)
             pastilles = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER); b.pack_start(pastilles, False, False, 0)
             self.boutons_accent = {}
             for nom, code in ACCENTS:
@@ -424,12 +437,12 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def p_pret(self):
             b = self.colonne(16)
-            b.pack_start(self.etiquette("Tout est prêt", "gros"), False, False, 0)
-            b.pack_start(self.etiquette("Quelques gestes pour bien commencer :", "doux"), False, False, 0)
+            b.pack_start(self.etiq("pret_titre", "gros"), False, False, 0)
+            b.pack_start(self.etiq("pret_intro", "doux"), False, False, 0)
             grille = Gtk.Grid(column_spacing=18, row_spacing=10, halign=Gtk.Align.CENTER); b.pack_start(grille, False, False, 0)
-            for i, (touches, texte) in enumerate(conseils()):
+            for i, (touches, _) in enumerate(conseils()):
                 k = Gtk.Label(label=touches, xalign=1); k.get_style_context().add_class("carte")
-                grille.attach(k, 0, i, 1, 1); grille.attach(Gtk.Label(label=texte, xalign=0), 1, i, 1, 1)
+                grille.attach(k, 0, i, 1, 1); grille.attach(self.lie(Gtk.Label(xalign=0), f"c{i + 1}"), 1, i, 1, 1)
             return b
 
         # --- animation du « Bonjour » : les langues défilent en fondu ---
@@ -440,6 +453,9 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             if self.depart is None:
                 self.depart = GLib.get_monotonic_time() / 1e6
             self.mot.queue_draw()
+            texte = self.etiquette_accueil()
+            if self.suite.get_label() != texte:
+                self.suite.set_label(texte)
             return True
 
         def dessiner_mot(self, zone, cr):
@@ -506,15 +522,15 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             for ligne in self.liste_wifi.get_children():
                 self.liste_wifi.remove(ligne)
             if erreur or reseaux is None:
-                self.etat_wifi.set_text(erreur or "Le Wi-Fi est désactivé ou absent. Vous pourrez vous connecter plus tard.")
+                (self.etat_wifi.set_text(erreur), setattr(self, "etat_cle", None)) if erreur else self.etat("wifi_off")
                 return False
-            self.etat_wifi.set_text("" if reseaux else "Aucun réseau trouvé. Vous pourrez vous connecter plus tard.")
+            self.etat("wifi_aucun") if not reseaux else (self.etat_wifi.set_text(""), setattr(self, "etat_cle", None))
             for r in reseaux:
                 ligne = Gtk.ListBoxRow(); ligne.reseau = r
                 h = Gtk.Box(spacing=10, margin=8)
                 h.pack_start(Gtk.Label(label=r["ssid"], xalign=0), True, True, 0)
                 if r["actif"]:
-                    h.pack_end(Gtk.Label(label="✓ connecté"), False, False, 0)
+                    h.pack_end(self.lie(Gtk.Label(), "wifi_connecte"), False, False, 0)
                 h.pack_end(Gtk.Label(label="▂▄▆█"[:max(1, barres_signal(r["signal"]))] + ("  🔒" if r["securise"] else "")), False, False, 0)
                 ligne.add(h); self.liste_wifi.add(ligne)
             self.liste_wifi.show_all()
@@ -535,19 +551,21 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 return
             mdp = self.mdp.get_text() if r["securise"] else None
             self.mdp.set_text("")
-            self.etat_wifi.set_text(f"Connexion à {r['ssid']}…")
+            self.etat("wifi_connexion", ssid=r["ssid"])
             self.bouton_connecter.set_sensitive(False)
 
             def travail():
                 try:
-                    systeme.wifi_connecter(r["ssid"], mdp); msg = f"Connecté à {r['ssid']}."
+                    systeme.wifi_connecter(r["ssid"], mdp); msg = ("wifi_ok", {"ssid": r["ssid"]})
                 except systeme.ErreurSysteme as e:
-                    msg = str(e)
+                    msg = (None, str(e))
                 GLib.idle_add(self.fin_connexion, msg)
             threading.Thread(target=travail, daemon=True).start()
 
         def fin_connexion(self, msg):
-            self.etat_wifi.set_text(msg); self.bouton_connecter.set_sensitive(True)
+            cle, valeur = msg
+            self.etat(cle, **valeur) if cle else (self.etat_wifi.set_text(valeur), setattr(self, "etat_cle", None))
+            self.bouton_connecter.set_sensitive(True)
             self.rechercher()
             return False
 
@@ -556,6 +574,14 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             if sens > 0 and self.etape == len(ETAPES) - 1:
                 return self.fermer(True)
             self.montrer(etape_suivante(self.etape, sens))
+
+        def etiquette_accueil(self):
+            """Le bouton de l'écran d'accueil suit le mot affiché : Continuer, Continue, Continuar…"""
+            if self.depart is None:
+                k = 0
+            else:
+                k = int((GLib.get_monotonic_time() / 1e6 - self.depart) // PERIODE_SALUT)
+            return trad.BOUTON_SALUT.get(SALUTS[k % len(SALUTS)], "Continue")
 
         def montrer(self, n):
             self.etape = n
@@ -567,9 +593,11 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             (self.suite.get_style_context().add_class if accueil else self.suite.get_style_context().remove_class)("clair")
             (self.suite.get_style_context().remove_class if accueil else self.suite.get_style_context().add_class)("principal")
             self.points.set_visible(not accueil)
-            self.suite.set_label({"Prêt": "Commencer", "Conditions": "Accepter"}.get(ETAPES[n], "Continuer"))
+            self.suite.set_label(self.t({"Prêt": "commencer", "Conditions": "accepter"}.get(ETAPES[n], "continuer")))
+            if accueil:
+                self.suite.set_label(self.etiquette_accueil())
             if ETAPES[n] == "Wi-Fi":
-                self.suite.set_label("Continuer" if self.connecte() else "Plus tard")
+                self.suite.set_label(self.t("continuer" if self.connecte() else "plus_tard"))
             for i, p in enumerate(self.pastilles):
                 (p.get_style_context().add_class if i == n else p.get_style_context().remove_class)("actif")
             self.queue_draw()

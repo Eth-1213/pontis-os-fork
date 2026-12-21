@@ -16,8 +16,20 @@ n = len(b.ETAPES); assert n == len(b.PAGES) == 8
 assert b.etape_suivante(0, -1) == 0 and b.etape_suivante(n - 1) == n - 1 and b.etape_suivante(1) == 2
 assert [b.barres_signal(x) for x in (0, 10, 30, 60, 100)] == [0, 1, 2, 3, 4]
 assert len(b.conseils()) == 4
+import sys; sys.path.insert(0, str(rac / 'config/includes.chroot/usr/local/lib/pontis'))
+import traductions_bienvenue as tr
+ref = set(tr.T['en'])
+for lg, dd in tr.T.items():
+    assert set(dd) == ref, (lg, set(dd) ^ ref)
+    assert len(dd['regions']) == len(tr.REGIONS_CODES)
+    for k, v in dd.items():
+        if k != 'regions':
+            assert tr.champs(v) == tr.champs(tr.T['en'][k]), (lg, k)
+assert [c for _, c in tr.LANGUES] == list(tr.T)
+assert tr.texte('xx', 'retour') == 'Back' and tr.texte('de', 'wifi_ok', ssid='Box') == 'Mit Box verbunden.'
+assert all(m in tr.BOUTON_SALUT for m in b.SALUTS)
 assert b.locale_pour("fr", "CH") == "fr_CH.UTF-8" and b.locale_pour("fr; rm", "CH") is None and b.locale_pour("fr", "ch") is None and b.locale_pour("", "FR") is None
-assert b.locale_actuelle({"LANG": "es_MX.UTF-8"}) == ("es", "MX") and b.locale_actuelle({"LANG": "C"}) == ("fr", "FR")
+assert b.locale_actuelle({"LANG": "es_MX.UTF-8"}) == ("es", "MX") and b.locale_actuelle({"LANG": "C"}) == ("en", "US")
 assert b.nom_valide("  Ada\n\x00 Lovelace ") == "Ada Lovelace" and b.nom_valide("x" * 99) == "x" * 64 and b.nom_valide(None) == ""
 c2 = d / "pf" / "pontis"
 assert b.enregistrer_profil("fr", "BE", "Zoé", 9, c2) == ["locale.conf", "profil.json"]
@@ -28,10 +40,22 @@ os.environ["XDG_CONFIG_HOME"] = str(d / "x"); b.CONFIG = d / "x" / "pontis"
 fen, Gtk = b.interface(0, plein_ecran=False, animer=False)
 for _ in range(n - 1):
     fen.aller(1)
-assert fen.etape == n - 1 and fen.suite.get_label() == "Commencer"
+assert fen.etape == n - 1 and fen.suite.get_label() == "Get started"
 fen.aller(-1); assert fen.etape == n - 2
-fen.montrer(b.ETAPES.index("Conditions")); assert fen.suite.get_label() == "Accepter"
+fen.montrer(b.ETAPES.index("Conditions")); assert fen.suite.get_label() == "Agree"
 fen.montrer(0); assert not fen.points.get_visible()
+# avant le choix de la langue : anglais ; puis tout change tout de suite
+assert fen.ui == "en" and fen.retour.get_label() == "Back"
+fen.choisir_langue("de"); assert fen.ui == "de" and fen.retour.get_label() == "Zurück"
+fen.montrer(b.ETAPES.index("Conditions")); assert fen.suite.get_label() == "Zustimmen"
+fen.choisir_langue("es"); assert fen.retour.get_label() == "Atrás" and fen.suite.get_label() == "Aceptar"
+assert fen.lignes_region[0][0].get_child().get_text() == "Francia" and fen.lignes_region[12][0].get_child().get_text() == "Estados Unidos"
+fen.choisir_langue("fr"); fen.montrer(0)
+fen.depart = None; assert fen.etiquette_accueil() == "Continuer"
+import time as _t; fen.depart = _t.monotonic() - 3.7 * 1.0
+fen.depart = __import__("gi").repository.GLib.get_monotonic_time() / 1e6 - 4.0    # 2e mot : hello
+assert fen.etiquette_accueil() == "Continue"
+fen.choisir_langue("en"); fen.montrer(0)
 # les choix sont enregistrés seulement à la fin
 fen.langue, fen.region, fen.avatar = "de", "CH", 2; fen.nom.set_text("  Ada \x07 Lovelace  ")
 assert not (d / "x" / "locale.conf").exists()
