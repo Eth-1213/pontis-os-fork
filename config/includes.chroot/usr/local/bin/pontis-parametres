@@ -496,10 +496,26 @@ def interface():
 
         def p_ecran(self):
             v = self.page("Écran")
+            ecran_interne = systeme.luminosite_lire()
+            if ecran_interne:
+                self.texte(v, "Luminosité")
+                self.curseur_lum = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, systeme.LUMINOSITE_MIN, 100, 1)
+                self.curseur_lum.set_draw_value(True); self.curseur_lum.set_value(ecran_interne["pourcent"])
+                self.minuterie_lum = None
+                self.curseur_lum.connect("value-changed", self.changer_luminosite)
+                v.pack_start(self.curseur_lum, False, False, 0)
             self.etat_ecran = self.texte(v, "Recherche des écrans…", True)
             self.boite_ecran = self.liste_vide(v)
             self.maj_ecrans()
             return v
+
+        def changer_luminosite(self, curseur):
+            """Attend 150 ms de calme avant d'appliquer : faire glisser le curseur ne doit pas lancer cent commandes."""
+            if self.minuterie_lum:
+                GLib.source_remove(self.minuterie_lum)
+            valeur = int(curseur.get_value())
+            self.minuterie_lum = GLib.timeout_add(150, lambda: (setattr(self, "minuterie_lum", None),
+                                                                self.en_fond(lambda: systeme.luminosite_definir(valeur), lambda _r, e: e and self.message(e)), False)[2])
 
         def maj_ecrans(self):
             self.en_fond(systeme.ecrans_liste, self.afficher_ecrans)
@@ -672,6 +688,12 @@ def interface():
 
         def p_energie(self):
             v = self.page("Veille et énergie")
+            batterie = systeme.batterie_lire()
+            if batterie:
+                etat = {"charge": "en charge", "decharge": "sur batterie", "pleine": "chargée", "inconnu": ""}[batterie["etat"]]
+                self.texte(v, f"Batterie : {batterie['pourcent']} %" + (f" ({etat})" if etat else ""))
+            else:
+                self.texte(v, "Pas de batterie détectée : ordinateur de bureau ou machine virtuelle.", True)
             self.texte(v, "Verrouiller l’écran après")
             courant = lire(CONFIG / "veille", "10")
             self.rangee(v, [(n, lambda m=m: self.changer_veille(m)) for n, m in VEILLES])

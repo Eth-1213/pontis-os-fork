@@ -220,3 +220,51 @@ vider(); s.wifi_masque_connecter("Caché", "bonmdp"); assert "bonmdp" not in app
 try: s.wifi_masque_connecter("Caché", "faux"); raise SystemExit("mauvais mot de passe accepté")
 except s.ErreurSysteme: pass
 print("Système (écrans, réseau avancé) : OK")
+
+# ---- Luminosité et batterie (faux /sys et faux busctl)
+sys_ = Path(tempfile.mkdtemp())
+(sys_ / "backlight/intel_backlight").mkdir(parents=True); (sys_ / "backlight/intel_backlight/brightness").write_text("480\n"); (sys_ / "backlight/intel_backlight/max_brightness").write_text("960\n")
+assert s.luminosite_lire(sys_ / "backlight") == dict(nom="intel_backlight", valeur=480, maximum=960, pourcent=50)
+assert s.luminosite_lire(sys_ / "absent") is None
+(vide := sys_ / "vide").mkdir(); assert s.luminosite_lire(vide) is None
+(sys_ / "backlight/aaa_casse").mkdir(); (sys_ / "backlight/aaa_casse/brightness").write_text("x")      # trié avant le bon, mais illisible
+assert s.luminosite_lire(sys_ / "backlight")["nom"] == "intel_backlight"
+faux("busctl", "exit 0"); vider()
+assert s.luminosite_definir(75, sys_ / "backlight") == 75
+assert "SetBrightness ssu backlight intel_backlight 720" in appels(), appels()
+assert s.luminosite_definir(0, sys_ / "backlight") == 5 and "intel_backlight 48" in appels()          # plancher à 5 %
+assert s.luminosite_definir(500, sys_ / "backlight") == 100 and "intel_backlight 960" in appels()
+for mauvais in ("50", None, True, [1]):
+    try: s.luminosite_definir(mauvais, sys_ / "backlight"); raise SystemExit(f"luminosité acceptée : {mauvais!r}")
+    except s.ErreurSysteme: pass
+try: s.luminosite_definir(50, sys_ / "absent"); raise SystemExit("écran sans réglage accepté")
+except s.ErreurSysteme: pass
+faux("busctl", 'echo "Access denied" >&2; exit 1')
+try: s.luminosite_definir(50, sys_ / "backlight"); raise SystemExit("refus de logind ignoré")
+except s.ErreurSysteme as e: assert "Access denied" in str(e)
+
+def alim(**blocs):
+    racine = Path(tempfile.mkdtemp())
+    for nom, champs in blocs.items():
+        (racine / nom).mkdir()
+        for k, v in champs.items(): (racine / nom / k).write_text(str(v))
+    return racine
+assert s.batterie_lire(alim(BAT0=dict(type="Battery", capacity=72, status="Discharging", scope="System"), AC=dict(type="Mains", online=0))) == dict(pourcent=72, etat="decharge", secteur=False)
+assert s.batterie_lire(alim(BAT0=dict(type="Battery", capacity=40, status="Charging"), AC=dict(type="Mains", online=1))) == dict(pourcent=40, etat="charge", secteur=True)
+assert s.batterie_lire(alim(BAT0=dict(type="Battery", capacity=100, status="Full")))["etat"] == "pleine"
+assert s.batterie_lire(alim(BAT0=dict(type="Battery", capacity=80, status="Not charging")))["etat"] == "pleine"
+assert s.batterie_lire(alim(BAT0=dict(type="Battery", capacity=60, status="Discharging"), BAT1=dict(type="Battery", capacity=20, status="Discharging")))["pourcent"] == 40
+assert s.batterie_lire(alim(souris=dict(type="Battery", capacity=3, status="Discharging", scope="Device"))) is None   # une souris n'est pas l'ordinateur
+assert s.batterie_lire(alim(AC=dict(type="Mains", online=1))) is None and s.batterie_lire(sys_ / "absent") is None
+assert s.batterie_lire(alim(BAT0=dict(type="Battery", capacity=500, status="Discharging")))["pourcent"] == 100        # valeur absurde bornée
+assert s.batterie_lire(alim(BAT0=dict(type="Battery", capacity="abc", status="Discharging"))) is None
+
+B = lambda p, e="decharge": dict(pourcent=p, etat=e, secteur=False)
+assert s.niveau_alerte(B(50), None) == (None, None)
+assert s.niveau_alerte(B(15), None) == (15, 15) and s.niveau_alerte(B(14), 15) == (None, 15)        # une seule alerte par seuil
+assert s.niveau_alerte(B(5), 15) == (5, 5) and s.niveau_alerte(B(3), 5) == (None, 5)
+assert s.niveau_alerte(B(4), None) == (5, 5)                                                       # démarré déjà très bas : alerte critique directe
+assert s.niveau_alerte(B(10, "charge"), 5) == (None, None)                                         # en charge : on repart de zéro
+assert s.niveau_alerte(B(30), 5) == (None, None) and s.niveau_alerte(B(14), None) == (15, 15)      # remontée puis nouvelle décharge : on prévient à nouveau
+assert s.niveau_alerte(None, 5) == (None, None)
+print("Système (luminosité, batterie) : OK")

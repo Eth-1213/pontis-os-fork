@@ -63,11 +63,18 @@ fi''')
 os.environ["PATH"] = f"{bin_}:/usr/bin:/bin"
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
 
+faux("busctl", "exit 0")
 chemin = racine / "config/includes.chroot/usr/local/bin/pontis-parametres"
 spec = importlib.util.spec_from_loader("p", importlib.machinery.SourceFileLoader("p", str(chemin)))
 p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
 Gtk, Parametres = p.interface()
 from gi.repository import Gio
+# Faux écran interne (rétroéclairage) et fausse batterie
+fausse_racine = Path(tempfile.mkdtemp()) / "backlight"; (fausse_racine / "panel").mkdir(parents=True)
+(fausse_racine / "panel/brightness").write_text("300"); (fausse_racine / "panel/max_brightness").write_text("1000")
+_lire, _definir = p.systeme.luminosite_lire, p.systeme.luminosite_definir
+p.systeme.luminosite_lire = lambda racine=None: _lire(racine or fausse_racine); p.systeme.luminosite_definir = lambda v, racine=None: _definir(v, racine or fausse_racine)
+p.systeme.batterie_lire = lambda: dict(pourcent=42, etat="decharge", secteur=False)
 def appels(): return journal.read_text() if journal.exists() else ""
 def attendre(condition, delai=8):
     fin = time.time() + delai
@@ -164,4 +171,16 @@ bouton(fen.boite_av, 1, "Supprimer").clicked(); attendre(lambda: "connection del
 Gtk.Dialog.run = lambda self: Gtk.ResponseType.OK                       # la fenêtre d'adresse IP est acceptée telle quelle
 bouton(fen.boite_av, 0, "Adresse IP…").clicked()
 attendre(lambda: "ipv4.method manual ipv4.addresses 192.168.1.20/24 ipv4.gateway 192.168.1.1 ipv4.dns 1.1.1.1" in appels())
+
+# Luminosité : le curseur reflète l'écran, et un déplacement applique la valeur (après le délai de calme)
+fen.pile.set_visible_child_name("ecran")
+assert fen.curseur_lum.get_value() == 30
+fen.curseur_lum.set_value(70); fen.curseur_lum.set_value(72); fen.curseur_lum.set_value(75)       # plusieurs mouvements d'affilée
+attendre(lambda: "SetBrightness ssu backlight panel 750" in appels())
+assert appels().count("SetBrightness") == 1, "un seul réglage attendu après le glissement"
+# Batterie : affichée dans « Veille et énergie »
+fen.pile.set_visible_child_name("energie")
+def textes(w):
+    return [w.get_text()] if isinstance(w, Gtk.Label) else [t for c in (w.get_children() if hasattr(w, "get_children") else []) for t in textes(c)]
+assert any("Batterie : 42 % (sur batterie)" in t for t in textes(fen.pile.get_child_by_name("energie")))
 print("Paramètres (système) : OK")

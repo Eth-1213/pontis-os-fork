@@ -34,6 +34,13 @@ assert len(p.visibles()) == 2 and not p.fermer(999) and p.fermer(p.liste[0].id)
 act, _ = n.Pile().notifier("app", 0, "", "r", "", ["default", "Ouvrir", "mauvaise cle!", "x", "ok", "OK", "a", "A", "b", "B", "c", "C", "impair"], {}, -1)
 assert act.actions == [("default", "Ouvrir"), ("ok", "OK"), ("a", "A"), ("b", "B")]        # clés invalides ignorées, 4 au plus
 
+q = n.Pile(); a1, _ = q.notifier("l", 0, "", "Luminosité", "40 %", [], {"synchronous": "luminosite"}, 1500)
+a2, _ = q.notifier("l", 0, "", "Luminosité", "45 %", [], {"synchronous": "luminosite"}, 1500)
+assert a1.id == a2.id and len(q.liste) == 1 and q.liste[0].corps == "45 %"                  # même clé : remplacée
+a3, _ = q.notifier("l", 0, "", "Autre", "x", [], {"synchronous": "volume"}, 1500); assert a3.id != a1.id and len(q.liste) == 2
+a4, _ = q.notifier("l", 0, "", "x", "y", [], {"synchronous": "mauvaise clé; rm"}, 1500); assert a4.cle == "" and len(q.liste) == 3
+a5, _ = q.notifier("l", 0, "", "x", "y", [], {"synchronous": 42}, 1500); assert a5.cle == ""
+
 # ---- Service sur un vrai bus
 GLib, Gio, Service = n.interface()
 import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk

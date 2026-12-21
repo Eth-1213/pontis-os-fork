@@ -1,0 +1,36 @@
+#!/usr/bin/python3
+"""Surveille la batterie et prévient à 15 % puis à 5 % (remplace xfce4-power-manager pour les alertes)."""
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import systeme
+
+MESSAGES = {15: ("Batterie faible", "Il reste {p} %. Pensez à brancher le chargeur.", "normal"),
+            5: ("Batterie presque vide", "Il reste {p} %. Branchez le chargeur maintenant.", "critical")}
+
+
+def verifier(deja, notifier):
+    batterie = systeme.batterie_lire()
+    niveau, deja = systeme.niveau_alerte(batterie, deja)
+    if niveau:
+        titre, texte, urgence = MESSAGES[niveau]
+        notifier(titre, texte.format(p=batterie["pourcent"]), urgence)
+    return deja
+
+
+def notifier(titre, texte, urgence):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "Énergie", "-u", urgence, "-h", "string:synchronous:batterie", "-i", "battery-caution", titre, texte],
+                       check=False, timeout=5)
+
+
+if __name__ == "__main__":
+    from gi.repository import GLib
+    etat = [None]
+    def tic():
+        etat[0] = verifier(etat[0], notifier); return True
+    tic(); GLib.timeout_add_seconds(30, tic)
+    GLib.MainLoop().run()

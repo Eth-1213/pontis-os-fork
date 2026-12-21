@@ -576,3 +576,88 @@ def wifi_masque_connecter(ssid, mot_de_passe=None):
     exiger(lancer(["nmcli", "--ask", "--wait", "30", "dev", "wifi", "connect", ssid, "hidden", "yes"],
                   entree=(mot_de_passe + "\n") if mot_de_passe else "\n", delai=45),
            "Connexion impossible : nom ou mot de passe incorrect, ou réseau hors de portée.")
+
+
+# ---------------- Luminosité et batterie (sysfs, logind) ----------------
+RETROECLAIRAGE = "/sys/class/backlight"
+ALIMENTATION = "/sys/class/power_supply"
+NOM_RETROECLAIRAGE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+LUMINOSITE_MIN = 5  # jamais moins de 5 % : un écran noir est introuvable pour qui ne voit pas où appuyer
+
+
+def _lire_entier(chemin):
+    from pathlib import Path
+    try:
+        return int(Path(chemin).read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def luminosite_lire(racine=RETROECLAIRAGE):
+    """{nom, valeur, maximum, pourcent} du premier rétroéclairage, ou None (écran externe, machine virtuelle…)."""
+    from pathlib import Path
+    try:
+        dossiers = sorted(Path(racine).iterdir())
+    except OSError:
+        return None
+    for d in dossiers:
+        valeur, maximum = _lire_entier(d / "brightness"), _lire_entier(d / "max_brightness")
+        if valeur is not None and maximum and maximum > 0 and NOM_RETROECLAIRAGE.match(d.name):
+            return dict(nom=d.name, valeur=valeur, maximum=maximum, pourcent=round(100 * valeur / maximum))
+    return None
+
+
+def luminosite_definir(pourcent, racine=RETROECLAIRAGE):
+    """Règle la luminosité par logind (sans droits particuliers). Renvoie le pourcentage réellement appliqué."""
+    if isinstance(pourcent, bool) or not isinstance(pourcent, (int, float)):
+        raise ErreurSysteme("Luminosité invalide.")
+    ecran = luminosite_lire(racine)
+    if not ecran:
+        raise ErreurSysteme("Cet écran n’a pas de réglage de luminosité.")
+    pourcent = int(min(max(round(pourcent), LUMINOSITE_MIN), 100))
+    valeur = max(1, round(ecran["maximum"] * pourcent / 100))
+    exiger(lancer(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session",
+                   "SetBrightness", "ssu", "backlight", ecran["nom"], str(valeur)]), "Réglage de la luminosité refusé.")
+    return pourcent
+
+
+def batterie_lire(racine=ALIMENTATION):
+    """{pourcent, etat: charge|decharge|pleine|inconnu, secteur: bool} ou None s'il n'y a pas de batterie d'ordinateur."""
+    from pathlib import Path
+    try:
+        dossiers = sorted(Path(racine).iterdir())
+    except OSError:
+        return None
+    lire = lambda p: (p.read_text().strip() if p.exists() else "")
+    batteries, secteur = [], False
+    for d in dossiers:
+        try:
+            type_ = lire(d / "type")
+            if type_ == "Mains":
+                secteur = secteur or lire(d / "online") == "1"
+            elif type_ == "Battery" and lire(d / "scope") != "Device":  # « Device » : souris, manette… pas l'ordinateur
+                capacite = _lire_entier(d / "capacity")
+                if capacite is not None:
+                    batteries.append((min(max(capacite, 0), 100), lire(d / "status")))
+        except OSError:
+            continue
+    if not batteries:
+        return None
+    pourcent = round(sum(b[0] for b in batteries) / len(batteries))
+    statuts = {b[1] for b in batteries}
+    etat = "decharge" if "Discharging" in statuts else "charge" if "Charging" in statuts else "pleine" if statuts <= {"Full", "Not charging"} else "inconnu"
+    return dict(pourcent=pourcent, etat=etat, secteur=secteur)
+
+
+def niveau_alerte(batterie, deja):
+    """Décide s'il faut prévenir. `deja` est le dernier niveau annoncé (None, 15 ou 5). Renvoie (niveau_à_annoncer|None, nouveau_deja).
+    On n'avertit qu'en décharge, une seule fois par seuil, et on repart de zéro dès que la batterie remonte ou se recharge."""
+    if not batterie or batterie["etat"] != "decharge":
+        return None, None
+    p = batterie["pourcent"]
+    niveau = 5 if p <= 5 else 15 if p <= 15 else None
+    if niveau is None:
+        return None, None
+    if deja is not None and deja <= niveau:
+        return None, deja
+    return niveau, niveau

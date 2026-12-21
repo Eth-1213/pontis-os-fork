@@ -82,7 +82,6 @@ gir1.2-gtklayershell-0.1
 network-manager
 nm-connection-editor
 mate-polkit
-xfce4-power-manager
 pipewire-pulse
 wireplumber
 gir1.2-vte-2.91

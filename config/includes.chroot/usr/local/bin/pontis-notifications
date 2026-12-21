@@ -70,7 +70,8 @@ def regler_silence(actif):
 
 
 class Notification:
-    def __init__(self, identifiant, appli, icone, resume, corps, actions, urgence, delai_ms):
+    def __init__(self, identifiant, appli, icone, resume, corps, actions, urgence, delai_ms, cle=""):
+        self.cle = cle
         self.id, self.appli, self.icone, self.resume, self.corps = identifiant, appli, icone, resume, corps
         self.actions, self.urgence, self.delai_ms = actions, urgence, delai_ms
 
@@ -94,13 +95,17 @@ class Pile:
                 if COMMANDE_ID.match(str(actions[i])) and len(paires) < MAX_ACTIONS:
                     paires.append((str(actions[i]), nettoyer_texte(actions[i + 1], 40)))
         retirees = []
+        cle = hints.get("synchronous") or hints.get("x-canonical-private-synchronous") or ""
+        cle = cle if isinstance(cle, str) and COMMANDE_ID.match(cle) else ""
         existante = next((n for n in self.liste if n.id == remplace), None) if remplace else None
+        if existante is None and cle:  # même clé « synchronous » (luminosité, volume…) : on remplace au lieu d'empiler
+            existante = next((n for n in self.liste if n.cle == cle), None)
         if existante:
             self.liste.remove(existante); identifiant = existante.id
         else:
             identifiant, self.suivant = self.suivant, self.suivant + 1
         n = Notification(identifiant, nettoyer_texte(appli, 64), str(icone or "")[:512], nettoyer_texte(resume, 200),
-                         nettoyer_texte(corps, 1000), paires, urgence, delai_ms)
+                         nettoyer_texte(corps, 1000), paires, urgence, delai_ms, cle)
         self.liste.insert(0, n)
         while len(self.liste) > self.max_total:
             retirees.append((self.liste.pop().id, INDEFINIE))

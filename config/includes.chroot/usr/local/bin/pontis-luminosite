@@ -1,0 +1,33 @@
+#!/usr/bin/python3
+"""Luminosité de l'écran : pontis-luminosite +5 | -5 | 60 | info. Prévu pour les touches de luminosité du clavier."""
+import os
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import systeme
+
+
+def principal(args):
+    ecran = systeme.luminosite_lire()
+    if args == ["info"]:
+        print(ecran["pourcent"] if ecran else "aucun")
+        return 0 if ecran else 1
+    if len(args) != 1 or not args[0].lstrip("+-").isdigit() or len(args[0]) > 4:
+        print(__doc__, file=sys.stderr); return 2
+    try:
+        if not ecran:
+            raise systeme.ErreurSysteme("Cet écran n’a pas de réglage de luminosité.")
+        cible = ecran["pourcent"] + int(args[0]) if args[0][0] in "+-" else int(args[0])
+        applique = systeme.luminosite_definir(cible)
+    except systeme.ErreurSysteme as e:
+        print(e, file=sys.stderr); return 1
+    if shutil.which("notify-send"):  # la même notification est remplacée à chaque appui sur la touche
+        subprocess.run(["notify-send", "-a", "Luminosité", "-t", "1500", "-h", "string:synchronous:luminosite", "-i", "display-brightness-symbolic",
+                        "Luminosité", f"{applique} %"], check=False, timeout=5)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(principal(sys.argv[1:]))

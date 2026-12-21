@@ -4,7 +4,7 @@ dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT
 xdg-user-dirs-update
 /usr/libexec/polkit-mate-authentication-agent-1 &
 pontis-notifications &
-xfce4-power-manager &
+pontis-energie &
 pontis-style --init
 pontis-parametres --appliquer
 pontis-shell &
