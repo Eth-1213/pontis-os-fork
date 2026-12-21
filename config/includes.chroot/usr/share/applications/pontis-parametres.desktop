@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Name[fr]=Paramètres
+Comment=Apparence, son, réseau, écran, veille
+Exec=pontis-parametres
+Icon=preferences-system
+Categories=System;Settings;
+Keywords=paramètres;réglages;thème;fond;son;volume;réseau;wifi;écran;veille;
+StartupNotify=true

@@ -2,11 +2,10 @@
 export XDG_SESSION_TYPE=wayland
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
 xdg-user-dirs-update
-swaybg -m fill -i /usr/share/wallpapers/Pontis/pulsar.png &
 /usr/libexec/polkit-mate-authentication-agent-1 &
 mako &
 xfce4-power-manager &
-swayidle -w timeout 600 'swaylock -f -c 101335' before-sleep 'swaylock -f -c 101335' &
 pontis-style --init
+pontis-parametres --appliquer
 pontis-shell &
 pontis-widgets &
