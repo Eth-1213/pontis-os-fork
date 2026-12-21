@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot
+Name[fr]=Capture d’écran
+Comment=Capturer l’écran ou une zone (touche Impr écran)
+Exec=pontis-capture ecran --delai 1
+Icon=applets-screenshooter
+Categories=Utility;Graphics;
+Keywords=capture;écran;screenshot;impr;zone;
+Actions=Zone;
+
+[Desktop Action Zone]
+Name=Capture d’une zone
+Exec=pontis-capture zone

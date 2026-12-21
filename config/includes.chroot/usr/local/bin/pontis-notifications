@@ -1,0 +1,307 @@
+#!/usr/bin/python3
+"""Notifications Pontis : remplace mako. Parle le protocole standard org.freedesktop.Notifications.
+
+  pontis-notifications                 lance le service (au démarrage de la session)
+  pontis-notifications --silence on    mode « Ne pas déranger » : seules les alertes critiques s'affichent
+  pontis-notifications --silence off
+  pontis-notifications --silence etat
+"""
+import html
+import os
+from pathlib import Path
+import re
+import sys
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+SILENCE = CONFIG / "ne-pas-deranger"
+CHEMIN = "/org/freedesktop/Notifications"
+NOM_BUS = "org.freedesktop.Notifications"
+INTROSPECTION = """<node><interface name="org.freedesktop.Notifications">
+ <method name="GetCapabilities"><arg direction="out" type="as"/></method>
+ <method name="Notify"><arg direction="in" type="s"/><arg direction="in" type="u"/><arg direction="in" type="s"/><arg direction="in" type="s"/>
+  <arg direction="in" type="s"/><arg direction="in" type="as"/><arg direction="in" type="a{sv}"/><arg direction="in" type="i"/><arg direction="out" type="u"/></method>
+ <method name="CloseNotification"><arg direction="in" type="u"/></method>
+ <method name="GetServerInformation"><arg direction="out" type="s"/><arg direction="out" type="s"/><arg direction="out" type="s"/><arg direction="out" type="s"/></method>
+ <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
+ <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal></interface></node>"""
+EXPIREE, REJETEE, FERMEE_PAR_APPEL, INDEFINIE = 1, 2, 3, 4  # raisons du signal NotificationClosed
+
+DELAI_DEFAUT, DELAI_MAX = 5000, 600_000
+MAX_VISIBLES, MAX_TOTAL, MAX_ACTIONS = 5, 50, 4
+COMMANDE_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+
+# ---------- fonctions pures, testées sans écran ----------
+def nettoyer_texte(texte, maximum):
+    """Sans caractères de contrôle (hors saut de ligne), tronqué."""
+    texte = "".join(c for c in str(texte) if c == "\n" or c == "\t" or c >= " ")
+    return texte[:maximum]
+
+
+def nettoyer_balisage(texte):
+    """Balisage Pango sûr : seules <b>, <i> et <u> sont gardées, bien fermées. Tout le reste est du texte ou supprimé."""
+    sortie, ouvertes = [], []
+    for morceau in re.split(r"(<[^<>]*>)", texte):
+        etiquette = re.fullmatch(r"<(/?)\s*([bBiIuU])\s*>", morceau)
+        if etiquette:
+            ferme, nom = etiquette.group(1) == "/", etiquette.group(2).lower()
+            if not ferme:
+                ouvertes.append(nom); sortie.append(f"<{nom}>")
+            elif nom in ouvertes:
+                while ouvertes:
+                    haut = ouvertes.pop(); sortie.append(f"</{haut}>")
+                    if haut == nom:
+                        break
+        elif re.fullmatch(r"</?[A-Za-z][^<>]*>", morceau):
+            continue  # autre balise (a, img, span…) : ignorée, son contenu reste
+        else:
+            sortie.append(html.escape(html.unescape(morceau), quote=False))
+    sortie += [f"</{n}>" for n in reversed(ouvertes)]
+    return "".join(sortie)
+
+
+def silence_actif():
+    return SILENCE.exists()
+
+
+def regler_silence(actif):
+    CONFIG.mkdir(parents=True, exist_ok=True)
+    SILENCE.touch() if actif else SILENCE.unlink(missing_ok=True)
+
+
+class Notification:
+    def __init__(self, identifiant, appli, icone, resume, corps, actions, urgence, delai_ms):
+        self.id, self.appli, self.icone, self.resume, self.corps = identifiant, appli, icone, resume, corps
+        self.actions, self.urgence, self.delai_ms = actions, urgence, delai_ms
+
+
+class Pile:
+    """Les notifications en cours : identifiants, remplacement, plafonds. Ne dépend ni de DBus ni de GTK."""
+
+    def __init__(self, max_total=MAX_TOTAL, max_visibles=MAX_VISIBLES):
+        self.liste, self.suivant, self.max_total, self.max_visibles = [], 1, max_total, max_visibles
+
+    def notifier(self, appli, remplace, icone, resume, corps, actions, hints, delai):
+        """Renvoie (notification, [(id, raison)] des notifications retirées pour faire de la place)."""
+        urgence = hints.get("urgency", 1) if isinstance(hints.get("urgency", 1), int) else 1
+        urgence = min(max(urgence, 0), 2)
+        if delai is None or delai < 0:
+            delai = 0 if urgence == 2 else DELAI_DEFAUT  # les alertes critiques restent jusqu'à ce qu'on les ferme
+        delai_ms = None if delai == 0 else min(delai, DELAI_MAX)
+        paires = []
+        if isinstance(actions, (list, tuple)):
+            for i in range(0, len(actions) - 1, 2):
+                if COMMANDE_ID.match(str(actions[i])) and len(paires) < MAX_ACTIONS:
+                    paires.append((str(actions[i]), nettoyer_texte(actions[i + 1], 40)))
+        retirees = []
+        existante = next((n for n in self.liste if n.id == remplace), None) if remplace else None
+        if existante:
+            self.liste.remove(existante); identifiant = existante.id
+        else:
+            identifiant, self.suivant = self.suivant, self.suivant + 1
+        n = Notification(identifiant, nettoyer_texte(appli, 64), str(icone or "")[:512], nettoyer_texte(resume, 200),
+                         nettoyer_texte(corps, 1000), paires, urgence, delai_ms)
+        self.liste.insert(0, n)
+        while len(self.liste) > self.max_total:
+            retirees.append((self.liste.pop().id, INDEFINIE))
+        return n, retirees
+
+    def fermer(self, identifiant):
+        n = next((n for n in self.liste if n.id == identifiant), None)
+        if n:
+            self.liste.remove(n)
+        return n is not None
+
+    def visibles(self):
+        return self.liste[:self.max_visibles]
+
+
+def icone_utilisable(valeur):
+    """('nom', thème) ou ('fichier', chemin) ; None si rien de sûr. Un fichier doit être une image ordinaire de moins de 5 Mo."""
+    if not valeur:
+        return None
+    if valeur.startswith("file://"):
+        valeur = valeur[7:]
+    if valeur.startswith("/"):
+        p = Path(valeur)
+        try:
+            return ("fichier", str(p)) if p.is_file() and not p.is_symlink() and p.stat().st_size < 5_000_000 else None
+        except OSError:
+            return None
+    return ("nom", valeur) if re.fullmatch(r"[A-Za-z0-9._-]{1,128}", valeur) else None
+
+
+# ---------- service ----------
+def interface():
+    import gi
+    gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell as Layer
+        couche = Layer.is_supported()
+    except (ValueError, ImportError):
+        Layer, couche = None, False
+
+    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    CSS = """
+    #notifications { background: transparent; }
+    #notifications .carte { background: @panel; border: 1px solid alpha(@ink,.24); border-radius: 18px; padding: 12px; }
+    #notifications .critique { border-color: #ff6b81; }
+    #notifications label { color: @ink; } #notifications .corps { color: alpha(@ink,.8); }
+    #notifications button { background: alpha(@ink,.08); color: @ink; border: none; box-shadow: none; border-radius: 10px; padding: 3px 10px; }
+    #notifications button:hover { background: alpha(@accent,.26); }
+    """
+
+    class Service:
+        def __init__(self):
+            self.pile, self.delais, self.connexion = Pile(), {}, None
+            self.fenetre = Gtk.Window(title="Notifications", decorated=False, resizable=False, accept_focus=False, skip_taskbar_hint=True,
+                                      type_hint=Gdk.WindowTypeHint.NOTIFICATION, default_width=380)
+            self.fenetre.set_name("notifications"); self.fenetre.set_keep_above(True)
+            self.fenetre.set_visual(self.fenetre.get_screen().get_rgba_visual())
+            self.colonne = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+            self.fenetre.add(self.colonne)
+            if couche:
+                Layer.init_for_window(self.fenetre); Layer.set_layer(self.fenetre, Layer.Layer.OVERLAY)
+                Layer.set_namespace(self.fenetre, "pontis-notifications"); Layer.set_keyboard_mode(self.fenetre, Layer.KeyboardMode.NONE)
+                for bord in (Layer.Edge.TOP, Layer.Edge.RIGHT):
+                    Layer.set_anchor(self.fenetre, bord, True); Layer.set_margin(self.fenetre, bord, 8)
+            self.proprietaire = Gio.bus_own_name(Gio.BusType.SESSION, NOM_BUS, Gio.BusNameOwnerFlags.REPLACE | Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
+                                                 self.sur_bus, None, lambda *_: (print("Un autre service de notifications est déjà actif.", file=sys.stderr), sys.exit(1)))
+            self.pret = False
+
+        # -- DBus
+        def sur_bus(self, connexion, nom):
+            self.connexion = connexion
+            noeud = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION)
+            connexion.register_object(CHEMIN, noeud.interfaces[0], self.appel, None, None)
+            self.pret = True
+
+        def signal(self, nom, format_, valeurs):
+            if self.connexion:
+                self.connexion.emit_signal(None, CHEMIN, NOM_BUS, nom, GLib.Variant(format_, valeurs))
+
+        def appel(self, connexion, expediteur, chemin, interface_, methode, params, invocation):
+            try:
+                if methode == "GetCapabilities":
+                    invocation.return_value(GLib.Variant("(as)", (["body", "body-markup", "actions", "icon-static", "persistence"],)))
+                elif methode == "GetServerInformation":
+                    invocation.return_value(GLib.Variant("(ssss)", ("Pontis Notifications", "Pontis", "1.0", "1.2")))
+                elif methode == "Notify":
+                    appli, remplace, icone, resume, corps, actions, hints, delai = params.unpack()
+                    invocation.return_value(GLib.Variant("(u)", (self.recevoir(appli, remplace, icone, resume, corps, actions, hints, delai),)))
+                elif methode == "CloseNotification":
+                    self.fermer(params.unpack()[0], FERMEE_PAR_APPEL); invocation.return_value(None)
+                else:
+                    invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", methode)
+            except Exception as e:  # une notification mal formée ne doit jamais arrêter le service
+                invocation.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", str(e)[:200])
+
+        # -- logique
+        def recevoir(self, appli, remplace, icone, resume, corps, actions, hints, delai):
+            icone = icone or hints.get("image-path", "") or hints.get("image_path", "")
+            n, retirees = self.pile.notifier(appli, remplace, icone, resume, corps, actions, hints, delai)
+            for identifiant, raison in retirees:
+                self.annuler_delai(identifiant); self.signal("NotificationClosed", "(uu)", (identifiant, raison))
+            self.annuler_delai(n.id)
+            if silence_actif() and n.urgence < 2:
+                self.pile.fermer(n.id); self.signal("NotificationClosed", "(uu)", (n.id, INDEFINIE))
+            elif n.delai_ms:
+                self.delais[n.id] = GLib.timeout_add(n.delai_ms, lambda i=n.id: (self.fermer(i, EXPIREE), False)[1])
+            self.afficher()
+            return n.id
+
+        def annuler_delai(self, identifiant):
+            source = self.delais.pop(identifiant, None)
+            if source:
+                GLib.source_remove(source)
+
+        def fermer(self, identifiant, raison):
+            self.annuler_delai(identifiant)
+            if self.pile.fermer(identifiant):
+                self.signal("NotificationClosed", "(uu)", (identifiant, raison))
+            self.afficher()
+
+        def action(self, identifiant, cle):
+            self.signal("ActionInvoked", "(us)", (identifiant, cle))
+            self.fermer(identifiant, REJETEE)
+
+        # -- affichage
+        def afficher(self):
+            for c in self.colonne.get_children():
+                self.colonne.remove(c); c.destroy()
+            visibles = self.pile.visibles()
+            for n in visibles:
+                self.colonne.pack_start(self.carte(n), False, False, 0)
+            if visibles:
+                self.fenetre.show_all(); self.positionner()
+            else:
+                self.fenetre.hide()
+
+        def positionner(self):
+            if not couche:  # hors Wayland (ou compositeur sans layer-shell) : coin supérieur droit de l'écran principal
+                ecran = self.fenetre.get_screen(); moniteur = ecran.get_display().get_primary_monitor() or ecran.get_display().get_monitor(0)
+                if moniteur:
+                    g = moniteur.get_geometry(); self.fenetre.move(g.x + g.width - 400, g.y + 8)
+
+        def carte(self, n):
+            boite = Gtk.Box(spacing=10); boite.get_style_context().add_class("carte")
+            if n.urgence == 2:
+                boite.get_style_context().add_class("critique")
+            choix = icone_utilisable(n.icone)
+            image = None
+            try:
+                if choix and choix[0] == "fichier":
+                    image = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(choix[1], 48, 48, True))
+                elif choix:
+                    image = Gtk.Image.new_from_icon_name(choix[1], Gtk.IconSize.DIALOG)
+            except GLib.Error:
+                image = None
+            if image:
+                image.set_valign(Gtk.Align.START); boite.pack_start(image, False, False, 0)
+            textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            titre = Gtk.Label(xalign=0, wrap=True, max_width_chars=34); titre.set_markup(f"<b>{html.escape(n.resume or n.appli, quote=False)}</b>")
+            textes.pack_start(titre, False, False, 0)
+            if n.corps:
+                corps = Gtk.Label(xalign=0, wrap=True, max_width_chars=38); corps.get_style_context().add_class("corps")
+                corps.set_markup(nettoyer_balisage(n.corps)); textes.pack_start(corps, False, False, 0)
+            if [a for a in n.actions if a[0] != "default"]:
+                rangee = Gtk.Box(spacing=6)
+                for cle, nom in (a for a in n.actions if a[0] != "default"):
+                    b = Gtk.Button(label=nom or cle); b.connect("clicked", lambda _b, i=n.id, c=cle: self.action(i, c)); rangee.pack_start(b, False, False, 0)
+                textes.pack_start(rangee, False, False, 4)
+            boite.pack_start(textes, True, True, 0)
+            fermer = Gtk.Button.new_from_icon_name("window-close-symbolic", Gtk.IconSize.MENU); fermer.set_valign(Gtk.Align.START)
+            fermer.connect("clicked", lambda *_, i=n.id: self.fermer(i, REJETEE)); boite.pack_end(fermer, False, False, 0)
+            zone = Gtk.EventBox(); zone.add(boite)
+            zone.connect("button-press-event", lambda _w, e, n=n: self.clic(n, e))
+            return zone
+
+        def clic(self, n, evenement):
+            if evenement.button == 1 and any(a[0] == "default" for a in n.actions):
+                self.action(n.id, "default")
+            elif evenement.button in (1, 3):
+                self.fermer(n.id, REJETEE)
+            return True
+
+    css = Gtk.CssProvider()
+    style = CONFIG / "pulsar.css"
+    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    return GLib, Gio, Service
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["--silence"] and len(args) == 2 and args[1] in ("on", "off", "etat"):
+        if args[1] == "etat":
+            print("on" if silence_actif() else "off")
+        else:
+            regler_silence(args[1] == "on")
+        sys.exit(0)
+    if args:
+        print(__doc__); sys.exit(2)
+    GLib, Gio, Service = interface()
+    service = Service()
+    GLib.MainLoop().run()

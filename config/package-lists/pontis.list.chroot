@@ -70,7 +70,6 @@ swayidle
 swaylock
 grim
 slurp
-mako-notifier
 wlr-randr
 xdg-desktop-portal-wlr
 xdg-desktop-portal-gtk
@@ -104,3 +103,5 @@ bluez
 udisks2
 cups-client
 network-manager-openvpn
+wl-clipboard
+libnotify-bin

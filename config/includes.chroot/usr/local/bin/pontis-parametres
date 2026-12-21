@@ -676,6 +676,12 @@ def interface():
             courant = lire(CONFIG / "veille", "10")
             self.rangee(v, [(n, lambda m=m: self.changer_veille(m)) for n, m in VEILLES])
             self.etat_veille = self.texte(v, "", True); self.maj_veille(courant)
+            self.texte(v, "Notifications")
+            silence = Gtk.Switch(active=(CONFIG / "ne-pas-deranger").exists(), halign=Gtk.Align.START)
+            silence.connect("state-set", lambda sw, etat: subprocess.run(["pontis-notifications", "--silence", "on" if etat else "off"], check=False) and False)
+            ligne = Gtk.Box(spacing=10); ligne.pack_start(Gtk.Label(label="Ne pas déranger"), False, False, 0); ligne.pack_start(silence, False, False, 0)
+            v.pack_start(ligne, False, False, 0)
+            self.texte(v, "Seules les alertes critiques (batterie faible…) s’affichent.", True)
             profil = sortie("powerprofilesctl", "get").strip()
             if profil:
                 self.texte(v, "Mode de performance")

@@ -1,0 +1,127 @@
+#!/usr/bin/python3
+"""Capture d'écran Pontis.
+
+  pontis-capture [ecran|zone] [--copier] [--delai N]
+
+  ecran      tout l'écran (défaut)       zone    une zone choisie à la souris
+  --copier   copie seulement dans le presse-papiers, sans fichier
+  --delai N  attend N secondes (0 à 30) avant de capturer
+"""
+from datetime import datetime
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+GEOMETRIE = re.compile(r"^-?\d{1,6},-?\d{1,6} \d{1,6}x\d{1,6}$")
+
+
+class ErreurCapture(Exception):
+    pass
+
+
+# ---------- fonctions pures, testées sans écran ----------
+def dossier_captures():
+    """~/Images/Captures (ou l'équivalent traduit du dossier Images)."""
+    images = None
+    try:
+        from gi.repository import GLib
+        images = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+    except (ImportError, ValueError):
+        pass
+    return Path(images or Path.home() / "Pictures") / "Captures"
+
+
+def nom_fichier(dossier, maintenant=None):
+    """« Capture 2026-12-21 17-30-05.png », avec un numéro si le fichier existe déjà (deux captures dans la même seconde)."""
+    base = (maintenant or datetime.now()).strftime("Capture %Y-%m-%d %H-%M-%S")
+    chemin, n = Path(dossier) / f"{base}.png", 1
+    while chemin.exists():
+        n += 1; chemin = Path(dossier) / f"{base} ({n}).png"
+    return chemin
+
+
+def geometrie_valide(texte):
+    """Sortie de slurp : « x,y largeurxhauteur ». Rien d'autre n'est transmis à grim."""
+    texte = (texte or "").strip()
+    if not GEOMETRIE.match(texte):
+        raise ErreurCapture("Zone invalide.")
+    largeur, hauteur = (int(v) for v in texte.split(" ")[1].split("x"))
+    if largeur < 1 or hauteur < 1:
+        raise ErreurCapture("Zone vide.")
+    return texte
+
+
+def analyser_arguments(argv):
+    mode, copier, delai = "ecran", False, 0
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("ecran", "zone"):
+            mode = a
+        elif a == "--copier":
+            copier = True
+        elif a == "--delai" and i + 1 < len(argv) and argv[i + 1].isdigit():
+            delai = min(int(argv[i + 1]), 30); i += 1
+        else:
+            raise ErreurCapture(f"Option inconnue : {a}")
+        i += 1
+    return mode, copier, delai
+
+
+def notifier(titre, message, urgent=False):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "-a", "Capture", "-u", "critical" if urgent else "normal", "-i", "applets-screenshooter", titre, message],
+                       check=False, timeout=5)
+    else:
+        print(f"{titre} — {message}", file=sys.stderr)
+
+
+def capturer(mode="ecran", copier=False, delai=0, dossier=None):
+    """Renvoie le chemin du fichier créé (None si copie seule ou si l'utilisateur annule la sélection)."""
+    for outil in ("grim", "slurp") if mode == "zone" else ("grim",):
+        if not shutil.which(outil):
+            raise ErreurCapture(f"« {outil} » n’est pas installé.")
+    commande = ["grim"]
+    if mode == "zone":  # la sélection se fait avant le délai : on choisit puis on attend
+        r = subprocess.run(["slurp", "-b", "00000066", "-c", "a5f3ffff", "-w", "2"], capture_output=True, text=True)
+        if r.returncode != 0:
+            return None  # Échap : annulation, pas une erreur
+        commande += ["-g", geometrie_valide(r.stdout)]
+    if delai:
+        time.sleep(delai)
+    if copier:
+        fichier = Path(tempfile.mkstemp(suffix=".png", prefix="pontis-capture-")[1])
+    else:
+        dossier = Path(dossier or dossier_captures()); dossier.mkdir(parents=True, exist_ok=True)
+        fichier = nom_fichier(dossier)
+    r = subprocess.run([*commande, str(fichier)], capture_output=True, text=True)
+    if r.returncode != 0 or not fichier.exists() or fichier.stat().st_size == 0:
+        fichier.unlink(missing_ok=True)
+        raise ErreurCapture(r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "La capture a échoué.")
+    if shutil.which("wl-copy"):
+        with open(fichier, "rb") as f:  # wl-copy reste en arrière-plan pour garder le contenu disponible
+            subprocess.run(["wl-copy", "--type", "image/png"], stdin=f, check=False)
+    elif copier:
+        fichier.unlink(missing_ok=True)
+        raise ErreurCapture("« wl-copy » n’est pas installé : impossible de copier.")
+    if copier:
+        fichier.unlink(missing_ok=True)
+        return None
+    return fichier
+
+
+if __name__ == "__main__":
+    try:
+        mode, copier, delai = analyser_arguments(sys.argv[1:])
+        resultat = capturer(mode, copier, delai)
+    except ErreurCapture as e:
+        notifier("Capture impossible", str(e), urgent=True); sys.exit(1)
+    if resultat:
+        notifier("Capture enregistrée", f"{resultat.name} — copiée dans le presse-papiers")
+    elif copier:
+        notifier("Capture copiée", "Collez-la avec Ctrl+V.")
