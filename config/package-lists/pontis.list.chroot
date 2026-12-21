@@ -108,3 +108,4 @@ xserver-xorg
 sddm-theme-debian-maui
 qt6-svg-plugins
 playerctl
+openssl

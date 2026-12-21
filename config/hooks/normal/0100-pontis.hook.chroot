@@ -46,6 +46,7 @@ flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/
 update-mime-database /usr/share/mime
 update-desktop-database /usr/share/applications
 
+dpkg --force-confold -i /var/lib/pontis-update/current.deb
 # Habillage : icônes et animation de démarrage
 for outil in labwc swaybg; do command -v "$outil" >/dev/null; done
 for outil in shell style widgets quicksearch session; do test -x "/usr/local/bin/pontis-$outil"; done

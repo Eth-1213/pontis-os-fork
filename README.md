@@ -92,3 +92,7 @@ Pontis OS is distributed under the GNU GPLv3. It assembles free software project
 | Darling | macOS layer, not included | GPL-3.0 |
 
 Some hardware firmware is not free. None of these projects is affiliated with or endorses Pontis OS. Android and other trademarks belong to their owners.
+
+## Updates
+
+[Using Pontis Update, signing releases and testing on Apple Silicon](docs/updates.md)

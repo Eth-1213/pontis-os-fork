@@ -1,0 +1,35 @@
+#!/bin/bash
+# Build the ISO seed or a signed GitHub release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=$(realpath -m "${1:?output directory}")
+channel=${2:-seed}
+case "$channel" in seed|stable|beta|developer) ;; *) exit 2;; esac
+version=${3:-$(cat config/includes.chroot/etc/pontis/version)-1}
+dpkg --validate-version "$version"
+mkdir -p "$out"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/DEBIAN"
+cat > "$tmp/DEBIAN/control" <<END
+Package: pontis-pulsar
+Version: $version
+Architecture: all
+Maintainer: Pontis OS <pontis@localhost>
+Description: Pulsar desktop and QuickSearch ($channel)
+END
+(
+  cd config/includes.chroot
+  cp -a --parents usr/local/bin/pontis-{shell,style,session,quicksearch,widgets,update} \
+    usr/local/sbin/pontis-update-admin usr/share/applications/pontis-{update,quicksearch}.desktop \
+    usr/share/pontis usr/share/wallpapers/Pontis/pulsar.png etc/xdg/labwc "$tmp/"
+)
+find "$tmp/etc" -type f -printf '/etc/%P\n' > "$tmp/DEBIAN/conffiles"
+chmod -R u+rwX,go+rX "$tmp"
+chmod 755 "$tmp"/usr/local/{bin,sbin}/*
+dpkg-deb --root-owner-group --build "$tmp" "$out/pulsar.deb"
+if [[ "$channel" != seed ]]; then
+  cd "$out"
+  printf '%s %s %s\n' "$channel" "$version" "$(sha256sum pulsar.deb | cut -d' ' -f1)" > manifest
+  openssl dgst -sha256 -sign "${PONTIS_SIGNING_KEY:?absolute private key path}" -out manifest.sig manifest
+fi

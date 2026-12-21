@@ -1,0 +1,103 @@
+#!/usr/bin/python3 -I
+"""Only fixed operations, sources and destinations are accepted by this helper."""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+from urllib.request import urlopen
+
+ROOT = Path('/var/lib/pontis-update')
+KEY = Path('/etc/pontis/update.pem')
+BASE = 'https://github.com/Eth-1213/pontis-os-fork/releases/download/updates-'
+CHANNELS = ('stable', 'beta', 'developer')
+
+
+def fetch(url, path, limit):
+    with urlopen(url, timeout=30) as response, path.open('wb') as output:
+        if not response.url.startswith('https://'):
+            raise ValueError('Connexion non sécurisée')
+        while data := response.read(65536):
+            limit -= len(data)
+            if limit < 0:
+                raise ValueError('Téléchargement trop volumineux')
+            output.write(data)
+
+
+def check(folder, channel, current):
+    url = BASE + channel + '/'
+    manifest = folder / 'manifest'
+    sig = folder / 'manifest.sig'
+    fetch(url + manifest.name, manifest, 4096)
+    fetch(url + sig.name, sig, 4096)
+    sp.run(['openssl', 'dgst', '-sha256', '-verify', KEY, '-signature', sig, manifest],
+           check=True, stdout=sp.DEVNULL)
+    source, version, digest = manifest.read_text().split()
+    if source != channel:
+        raise ValueError('Canal incorrect')
+    sp.run(['dpkg', '--validate-version', version], check=True)
+    if sp.run(['dpkg', '--compare-versions', version, 'gt', current]).returncode:
+        return
+    package = folder / 'pulsar.deb'
+    cached = ROOT / 'download.deb'
+    if cached.exists() and hashlib.sha256(cached.read_bytes()).hexdigest() == digest:
+        shutil.copyfile(cached, package)
+    else:
+        fetch(url + package.name, package, 64 * 1024**2)
+    if hashlib.sha256(package.read_bytes()).hexdigest() != digest:
+        raise ValueError('Paquet corrompu')
+    for field, expected in [('Package', 'pontis-pulsar'), ('Version', version)]:
+        if sp.check_output(['dpkg-deb', '-f', package, field], text=True).strip() != expected:
+            raise ValueError('Paquet incorrect')
+    return version
+
+
+def main(args):
+    os.environ.clear()
+    os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', DEBIAN_FRONTEND='noninteractive', HOME='/root')
+    os.chdir('/')
+    if args == ['debian']:
+        sp.run(['apt-get', '--error-on=any', 'update'], check=True)
+        sp.run(['apt-get', '-y', '--no-remove', '-o', 'Dpkg::Options::=--force-confold', 'upgrade'], check=True)
+        return
+    if args != ['rollback'] and not (len(args) in (2, 3) and args[1] in CHANNELS and
+                                    ((args[0] == 'check' and len(args) == 2) or
+                                     (args[0] == 'install' and len(args) == 3))):
+        raise ValueError('Commande inconnue')
+    os.chdir(ROOT)
+    with open('lock', 'w') as lock, tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        current = Path('current.deb')
+        previous = Path('previous.deb')
+        folder = Path(tmp)
+        candidate = previous
+        if args != ['rollback']:
+            if not KEY.is_file():
+                raise ValueError('Clé de publication Pontis absente.')
+            installed = sp.check_output(['dpkg-query', '-W', '-f=${Version}', 'pontis-pulsar'], text=True)
+            version = check(folder, args[1], installed)
+            if args[0] == 'check':
+                if version:
+                    (folder / 'pulsar.deb').replace(ROOT / 'download.deb')
+                    print(version)
+                return
+            if version != args[2]:
+                raise ValueError('Version modifiée. Relance la recherche.')
+            candidate = folder / 'pulsar.deb'
+        backup = folder / 'backup'
+        shutil.copyfile(current, backup)
+        staged = folder / 'staged'
+        shutil.copyfile(candidate, staged)
+        sp.run(['dpkg', '--force-confold', '-i', staged], check=True)
+        backup.replace(previous)
+        staged.replace(current)
+
+
+if __name__ == '__main__':
+    try:
+        main(sys.argv[1:])
+    except Exception as error:
+        sys.exit(str(error))

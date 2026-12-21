@@ -21,6 +21,8 @@ options=(
 )
 lb config "${options[@]}"
 cp -a "$SRC/config/." config/
+bash "$SRC/tools/pulsar-package" "$WORK/seed"
+install -Dm644 "$WORK/seed/pulsar.deb" config/includes.chroot/var/lib/pontis-update/current.deb
 # Boot menu image: replace the ones shipped with the live-build templates.
 mkdir -p config/bootloaders
 cp -a /usr/share/live/build/bootloaders/. config/bootloaders/
@@ -31,7 +33,7 @@ find config/bootloaders -name 'splash*' -print | while read -r f; do
   esac
 done
 # Coming from Windows, execute permissions and line endings can be lost.
-find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' -exec sed -i 's/\r$//' {} +
+find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' ! -name '*.deb' -exec sed -i 's/\r$//' {} +
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
 lb build
 iso=$(ls ./*.iso | head -n1)

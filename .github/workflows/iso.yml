@@ -2,7 +2,7 @@ name: Build the ISO
 on:
   push:
     branches: [main]
-    paths: [build.sh, "config/**", "artwork/**", .github/workflows/iso.yml]
+    paths: [build.sh, tools/pulsar-package, "config/**", "artwork/**", .github/workflows/iso.yml]
   workflow_dispatch:
     inputs:
       publish:
@@ -52,5 +52,6 @@ jobs:
         run: |
           version="v$(cat config/includes.chroot/etc/pontis/version)"
           gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r old; do
+            case "$old" in updates-*) continue ;; esac
             [ "$old" = "$version" ] || gh release delete "$old" --yes --cleanup-tag
           done

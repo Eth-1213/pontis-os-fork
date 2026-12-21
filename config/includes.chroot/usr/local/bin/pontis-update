@@ -1,0 +1,121 @@
+#!/usr/bin/python3
+import subprocess
+from pathlib import Path
+from PyQt6.QtCore import QProcess, QSettings
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QLabel, QPushButton,
+                             QComboBox, QMessageBox, QPlainTextEdit)
+
+
+class Updates(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Pontis Update")
+        self.resize(490, 420)
+        self.settings = QSettings("Pontis", "Update")
+        layout = QVBoxLayout(self)
+        self.title = QLabel()
+        layout.addWidget(self.title)
+        self.channel = QComboBox()
+        self.channel.addItems(["Stable", "Beta", "Developer"])
+        self.channel.setCurrentText(self.settings.value("channel", "Stable"))
+        self.channel.currentTextChanged.connect(self.reset)
+        layout.addWidget(self.channel)
+        self.buttons = []
+        for text, action in [("Rechercher une mise à jour Pulsar", "check"),
+                             ("Restaurer le bureau précédent", "rollback"),
+                             ("Mettre à jour Debian", "debian"),
+                             ("Mettre à jour les applications Flatpak", "flatpak")]:
+            button = QPushButton(text)
+            button.clicked.connect(lambda _, a=action: self.start(a))
+            layout.addWidget(button)
+            self.buttons.append(button)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.document().setMaximumBlockCount(150)
+        layout.addWidget(self.log)
+        self.process = QProcess(self)
+        self.process.finished.connect(self.done)
+        self.process.errorOccurred.connect(self.error)
+        self.process.readyReadStandardError.connect(self.errors)
+        self.process.readyReadStandardOutput.connect(self.output)
+        self.reset()
+
+    def reset(self):
+        self.settings.setValue("channel", self.channel.currentText())
+        version = subprocess.run(["dpkg-query", "-W", "-f=${Version}", "pontis-pulsar"],
+                                 capture_output=True, text=True)
+        self.title.setText("<h2>Pontis Pulsar " + version.stdout + "</h2>")
+        self.version = ""
+        self.buttons[0].setText("Rechercher une mise à jour Pulsar")
+        self.buttons[1].setEnabled(Path("/var/lib/pontis-update/previous.deb").exists())
+
+    def start(self, action):
+        if action == "check" and self.version:
+            action = "install"
+        if action != "check" and QMessageBox.question(
+                self, "Confirmation", self.sender().text() + " ?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        self.action = action
+        self.log.setPlainText("Opération en cours…")
+        self.channel.setEnabled(False)
+        for button in self.buttons:
+            button.setEnabled(False)
+        args = ["/usr/local/sbin/pontis-update-admin", action]
+        if action in ("check", "install"):
+            args.append(self.channel.currentText().lower())
+        if action == "install":
+            args.append(self.version)
+        if action == "flatpak":
+            self.process.start("flatpak", ["update", "-y", "--noninteractive"])
+        else:
+            self.process.start("pkexec", args)
+
+    def errors(self):
+        data = bytes(self.process.readAllStandardError())
+        if data:
+            self.log.appendPlainText(data.decode(errors="replace"))
+
+    def output(self):
+        text = bytes(self.process.readAllStandardOutput()).decode(errors="replace")
+        if self.action == "check":
+            self.version += text
+        elif text:
+            self.log.appendPlainText(text)
+
+    def error(self, error):
+        if error == QProcess.ProcessError.FailedToStart:
+            self.log.appendPlainText(self.process.errorString())
+            self.done(1)
+
+    def done(self, code, status=QProcess.ExitStatus.NormalExit):
+        self.output()
+        self.errors()
+        self.channel.setEnabled(True)
+        for button in self.buttons:
+            button.setEnabled(True)
+        found = self.version.strip()
+        self.reset()
+        if code or status != QProcess.ExitStatus.NormalExit:
+            self.log.appendPlainText("Opération annulée ou échouée.")
+        elif self.action == "check":
+            self.version = found
+            if found:
+                self.buttons[0].setText("Installer Pulsar " + found)
+                self.log.setPlainText("Mise à jour vérifiée et disponible.")
+            else:
+                self.log.setPlainText("Aucune version plus récente sur ce canal.")
+        else:
+            self.log.appendPlainText("Terminé. Redémarre pour appliquer les changements.")
+
+    def closeEvent(self, event):
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            event.ignore()
+
+
+if __name__ == "__main__":
+    app = QApplication([])
+    window = Updates()
+    window.show()
+    app.exec()
