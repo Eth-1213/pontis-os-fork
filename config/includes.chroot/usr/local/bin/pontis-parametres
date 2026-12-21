@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Paramètres Pontis : apparence, son, réseau, écran, veille, énergie, à propos.
+"""Paramètres Pontis : apparence, son, réseau, Bluetooth, imprimantes, disques, écran, veille, énergie, à propos.
 
 `pontis-parametres --appliquer` relance le fond d'écran et la mise en veille d'après la configuration
 (appelé au démarrage de la session et après chaque changement).
@@ -11,6 +11,10 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import systeme
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pulsar.png"
@@ -123,13 +127,16 @@ def interface():
     class Parametres(Gtk.ApplicationWindow):
         def __init__(self, app, page=None):
             super().__init__(application=app, title="Paramètres", default_width=900, default_height=620)
-            self.set_name("parametres")
+            self.set_name("parametres"); self.affichage = False
             self.set_titlebar(Gtk.HeaderBar(show_close_button=True, title="Paramètres"))
             self.pile = Gtk.Stack(); self.lateral = Gtk.ListBox()
             self.lateral.get_style_context().add_class("lateral")
             self.pages = [("apparence", "Apparence", "preferences-desktop-theme", self.p_apparence),
                           ("son", "Son", "audio-volume-high", self.p_son),
                           ("reseau", "Réseau", "network-wireless", self.p_reseau),
+                          ("bluetooth", "Bluetooth", "bluetooth", self.p_bluetooth),
+                          ("imprimantes", "Imprimantes", "printer", self.p_imprimantes),
+                          ("disques", "Disques", "drive-harddisk", self.p_disques),
                           ("ecran", "Écran", "video-display", self.p_ecran),
                           ("energie", "Veille et énergie", "battery", self.p_energie),
                           ("outils", "Autres réglages", "preferences-system", self.p_outils),
@@ -172,6 +179,63 @@ def interface():
             if not shutil.which(commande[0]):
                 return self.message(f"« {commande[0]} » n’est pas installé.")
             subprocess.Popen(commande, start_new_session=True)
+
+        def en_fond(self, travail, suite):
+            """Exécute travail() hors de l'interface ; suite(résultat, erreur) revient dans l'interface."""
+            def tache():
+                try:
+                    resultat, erreur = travail(), None
+                except systeme.ErreurSysteme as e:
+                    resultat, erreur = None, str(e)
+                GLib.idle_add(lambda: (self.get_realized() and suite(resultat, erreur), False)[1])
+            threading.Thread(target=tache, daemon=True).start()
+
+        def agir(self, travail, rafraichir):
+            self.en_fond(travail, lambda _r, e: (self.message(e) if e else None, rafraichir()))
+
+        def basculer(self, travail, rafraichir):
+            """Réaction à un interrupteur actionné par l'utilisateur ; les changements venus de l'affichage sont ignorés."""
+            if not self.affichage:
+                self.agir(travail, rafraichir)
+            return False
+
+        def regler(self, interrupteur, actif):
+            self.affichage = True
+            interrupteur.set_active(actif); interrupteur.set_state(actif)
+            self.affichage = False
+
+        def vider(self, boite):
+            for c in boite.get_children():
+                boite.remove(c)
+
+        def ligne(self, titre, details="", boutons=()):
+            """Une ligne de liste : titre, détails discrets, boutons à droite [(nom, action, actif)]."""
+            r = Gtk.Box(spacing=12, margin_top=4, margin_bottom=4)
+            textes = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            textes.pack_start(Gtk.Label(label=titre, xalign=0, ellipsize=3), False, False, 0)
+            if details:
+                d = Gtk.Label(label=details, xalign=0, ellipsize=3); d.get_style_context().add_class("discret")
+                textes.pack_start(d, False, False, 0)
+            r.pack_start(textes, True, True, 0)
+            for nom, action, actif in boutons:
+                b = Gtk.Button(label=nom); b.set_sensitive(actif); b.connect("clicked", lambda _b, a=action: a())
+                r.pack_end(b, False, False, 0)
+            return r
+
+        def liste_vide(self, v):
+            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            v.pack_start(boite, False, False, 0); return boite
+
+        def demander(self, titre, question, secret=False):
+            d = Gtk.Dialog(title=titre, transient_for=self, modal=True)
+            d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
+            d.set_default_response(Gtk.ResponseType.OK)
+            champ = Gtk.Entry(activates_default=True, visibility=not secret, margin=12, width_chars=30)
+            zone = d.get_content_area(); zone.add(Gtk.Label(label=question, margin_top=12, margin_start=12, margin_end=12, wrap=True))
+            zone.add(champ); d.show_all()
+            reponse, texte = d.run(), champ.get_text()
+            d.destroy()
+            return texte if reponse == Gtk.ResponseType.OK else None
 
         def message(self, texte):
             d = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.CLOSE, text=texte)
@@ -217,31 +281,214 @@ def interface():
 
         def p_son(self):
             v = self.page("Son")
-            self.volume = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1); self.volume.set_draw_value(True)
-            self.muet = Gtk.CheckButton(label="Muet")
-            niveau, muet = analyser_volume(sortie("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"))
-            if niveau is None:
-                self.texte(v, "Aucune sortie audio détectée.", True)
-                return v
-            self.volume.set_value(min(niveau, 100)); self.muet.set_active(muet)
-            self.volume.connect("value-changed", lambda s: subprocess.run(
-                ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{int(s.get_value())}%"], check=False))
-            self.muet.connect("toggled", lambda c: subprocess.run(
-                ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1" if c.get_active() else "0"], check=False))
-            v.pack_start(self.volume, False, False, 0); v.pack_start(self.muet, False, False, 0)
-            self.rangee(v, [("Réglages avancés (périphériques)…", lambda: self.lancer("pavucontrol"))])
+            self.boite_son = self.liste_vide(v)
+            self.rangee(v, [("Actualiser", self.maj_son)])
+            self.maj_son()
             return v
+
+        def maj_son(self):
+            self.en_fond(systeme.audio_liste, self.afficher_son)
+
+        def afficher_son(self, audio, erreur):
+            self.vider(self.boite_son)
+            if erreur or not (audio["sorties"] or audio["entrees"]):
+                self.boite_son.pack_start(Gtk.Label(label=erreur or "Aucun périphérique audio détecté.", xalign=0), False, False, 0)
+            for titre, cle, cible in (("Sortie", "sorties", "@DEFAULT_AUDIO_SINK@"), ("Entrée (microphone)", "entrees", "@DEFAULT_AUDIO_SOURCE@")):
+                if not audio[cle]:
+                    continue
+                t = Gtk.Label(label=titre, xalign=0, margin_top=10); t.get_style_context().add_class("titre")
+                self.boite_son.pack_start(t, False, False, 0)
+                courant = next((a for a in audio[cle] if a["defaut"]), audio[cle][0])
+                choix = Gtk.ComboBoxText()
+                for a in audio[cle]:
+                    choix.append(str(a["id"]), a["nom"])
+                choix.set_active_id(str(courant["id"]))
+                choix.connect("changed", lambda c: c.get_active_id() and self.agir(
+                    lambda i=int(c.get_active_id()): systeme.audio_defaut(i), self.maj_son))
+                self.boite_son.pack_start(choix, False, False, 0)
+                curseur = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1); curseur.set_draw_value(True)
+                curseur.set_value(min(courant["volume"] or 0, 100))
+                curseur.connect("value-changed", lambda sc, c=cible: subprocess.run(
+                    ["wpctl", "set-volume", c, f"{int(sc.get_value())}%"], check=False))
+                muet = Gtk.CheckButton(label="Muet"); muet.set_active(courant["muet"])
+                muet.connect("toggled", lambda b, c=cible: subprocess.run(
+                    ["wpctl", "set-mute", c, "1" if b.get_active() else "0"], check=False))
+                self.boite_son.pack_start(curseur, False, False, 0); self.boite_son.pack_start(muet, False, False, 0)
+            self.boite_son.show_all()
 
         def p_reseau(self):
             v = self.page("Réseau")
+            entete = Gtk.Box(spacing=10)
+            self.wifi_interrupteur = Gtk.Switch(active=False, valign=Gtk.Align.CENTER)
+            self.wifi_interrupteur.connect("state-set", lambda sw, etat: self.basculer(lambda: systeme.wifi_activer(etat), self.maj_wifi))
+            entete.pack_start(Gtk.Label(label="Wi-Fi"), False, False, 0); entete.pack_start(self.wifi_interrupteur, False, False, 0)
+            v.pack_start(entete, False, False, 0)
+            self.etat_wifi = self.texte(v, "Recherche des réseaux…", True)
+            self.boite_wifi = self.liste_vide(v)
+            self.rangee(v, [("Chercher à nouveau", self.maj_wifi),
+                            ("VPN et réglages avancés…", lambda: self.lancer("nm-connection-editor"))])
             lignes = analyser_reseaux(sortie("nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"))
-            if not lignes:
-                self.texte(v, "Aucune carte réseau détectée.", True)
             for type_, connecte, nom in lignes:
-                self.texte(v, ("Wi-Fi" if type_ == "wifi" else "Câble") + " — " + (f"connecté à {nom}" if connecte else "non connecté"))
-            self.rangee(v, [("Gérer les connexions…", lambda: self.lancer("nm-connection-editor")),
-                            ("Bluetooth…", lambda: self.lancer("blueman-manager"))])
+                if type_ == "ethernet":
+                    self.texte(v, "Câble — " + (f"connecté ({nom})" if connecte else "non connecté"))
+            self.maj_wifi()
             return v
+
+        def maj_wifi(self):
+            self.etat_wifi.set_text("Recherche des réseaux…")
+            self.en_fond(lambda: (systeme.wifi_actif(), systeme.wifi_liste() if systeme.wifi_actif() else [], systeme.wifi_connus()),
+                         self.afficher_wifi)
+
+        def afficher_wifi(self, resultat, erreur):
+            self.vider(self.boite_wifi)
+            if erreur:
+                return self.etat_wifi.set_text(erreur)
+            actif, reseaux, connus = resultat
+            self.regler(self.wifi_interrupteur, actif)
+            self.etat_wifi.set_text("" if reseaux else ("Aucun réseau trouvé." if actif else "Le Wi-Fi est désactivé."))
+            for r in reseaux:
+                details = f"{r['signal']} %" + ("  ·  protégé" if r["securise"] else "  ·  ouvert") + ("  ·  connecté" if r["actif"] else "")
+                boutons = []
+                if r["actif"]:
+                    boutons.append(("Se déconnecter", lambda: self.agir(systeme.wifi_deconnecter, self.maj_wifi), True))
+                else:
+                    boutons.append(("Se connecter", lambda r=r, c=r["ssid"] in connus: self.connecter(r, c), True))
+                if r["ssid"] in connus:
+                    boutons.append(("Oublier", lambda n=r["ssid"]: self.agir(lambda: systeme.wifi_oublier(n), self.maj_wifi), True))
+                self.boite_wifi.pack_start(self.ligne(r["ssid"], details, boutons), False, False, 0)
+            self.boite_wifi.show_all()
+
+        def connecter(self, reseau, connu):
+            mdp = None
+            if reseau["securise"] and not connu:
+                mdp = self.demander("Connexion Wi-Fi", f"Mot de passe de « {reseau['ssid']} »", secret=True)
+                if not mdp:
+                    return
+            self.etat_wifi.set_text(f"Connexion à {reseau['ssid']}…")
+            self.agir(lambda: systeme.wifi_connecter(reseau["ssid"], mdp), self.maj_wifi)
+
+        def p_bluetooth(self):
+            v = self.page("Bluetooth")
+            entete = Gtk.Box(spacing=10)
+            self.bt_interrupteur = Gtk.Switch(valign=Gtk.Align.CENTER)
+            self.bt_interrupteur.connect("state-set", lambda sw, etat: self.basculer(lambda: systeme.bluetooth_activer(etat), self.maj_bluetooth))
+            entete.pack_start(Gtk.Label(label="Bluetooth"), False, False, 0); entete.pack_start(self.bt_interrupteur, False, False, 0)
+            v.pack_start(entete, False, False, 0)
+            self.etat_bt = self.texte(v, "Recherche…", True)
+            self.boite_bt = self.liste_vide(v)
+            self.rangee(v, [("Chercher des appareils (8 s)", self.chercher_bluetooth), ("Actualiser", self.maj_bluetooth)])
+            self.maj_bluetooth()
+            return v
+
+        def maj_bluetooth(self):
+            self.en_fond(lambda: (systeme.bluetooth_actif(), systeme.bluetooth_liste() if systeme.bluetooth_actif() else []),
+                         self.afficher_bluetooth)
+
+        def chercher_bluetooth(self):
+            self.etat_bt.set_text("Recherche en cours… mettez l’appareil en mode appairage.")
+            self.agir(systeme.bluetooth_chercher, self.maj_bluetooth)
+
+        def afficher_bluetooth(self, resultat, erreur):
+            self.vider(self.boite_bt)
+            if erreur:
+                return self.etat_bt.set_text(erreur)
+            actif, appareils = resultat
+            self.regler(self.bt_interrupteur, actif)
+            self.etat_bt.set_text("" if appareils else ("Aucun appareil. Lancez une recherche." if actif else "Le Bluetooth est désactivé."))
+            for a in appareils:
+                etat = "connecté" if a["connected"] else "associé" if a["paired"] else "non associé"
+                if a["connected"]:
+                    boutons = [("Déconnecter", lambda m=a["mac"]: self.agir(lambda: systeme.bluetooth_agir("deconnecter", m), self.maj_bluetooth), True)]
+                elif a["paired"]:
+                    boutons = [("Connecter", lambda m=a["mac"]: self.agir(lambda: systeme.bluetooth_agir("connecter", m), self.maj_bluetooth), True)]
+                else:
+                    boutons = [("Associer", lambda m=a["mac"]: self.agir(lambda: systeme.bluetooth_agir("associer", m), self.maj_bluetooth), True)]
+                if a["paired"]:
+                    boutons.append(("Oublier", lambda m=a["mac"]: self.agir(lambda: systeme.bluetooth_agir("oublier", m), self.maj_bluetooth), True))
+                self.boite_bt.pack_start(self.ligne(a["nom"], f"{a['mac']}  ·  {etat}", boutons), False, False, 0)
+            self.boite_bt.show_all()
+
+        def p_imprimantes(self):
+            v = self.page("Imprimantes")
+            self.etat_imp = self.texte(v, "Recherche…", True)
+            self.boite_imp = self.liste_vide(v)
+            self.rangee(v, [("Ajouter une imprimante…", self.ajouter_imprimante), ("Actualiser", self.maj_imprimantes)])
+            self.maj_imprimantes()
+            return v
+
+        def maj_imprimantes(self):
+            self.en_fond(systeme.imprimantes_liste, self.afficher_imprimantes)
+
+        def afficher_imprimantes(self, liste, erreur):
+            self.vider(self.boite_imp)
+            if erreur:
+                return self.etat_imp.set_text(erreur)
+            self.etat_imp.set_text("" if liste else "Aucune imprimante. Cliquez sur « Ajouter une imprimante ».")
+            for i in liste:
+                n = i["nom"]
+                act = lambda a, n=n: self.agir(lambda: systeme.imprimante_agir(a, n), self.maj_imprimantes)
+                boutons = [("Retirer", lambda act=act: act("retirer"), True), ("Annuler les travaux", lambda act=act: act("annuler"), True),
+                           ("Page d’essai", lambda act=act: act("essai"), True), ("Par défaut", lambda act=act: act("defaut"), not i["defaut"])]
+                self.boite_imp.pack_start(self.ligne(n, i["etat"] + ("  ·  par défaut" if i["defaut"] else ""), boutons), False, False, 0)
+            self.boite_imp.show_all()
+
+        def ajouter_imprimante(self):
+            d = Gtk.Dialog(title="Ajouter une imprimante", transient_for=self, modal=True, default_width=520, default_height=320)
+            d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "Ajouter", Gtk.ResponseType.OK)
+            liste = Gtk.ListStore(str, str); vue = Gtk.TreeView(model=liste, headers_visible=False)
+            vue.append_column(Gtk.TreeViewColumn("", Gtk.CellRendererText(), text=1))
+            etat = Gtk.Label(label="Recherche des imprimantes…", xalign=0, margin=8)
+            zone = d.get_content_area(); zone.pack_start(etat, False, False, 0)
+            defile = Gtk.ScrolledWindow(); defile.add(vue); zone.pack_start(defile, True, True, 0); d.show_all()
+            def trouve(resultat, erreur):
+                if erreur:
+                    return etat.set_text(erreur)
+                for uri, type_ in resultat:
+                    liste.append([uri, ("USB" if type_ == "direct" else "Réseau") + "  —  " + uri])
+                etat.set_text("" if resultat else "Aucune imprimante trouvée. Vérifiez qu’elle est allumée et connectée.")
+            self.en_fond(systeme.imprimantes_decouvrir, trouve)
+            if d.run() == Gtk.ResponseType.OK:
+                modele, i = vue.get_selection().get_selected()
+                if i:
+                    uri = modele[i][0]
+                    d.destroy()
+                    return self.agir(lambda: systeme.imprimante_ajouter(uri), self.maj_imprimantes)
+            d.destroy()
+
+        def p_disques(self):
+            v = self.page("Disques")
+            self.etat_dq = self.texte(v, "Recherche…", True)
+            self.boite_dq = self.liste_vide(v)
+            self.rangee(v, [("Actualiser", self.maj_disques), ("Partitionner (avancé)…", lambda: self.lancer("gparted"))])
+            self.texte(v, "Les volumes utilisés par le système ne peuvent pas être démontés ici.", True)
+            self.maj_disques()
+            return v
+
+        def maj_disques(self):
+            self.en_fond(systeme.disques_liste, self.afficher_disques)
+
+        def afficher_disques(self, disques, erreur):
+            self.vider(self.boite_dq)
+            if erreur:
+                return self.etat_dq.set_text(erreur)
+            self.etat_dq.set_text("" if disques else "Aucun disque détecté.")
+            for d in disques:
+                montes = any(p["montage"] for p in d["partitions"])
+                boutons = [("Éjecter", lambda c=d["chemin"]: self.agir(lambda: systeme.disque_agir("ejecter", c), self.maj_disques), not montes)] if d["amovible"] else []
+                t = self.ligne(f"{d['nom']}  ·  {systeme.taille_lisible(d['taille'])}", d["chemin"] + ("  ·  amovible" if d["amovible"] else ""), boutons)
+                t.set_margin_top(12); self.boite_dq.pack_start(t, False, False, 0)
+                for p in d["partitions"]:
+                    usage = f"  ·  {systeme.taille_lisible(p['utilise'])} utilisés" if p["utilise"] else ""
+                    details = f"{p['systeme_fichiers'] or 'sans système de fichiers'}  ·  {systeme.taille_lisible(p['taille'])}{usage}" + (f"  ·  {p['montage']}" if p["montage"] else "")
+                    if p["protege"]:
+                        boutons = []
+                    elif p["montage"]:
+                        boutons = [("Démonter", lambda c=p["chemin"]: self.agir(lambda: systeme.disque_agir("demonter", c), self.maj_disques), True)]
+                    else:
+                        boutons = [("Monter", lambda c=p["chemin"]: self.agir(lambda: systeme.disque_agir("monter", c), self.maj_disques), bool(p["systeme_fichiers"]))]
+                    ligne = self.ligne(p["nom"], details, boutons); ligne.set_margin_start(24)
+                    self.boite_dq.pack_start(ligne, False, False, 0)
+            self.boite_dq.show_all()
 
         def p_ecran(self):
             v = self.page("Écran")
@@ -277,8 +524,7 @@ def interface():
             v = self.page("Autres réglages")
             for nom, commande, aide in (("Mises à jour", "pontis-update", "Pulsar, Debian et Flatpak"),
                                         ("Applications", "pontis-hub", "Installer et désinstaller"),
-                                        ("Imprimantes", "system-config-printer", "Ajouter et gérer"),
-                                        ("Disques", "gparted", "Partitions (avancé)")):
+                                        ):
                 self.rangee(v, [(nom, lambda c=commande: self.lancer(c))])
                 self.texte(v, aide, True)
             return v

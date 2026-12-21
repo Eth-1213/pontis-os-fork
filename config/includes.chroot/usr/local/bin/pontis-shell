@@ -121,12 +121,12 @@ bar.pack_start(clock, True, True, 0)
 clock_tick()
 GLib.timeout_add_seconds(5, clock_tick)
 for label, icon, command in [
-    ("Réseau", "network-wireless-symbolic", "nm-connection-editor"),
-    ("Bluetooth", "bluetooth-symbolic", "blueman-manager"),
-    ("Son", "audio-volume-high-symbolic", "pavucontrol"),
-    ("Session", "system-shutdown-symbolic", "pontis-session"),
+    ("Réseau", "network-wireless-symbolic", ["pontis-parametres", "reseau"]),
+    ("Bluetooth", "bluetooth-symbolic", ["pontis-parametres", "bluetooth"]),
+    ("Son", "audio-volume-high-symbolic", ["pontis-parametres", "son"]),
+    ("Session", "system-shutdown-symbolic", ["pontis-session"]),
 ]:
-    pin(bar, "control", label, [command], Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+    pin(bar, "control", label, command, Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
 
 for name, icon, label, command in [
     ("files", "folder", "Fichiers", ["pontis-quicksearch", "files"]),
