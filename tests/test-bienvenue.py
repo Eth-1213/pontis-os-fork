@@ -28,6 +28,7 @@ for lg, dd in tr.T.items():
 assert [c for _, c in tr.LANGUES] == list(tr.T)
 assert tr.texte('xx', 'retour') == 'Back' and tr.texte('de', 'wifi_ok', ssid='Box') == 'Mit Box verbunden.'
 assert all(m in tr.BOUTON_SALUT for m in b.SALUTS)
+assert len(b.SALUTS) == len(tr.LANGUES)   # un mot par langue disponible
 assert len(set(b.SALUTS)) == len(b.SALUTS) == len(tr.BOUTON_SALUT) == len(set(tr.BOUTON_SALUT.values()))
 assert b.locale_pour("fr", "CH") == "fr_CH.UTF-8" and b.locale_pour("fr; rm", "CH") is None and b.locale_pour("fr", "ch") is None and b.locale_pour("", "FR") is None
 assert b.locale_actuelle({"LANG": "es_MX.UTF-8"}) == ("es", "MX") and b.locale_actuelle({"LANG": "C"}) == ("en", "US")
