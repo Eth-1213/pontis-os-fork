@@ -1,0 +1,134 @@
+<!DOCTYPE html><html><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const P = Object.fromEntries(new URLSearchParams(location.search));
+const W = +P.w || 2880, H = +P.h || 1800;
+const camPos = (P.cam || '-620,42,1750').split(',').map(Number), camTgt = (P.tgt || '-30,112,0').split(',').map(Number);
+const fov = +P.fov || 31;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1); document.body.appendChild(renderer.domElement);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +P.exp || 0.95;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(fov, W / H, 5, 60000);
+camera.position.set(...camPos); camera.lookAt(...camTgt);
+
+// ---- ciel : dégradé crépusculaire + soleil + étoiles ----
+const sunDir = new THREE.Vector3(...(P.sun || '0.62,0.016,-1').split(',').map(Number)).normalize();
+const sky = new THREE.Mesh(new THREE.SphereGeometry(30000, 64, 32), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { sunDir: { value: sunDir } },
+  vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `varying vec3 d; uniform vec3 sunDir;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    void main(){
+      float e = clamp(d.y, -0.2, 1.0);
+      vec3 zen = vec3(0.012,0.02,0.10), mid = vec3(0.10,0.12,0.36), low = vec3(0.36,0.17,0.36), hor = vec3(0.92,0.44,0.32);
+      vec3 c = mix(hor, low, smoothstep(0.0, 0.08, e));
+      c = mix(c, mid, smoothstep(0.04, 0.30, e));
+      c = mix(c, zen, smoothstep(0.30, 0.95, e));
+      float s = max(dot(normalize(d), sunDir), 0.0);
+      c += vec3(1.0,0.45,0.25) * pow(s, 10.0) * 0.32 + vec3(1.0,0.65,0.4) * pow(s, 120.0) * 0.8;
+      c += vec3(1.0,0.95,0.85) * smoothstep(0.99965, 0.9998, s) * 6.0;
+      vec2 g = floor(vec2(atan(d.x,d.z)*900.0, d.y*900.0));
+      float st = step(0.9965, h(g)) * smoothstep(0.25, 0.7, e);
+      c += vec3(st) * (0.5 + 0.5*h(g+3.));
+      gl_FragColor = vec4(c, 1.0);
+    }`
+}));
+scene.add(sky);
+
+// ---- brume ----
+scene.fog = new THREE.FogExp2(0x5a3a66, +P.fog || 0.00026);
+
+// ---- lumières ----
+scene.add(new THREE.HemisphereLight(0x6f7cff, 0x3a2550, 0.75));
+const sun = new THREE.DirectionalLight(0xff9a60, 2.2); sun.position.copy(sunDir.clone().multiplyScalar(4000)); sun.target.position.set(0,100,0);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -800, right: 800, top: 400, bottom: -200, near: 100, far: 9000 }); sun.shadow.bias = -0.0004;
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0x7f8cff, 0.55); fill.position.set(-700, 300, 1200); scene.add(fill);
+
+// ---- eau (reflet = pont retourné + voile d'eau) ----
+const water = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 1, 1), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { sunDir: { value: sunDir }, cam: { value: camera.position } },
+  vertexShader: 'varying vec3 wp; void main(){ vec4 w = modelMatrix*vec4(position,1.); wp = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
+  fragmentShader: `varying vec3 wp; uniform vec3 sunDir, cam;
+    float n(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(n(i),n(i+vec2(1,0)),f.x), mix(n(i+vec2(0,1)),n(i+vec2(1,1)),f.x), f.y); }
+    void main(){
+      vec3 v = normalize(wp - cam);
+      vec2 q = wp.xz * vec2(0.020, 0.075);
+      float r = vn(q) + 0.5*vn(q*2.3+4.) + 0.25*vn(q*5.1);
+      vec3 N = normalize(vec3((r-0.9)*0.10, 1.0, (vn(q*1.7+9.)-0.5)*0.10));
+      vec3 R = reflect(v, N);
+      float e = clamp(R.y, 0.0, 1.0);
+      vec3 zen = vec3(0.02,0.03,0.12), mid = vec3(0.12,0.14,0.38), low = vec3(0.34,0.17,0.36), hor = vec3(0.88,0.42,0.32);
+      vec3 c = mix(hor, low, smoothstep(0.0,0.10,e)); c = mix(c, mid, smoothstep(0.06,0.38,e)); c = mix(c, zen, smoothstep(0.3,0.95,e));
+      float s = max(dot(R, sunDir), 0.0);
+      c += vec3(1.0,0.6,0.35) * pow(s, 60.0) * 2.0 + vec3(1.0,0.85,0.6) * pow(s, 700.0) * 14.0;
+      float fres = 0.12 + 0.88 * pow(1.0 - clamp(-v.y, 0.0, 1.0), 5.0);
+      vec3 deep = vec3(0.025,0.035,0.11);
+      vec3 col = mix(deep, c, fres);
+      float fogd = length(wp - cam);
+      col = mix(col, vec3(0.34,0.22,0.42), 1.0 - exp(-fogd*fogd*0.00000009*1.0));
+      gl_FragColor = vec4(col, mix(0.58, 1.0, fres));
+    }`
+}));
+water.rotation.x = -Math.PI / 2; water.position.y = 0; water.renderOrder = 5; scene.add(water);
+
+// ---- collines (Marin au nord, San Francisco au sud) ----
+function colline(x0, x1, z, hauteur, graine, couleur) {
+  const seg = 160, geo = new THREE.PlaneGeometry(x1 - x0, 1, seg, 1), pos = geo.attributes.position;
+  for (let i = 0; i <= seg; i++) {
+    const x = i / seg; let y = 0, a = 1, f = 3 + graine;
+    for (let o = 0; o < 5; o++) { y += a * Math.abs(Math.sin(x * f + graine * 1.7 + o)); a *= .5; f *= 2.1; }
+    y = (y / 1.6) * hauteur * Math.pow(Math.sin(Math.min(1, Math.max(0, x)) * Math.PI), 0.45);
+    pos.setY(i, 0); pos.setY(i + seg + 1, y);
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: couleur, fog: true, side: THREE.DoubleSide }));
+  m.position.set((x0 + x1) / 2, -5, z); return m;
+}
+scene.add(colline(-4600, -380, -2600, 360, 1.3, 0x1d1c3f));
+scene.add(colline(-3400, -700, -3900, 520, 3.1, 0x2a2850));
+scene.add(colline(560, 5200, -3000, 190, 5.2, 0x211f45));
+scene.add(colline(900, 6500, -5200, 300, 7.7, 0x302d58));
+
+// ---- le pont ----
+const loader = new GLTFLoader();
+loader.load('modele.glb', (gltf) => {
+  const pont = gltf.scene;
+  pont.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      const m = o.material;
+      if (m.name === 'International_Orange' || m.name === 'Garde_corps') { m.color.multiplyScalar(1.25); m.metalness = 0.2; m.roughness = 0.5; m.envMapIntensity = 1; }
+      if (o.name.startsWith('Lampadaires_tetes')) { m.emissive = new THREE.Color(0xffb060); m.emissiveIntensity = 5; m.color.set(0xffd9a0); }
+      if (o.name === 'Piles') { m.color.multiplyScalar(0.9); }
+    }
+  });
+  scene.add(pont);
+  // reflet : copie retournée sous l'eau
+  const mir = pont.clone(true); mir.scale.y = -1;
+  mir.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  scene.add(mir);
+  // lueur douce autour des lampadaires
+  const sprites = new THREE.Group();
+  const tex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32,32,0,32,32,32); gr.addColorStop(0,'rgba(255,200,130,1)'); gr.addColorStop(.25,'rgba(255,150,70,.35)'); gr.addColorStop(1,'rgba(255,120,40,0)');
+    g.fillStyle = gr; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); })();
+  pont.traverse(o => { if (o.isMesh && o.name.startsWith('Lampadaires_tetes')) {
+    const p = o.geometry.attributes.position; const seen = new Set();
+    for (let i = 0; i < p.count; i += 1) { const v = new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+      const k = Math.round(v.x / 6) + ':' + Math.round(v.z / 6); if (seen.has(k)) continue; seen.add(k);
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .55, fog: false }));
+      s.position.copy(v); s.scale.setScalar(9); sprites.add(s); } } });
+  scene.add(sprites);
+  const bb = new THREE.Box3().setFromObject(pont); window.__bbox = [bb.min.toArray(), bb.max.toArray()];
+  renderer.render(scene, camera); window.__ready = true;
+}, undefined, (e) => { window.__err = String(e); });
+</script></body></html>
