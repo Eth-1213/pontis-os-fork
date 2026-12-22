@@ -204,6 +204,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.region = locale_actuelle()[1]
             self.lies, self.lignes_region, self.etat_cle = [], [], None
             self.avatar = self.avatar_avant = 0
+            self.choisi = set()          # ce que la personne a choisi elle-même : rien n'est coché d'avance
             self.animer = animer
             self.page_jouee = None
             self.anims, self.lies_wifi, self.wifi_vu = {}, [], "repos"
@@ -413,7 +414,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                     dessins.dessiner_langues(cr, w, h, codes, self.roue)
             objet = self.scene("p_langue", dessin, 206)
             d = self.colonne(10)
-            d.pack_start(self.liste_choix(LANGUES, self.langue, self.choisir_langue, 300, "p_langue"), True, True, 0)
+            d.pack_start(self.liste_choix(LANGUES, None, self.choisir_langue, 300, "p_langue"), True, True, 0)
             d.pack_start(self.lie(self.etiquette("", "petit", False, 40), "langue_note"), False, False, 0)
             return self.deux_colonnes(objet, "langue_titre", d)
 
@@ -429,6 +430,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def choisir_langue(self, code):
             self.langue = code
+            self.a_choisi("langue")
             self.tourner_roue(code)
             if code != self.ui:
                 self.ui = code
@@ -444,10 +446,11 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                     self.globe_vue = (self.globe_cible[0] + (1 - dessins.doux(p)) * 540, self.globe_cible[1])
                 else:
                     self.globe_vue = dessins.tourner_vers(self.globe_depart, self.globe_cible, dessins.doux(p))
-                dessins.dessiner_globe(cr, w, h, self.terres, (self.globe_vue[0], self.globe_vue[1] * .7), self.globe_cible)
+                dessins.dessiner_globe(cr, w, h, self.terres, (self.globe_vue[0], self.globe_vue[1] * .7),
+                                       self.globe_cible if "region" in self.choisi else None)
             objet = self.scene("p_region", dessin, 206)
             regions = list(zip(trad.noms_regions(self.ui), trad.REGIONS_CODES))
-            defil = self.liste_choix(regions, self.region, self.choisir_region, 320, "p_region")
+            defil = self.liste_choix(regions, None, self.choisir_region, 320, "p_region")
             for i, ligne in enumerate(defil.get_child().get_child().get_children()):
                 self.lignes_region.append((ligne, i))
             d = self.colonne(0); d.pack_start(defil, True, True, 0)
@@ -455,6 +458,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def choisir_region(self, code):
             self.region = code
+            self.a_choisi("region")
             self.globe_depart, self.globe_intro = self.globe_vue, False
             self.globe_cible = dessins.CENTRES.get(code, self.globe_cible)
             if self.animer:
@@ -485,7 +489,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 bouton = Gtk.Button(); bouton.get_style_context().add_class("rond")
                 zone = Gtk.DrawingArea(); zone.set_size_request(52, 52)
                 zone.connect("draw", self.dessiner_avatar, i); bouton.add(zone)
-                bouton.connect("clicked", lambda w, n=i: self.choisir_avatar(n))
+                bouton.connect("clicked", lambda w, n=i: (self.choisi.add("avatar"), self.choisir_avatar(n)))
                 grille.attach(bouton, i % 3, i // 3, 1, 1); self.avatars.append(bouton); self.zones_avatars.append(zone)
             d.pack_start(self.lie(self.etiquette("", "petit", False, 40), "profil_note"), False, False, 0)
             self.avait_nom = False
@@ -533,7 +537,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             change = n != self.avatar
             self.avatar_avant, self.avatar = self.avatar, n
             for i, bouton in enumerate(self.avatars):
-                (bouton.get_style_context().add_class if i == n else bouton.get_style_context().remove_class)("choisie")
+                (bouton.get_style_context().add_class if i == n and "avatar" in self.choisi
+                 else bouton.get_style_context().remove_class)("choisie")
             if change:
                 self.animer_jeton(self.tourne, 0.6)
 
@@ -690,20 +695,22 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         # --- actions ---
         def choisir_theme(self, sombre):
             self.sombre = sombre
+            self.a_choisi("theme")
             style_theme(sombre, self.accent)
             self.marquer_choix()
 
         def choisir_accent(self, code):
             self.accent = code
+            self.choisi.add("accent")
             style_theme(self.sombre, code)
             self.appliquer_css(); self.marquer_choix()
 
         def marquer_choix(self):
             for s, bouton in self.cartes.items():
-                (bouton.get_style_context().add_class if s == self.sombre else bouton.get_style_context().remove_class)("choisie")
+                (bouton.get_style_context().add_class if s == self.sombre and "theme" in self.choisi else bouton.get_style_context().remove_class)("choisie")
                 bouton.get_children()[0].get_children()[0].queue_draw()
             for code, bouton in self.boutons_accent.items():
-                (bouton.get_style_context().add_class if code == self.accent else bouton.get_style_context().remove_class)("choisie")
+                (bouton.get_style_context().add_class if code == self.accent and "accent" in self.choisi else bouton.get_style_context().remove_class)("choisie")
 
         def rechercher(self):
             def travail():
@@ -817,6 +824,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def montrer(self, n):
             self.etape = n
+            # sans cela GTK reporte le focus sur la première ligne de la page suivante, ce qui la sélectionne
+            self.set_focus(None)
             self.pile.set_visible_child_name(PAGES[n])
             self.retour.set_visible(n > 0)
             accueil = n == 0     # comme sur un Mac : juste un petit bouton, ni pastilles ni barre
@@ -832,12 +841,14 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 self.suite.set_label(self.t("continuer" if self.connecte() else "plus_tard"))
             for i, p in enumerate(self.pastilles):
                 (p.get_style_context().add_class if i == n else p.get_style_context().remove_class)("actif")
-            self.suite.set_sensitive(ETAPES[n] != "Profil" or bool(nom_valide(self.nom.get_text())))
+            self.suite.set_sensitive(self.peut_continuer(n))
             if n != self.page_jouee:
                 self.page_jouee = n
                 self.jouer_page(PAGES[n])
             if ETAPES[n] == "Profil":
                 self.set_focus(None)           # le texte indicatif du champ reste visible
+            elif ETAPES[n] == "Apparence":
+                self.set_focus(None)
             elif ETAPES[n] in ("Langue", "Région"):
                 GLib.idle_add(self.montrer_selection, PAGES[n])
             self.queue_draw()
@@ -848,7 +859,21 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             ligne = liste and liste.get_selected_row()
             if ligne:
                 ligne.grab_focus()
+            else:
+                self.set_focus(None)       # pas même le cadre du clavier sur la première ligne
             return False
+
+        def peut_continuer(self, n):
+            """Langue, région et style attendent un choix ; le profil attend un nom."""
+            if ETAPES[n] == "Profil":
+                return bool(nom_valide(self.nom.get_text()))
+            attendu = {"Langue": "langue", "Région": "region", "Apparence": "theme"}.get(ETAPES[n])
+            return attendu is None or attendu in self.choisi
+
+        def a_choisi(self, quoi):
+            self.choisi.add(quoi)
+            if hasattr(self, "suite") and getattr(self, "etape", 0):
+                self.suite.set_sensitive(self.peut_continuer(self.etape))
 
         def jouer_page(self, page):
             """Rejoue l'animation d'ouverture de la page (une fois, puis image fixe)."""

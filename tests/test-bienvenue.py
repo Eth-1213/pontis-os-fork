@@ -91,6 +91,30 @@ for position, p in [(1, k / 40) for k in range(41)] + [(k / 20, 1) for k in rang
     octets, pas = bytes(zone.get_data()), zone.get_stride()
     bords = octets[3:206 * 4:4] + octets[pas * 205 + 3:pas * 205 + 206 * 4:4] + octets[3::pas] + octets[205 * 4 + 3::pas]
     assert max(bords) < 12, (position, p, max(bords))
+# rien n'est coché d'avance, et ces pages attendent un choix
+neuve = b.interface(0, plein_ecran=False, animer=False)[0]
+for etape, choix in (("Langue", lambda: neuve.choisir_langue("fr")), ("Région", lambda: neuve.choisir_region("CH")),
+                     ("Apparence", lambda: neuve.choisir_theme(False))):
+    neuve.montrer(b.ETAPES.index(etape)); assert not neuve.suite.get_sensitive(), etape
+    if etape != "Apparence":
+        assert neuve.listes[{"Langue": "p_langue", "Région": "p_region"}[etape]].get_selected_row() is None, etape
+    else:
+        assert not any(c.get_style_context().has_class("choisie") for c in list(neuve.cartes.values()) + list(neuve.boutons_accent.values()))
+    choix(); assert neuve.suite.get_sensitive(), etape
+assert not any(a.get_style_context().has_class("choisie") for a in neuve.avatars)
+# passer de la langue (ligne au focus) à la région ne sélectionne rien tout seul
+def tourner():
+    for _ in range(60):
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        _t.sleep(.01)
+neuve = b.interface(0, plein_ecran=False, animer=False)[0]
+neuve.montrer(1); tourner()
+ligne = neuve.listes["p_langue"].get_children()[0]
+ligne.grab_focus(); neuve.listes["p_langue"].select_row(ligne); tourner()
+neuve.montrer(2); tourner()
+assert neuve.listes["p_region"].get_selected_row() is None and "region" not in neuve.choisi
+assert not neuve.suite.get_sensitive()
 # les choix sont enregistrés seulement à la fin
 fen.langue, fen.region, fen.avatar = "de", "CH", 2; fen.nom.set_text("  Ada \x07 Lovelace  ")
 assert not (d / "x" / "locale.conf").exists()

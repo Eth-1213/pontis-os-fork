@@ -45,7 +45,7 @@ def tourner_vers(depart, arrivee, k):
 
 
 def dessiner_globe(cr, w, h, terres, vue, cible):
-    """`vue` = (longitude, latitude) au centre ; `cible` = point marqué."""
+    """`vue` = (longitude, latitude) au centre ; `cible` = point marqué (None : aucun)."""
     cx, cy = w / 2, h / 2; R = min(w, h) / 2 * .88
     halo = cairo.RadialGradient(cx, cy, R * .9, cx, cy, R * 1.12)
     halo.add_color_stop_rgba(0, *TURQUOISE, .35); halo.add_color_stop_rgba(1, *TURQUOISE, 0)
@@ -68,13 +68,14 @@ def dessiner_globe(cr, w, h, terres, vue, cible):
         lum = .3 + .7 * z
         cr.set_source_rgba(.55 + .45 * lum, .8 + .2 * lum, .85 + .15 * lum, .25 + .75 * z)
         cr.arc(cx + R * x, cy - R * y, max(.8, R * .019 * (.45 + .55 * z)), 0, 2 * math.pi); cr.fill()
-    lo, la = math.radians(cible[0]), math.radians(cible[1])
-    x, y, z = projeter(math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la))
-    if z > .05:
-        px, py = cx + R * x, cy - R * y
-        cr.set_source_rgba(*TURQUOISE, .55); cr.set_line_width(2); cr.arc(px, py, 11, 0, 2 * math.pi); cr.stroke()
-        cr.set_source_rgb(1, 1, 1); cr.arc(px, py, 5.5, 0, 2 * math.pi); cr.fill()
-        cr.set_source_rgb(*TURQUOISE); cr.arc(px, py, 3.5, 0, 2 * math.pi); cr.fill()
+    if cible:
+        lo, la = math.radians(cible[0]), math.radians(cible[1])
+        x, y, z = projeter(math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la))
+        if z > .05:
+            px, py = cx + R * x, cy - R * y
+            cr.set_source_rgba(*TURQUOISE, .55); cr.set_line_width(2); cr.arc(px, py, 11, 0, 2 * math.pi); cr.stroke()
+            cr.set_source_rgb(1, 1, 1); cr.arc(px, py, 5.5, 0, 2 * math.pi); cr.fill()
+            cr.set_source_rgb(*TURQUOISE); cr.arc(px, py, 3.5, 0, 2 * math.pi); cr.fill()
     reflet = cairo.RadialGradient(cx - R * .4, cy - R * .5, 0, cx - R * .4, cy - R * .5, R * .8)
     reflet.add_color_stop_rgba(0, 1, 1, 1, .2); reflet.add_color_stop_rgba(1, 1, 1, 1, 0)
     cr.set_source(reflet); cr.paint(); cr.restore()
