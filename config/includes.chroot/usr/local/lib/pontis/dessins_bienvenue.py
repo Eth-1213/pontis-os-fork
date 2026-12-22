@@ -184,37 +184,57 @@ def dessiner_langues(cr, w, h, codes, position, p=1.0):
     cr.restore()
 
 
+WIFI_RAYONS = (30, 56, 82)
+# boule puis arcs, du foncé au clair
+WIFI_ETAGES = ((.08, .52, .49), (.12, .66, .61), TURQUOISE, (.42, .85, .80))
+WIFI_ROUGES = ((.62, .22, .17), (.79, .31, .23), CORAIL, (.96, .63, .55))
+
+
+def _morceau_wifi(cr, i, echelle, dx=0.0, dy=0.0, largeur=18):
+    """Trace le morceau i du symbole (0 = la boule, 1 à 3 = les arcs), centre des arcs en (0, 0)."""
+    cr.new_path()
+    if i == 0:
+        cr.arc(dx, dy, 14 * echelle, 0, 2 * math.pi); cr.fill()
+    else:
+        cr.set_line_width(largeur); cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.arc(dx, dy, WIFI_RAYONS[i - 1] * echelle, math.radians(-137), math.radians(-43)); cr.stroke()
+
+
 def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0):
-    """Trois arcs en tube brillant et une bille. `etat` : repos, erreur (rouge) ou ok (coche verte)."""
-    k = min(w, h) / 220
-    cr.save(); cr.translate(w / 2 + secousse * k, h / 2 + 52 * k); cr.scale(k, k)
-    couleur = CORAIL if etat == "erreur" else TURQUOISE
-    cr.set_line_cap(cairo.LINE_CAP_ROUND)
-    ombre = cairo.RadialGradient(0, 32, 0, 0, 32, 70)
-    ombre.add_color_stop_rgba(0, .1, .14, .35, .14); ombre.add_color_stop_rgba(1, .1, .14, .35, 0)
-    cr.save(); cr.translate(0, 32); cr.scale(1, .18); cr.translate(0, -32); cr.set_source(ombre); cr.arc(0, 32, 70, 0, 2 * math.pi); cr.fill(); cr.restore()
-
-    def tube(trace):
-        for largeur, teinte, dx, dy in ((22, tuple(v * .7 for v in couleur), 1.5, 3), (19, couleur, 0, 0),
-                                        (5, (.80, .96, .94) if etat != "erreur" else (1, .82, .80), -3, -4)):
-            cr.save(); cr.translate(dx, dy); trace(); cr.set_line_width(largeur); cr.set_source_rgb(*teinte); cr.stroke(); cr.restore()
-
-    for i, rayon in enumerate((45, 80, 115)):
-        g = ressort((p - .12 * (i + 1)) / .5)
-        if g > .02:
-            tube(lambda r=rayon * g: cr.arc(0, 0, r, math.radians(-138), math.radians(-42)))
-    r = 17 * ressort(p / .35)
-    if r > .5:
-        bille = cairo.RadialGradient(-r * .35, -r * .4, r * .1, 0, 0, r)
-        bille.add_color_stop_rgb(0, .85, .98, .96); bille.add_color_stop_rgb(.35, *couleur)
-        bille.add_color_stop_rgb(1, *(v * .65 for v in couleur))
-        cr.set_source(bille); cr.arc(0, 0, r, 0, 2 * math.pi); cr.fill()
+    """Symbole « à étages » : les arcs flottent les uns au-dessus des autres, chacun avec son ombre
+    (aucune ombre au sol). `etat` : repos, erreur (rouge) ou ok (coche verte)."""
+    k = min(w, h) / 206
+    cr.save(); cr.translate(w / 2 + secousse * k, h / 2); cr.scale(k, k); cr.translate(0, 38)
+    teintes = WIFI_ROUGES if etat == "erreur" else WIFI_ETAGES
+    for i in range(4):
+        t = p * 1.1 - .12 * i
+        g = ressort(t / .45)
+        opacite = _borne(t * 5)
+        if opacite <= 0 or g <= .02:
+            continue
+        leve = (1 - doux(_borne(t / .7))) * 18
+        cr.push_group()
+        for decalage, a in ((9, .05), (6, .07), (3, .09)):
+            cr.set_source_rgba(.03, .18, .2, a); _morceau_wifi(cr, i, g, dy=decalage - leve * .3 + 2)
+        cr.set_source_rgb(*teintes[i]); _morceau_wifi(cr, i, g, dy=-leve)
+        cr.pop_group_to_source(); cr.paint_with_alpha(opacite)
     if etat == "ok":
         g = ressort(p)
-        cr.set_source_rgb(1, 1, 1); cr.arc(68, -10, 32 * g, 0, 2 * math.pi); cr.fill()
-        cr.set_source_rgb(.13, .73, .37); cr.arc(68, -10, 27 * g, 0, 2 * math.pi); cr.fill()
-        cr.set_source_rgb(1, 1, 1); cr.set_line_width(7 * g); cr.set_line_join(cairo.LINE_JOIN_ROUND)
-        cr.move_to(68 - 12 * g, -10); cr.line_to(68 - 3 * g, -10 + 9 * g); cr.line_to(68 + 13 * g, -10 - 8 * g); cr.stroke()
+        cr.set_source_rgb(1, 1, 1); cr.arc(56, -4, 28 * g, 0, 2 * math.pi); cr.fill()
+        cr.set_source_rgb(.13, .73, .37); cr.arc(56, -4, 23 * g, 0, 2 * math.pi); cr.fill()
+        cr.set_source_rgb(1, 1, 1); cr.set_line_width(6 * g)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND); cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.move_to(56 - 10 * g, -4); cr.line_to(56 - 3 * g, -4 + 7 * g); cr.line_to(56 + 11 * g, -4 - 7 * g); cr.stroke()
+    cr.restore()
+
+
+def dessiner_force(cr, w, h, niveau):
+    """Puissance d'un réseau : le même symbole en petit ; boule et arcs colorés jusqu'à `niveau` (1 à 4)."""
+    k = min(w / 150, h / 112)
+    cr.save(); cr.translate(w / 2, h / 2); cr.scale(k, k); cr.translate(0, 40)
+    for i in range(4):
+        cr.set_source_rgb(*(WIFI_ETAGES[i] if i < niveau else (.82, .84, .88)))
+        _morceau_wifi(cr, i, 1.0, largeur=17)
     cr.restore()
 
 

@@ -562,7 +562,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
             def dessin(cr, w, h, p):
                 q = self.secousse.p
-                dessins.dessiner_wifi(cr, w, h, p, self.wifi_vu, math.sin(q * 6 * math.pi) * 14 * (1 - q))
+                dessins.dessiner_wifi(cr, w, h, p, self.wifi_vu, math.sin(q * 6 * math.pi) * 12 * (1 - q))
             objet = self.scene("p_wifi", dessin, 190)
             d = self.colonne(10)
             self.etat_wifi = self.etiquette("", "doux", False, 36); self.etat("wifi_recherche")
@@ -749,7 +749,14 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             v = self.colonne(0); v.set_margin_top(4); v.set_margin_bottom(4); v.set_margin_start(6); v.set_margin_end(6)
             h = Gtk.Box(spacing=10); v.pack_start(h, False, False, 0)
             h.pack_start(Gtk.Label(label=r["ssid"], xalign=0, ellipsize=Pango.EllipsizeMode.END), True, True, 0)
-            h.pack_end(Gtk.Label(label="▂▄▆█"[:max(1, barres_signal(r["signal"]))] + ("  🔒" if r["securise"] else "")), False, False, 0)
+            droite = Gtk.Box(spacing=6); h.pack_end(droite, False, False, 0)
+            force = Gtk.DrawingArea(); force.set_size_request(28, 22); force.set_valign(Gtk.Align.CENTER)
+            force.niveau = max(1, barres_signal(r["signal"]))
+            force.connect("draw", lambda z, cr: dessins.dessiner_force(cr, z.get_allocated_width(), z.get_allocated_height(), z.niveau))
+            force.set_tooltip_text(f"{r['signal']} %")
+            droite.pack_start(force, False, False, 0)
+            cadenas = Gtk.Label(label="🔒" if r["securise"] else ""); cadenas.set_size_request(20, -1)
+            droite.pack_start(cadenas, False, False, 0)
             if r["actif"]:
                 marque = Gtk.Label(label=self.t("wifi_connecte")); self.lies_wifi.append((marque, "wifi_connecte", "set_text"))
                 h.pack_end(marque, False, False, 0)
