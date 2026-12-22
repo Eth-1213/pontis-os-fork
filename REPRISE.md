@@ -16,7 +16,7 @@ Obtenir une première ISO ARM64 utilisable dans UTM sur MacBook Air M4. Xcode a 
 
 ## Choix validés
 
-- **Aucun emoji** (demande de l'utilisateur) : des dessins maison à la place. Restent à remplacer : les animaux des avatars (`AVATARS`, page Profil) et les symboles ✓ ✗ ✕ ★ ☆ (assistant, QuickSearch, installateur).
+- **Aucun emoji** (demande de l'utilisateur) : des dessins maison à la place. Exception voulue : les avatars animaux (`AVATARS`, page Profil) restent des emojis. Restent à remplacer : les symboles ✓ ✗ ✕ ★ ☆ (assistant, QuickSearch, installateur).
 
 - **Bureau** — concept 50 Pulsar sombre, Material 3 Expressive, dock flottant inspiré de macOS. Conserver le [logo P1 Retour original](artwork/pulsar/logo/) monochrome. Les variantes sont des archives.
 - **Animations** — suivre le [prototype V7](artwork/pulsar/Pulsar-v7.html). À l’ouverture, déplacer réellement l’icône du dock vers la fenêtre comme dans le premier exemple iPad. Au retour, reprendre uniquement le mouvement final de l’icône du deuxième exemple, sans son effet de flou ni son ouverture plein écran. [Vidéo du retour](artwork/pulsar/Pulsar-v7-icone.mp4). Cette animation reste à porter au bureau natif.
