@@ -488,7 +488,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 cr.translate(w / 2, h / 2); cr.scale(pop, pop); cr.translate(-w / 2, -h / 2)
                 tour = self.tourne.p
                 montre = self.avatar_avant if dessins.doux(tour) < .5 else self.avatar
-                dessins.dessiner_jeton(cr, w, h, lambda c, x, y, r: self.visage(c, x, y, r, montre, relief=True), p, tour)
+                dessins.dessiner_jeton(cr, w, h, lambda c, x, y, r: self.visage(c, x, y, r, montre), p, tour)
             objet = self.scene("p_profil", jeton, 190)
             self.tourne = Anim(lambda *a: None, 1); self.pop = Anim(lambda *a: None, 1)   # horloges du jeton
             for horloge in (self.tourne, self.pop):
@@ -525,7 +525,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             if ETAPES[self.etape] == "Profil":
                 self.suite.set_sensitive(a_nom)
 
-        def visage(self, cr, x, y, r, n, relief=False):
+        def visage(self, cr, x, y, r, n):
             """Avatar n : silhouette (tant qu'il n'y a pas de nom) ou initiale pour le premier, sinon un animal."""
             couleur, signe = AVATARS[n]
             nom = nom_valide(self.nom.get_text())
@@ -538,12 +538,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             lay = PangoCairo.create_layout(cr); police = Pango.FontDescription("Sans Bold")
             police.set_absolute_size(r * 1.0 * Pango.SCALE); lay.set_font_description(police)
             lay.set_text(signe, -1); tw, th = lay.get_pixel_size()
-            if relief:       # la lettre ou l'animal ressort de la face : son épaisseur dépasse à gauche
-                cr.push_group(); cr.move_to(x - tw / 2, y - th / 2); PangoCairo.show_layout(cr, lay)
-                forme = cr.pop_group()
-                for k in range(6, 0, -1):
-                    cr.save(); cr.translate(-k * r * .014, k * r * .008)
-                    cr.set_source_rgba(0, 0, 0, .12); cr.mask(forme); cr.restore()
             cr.set_source_rgb(1, 1, 1); cr.move_to(x - tw / 2, y - th / 2); PangoCairo.show_layout(cr, lay)
 
         def dessiner_avatar(self, zone, cr, n):

@@ -324,17 +324,16 @@ def dessiner_jeton(cr, w, h, face, p=1.0, tour=1.0):
     pas = 28
     for i in range(pas):                                  # la tranche, de la face cachée vers la face visible
         k = i / pas
-        ovale(derriere + (devant - derriere) * k, R); cr.set_source_rgb(.07, .42 + .14 * k, .40 + .13 * k); cr.fill()
+        ovale(derriere + (devant - derriere) * k, R); cr.set_source_rgb(.07, .42 + .06 * k, .40 + .06 * k); cr.fill()
     ovale(devant, R); cr.set_source_rgb(*TURQUOISE); cr.fill()
-    cr.save(); ovale(devant, R * .86); cr.clip()
+    cr.save(); ovale(devant, R * .86); cr.clip()          # l'avatar est à plat sur la face et tourne avec elle
     if co < 0:                                            # le dos, sans rien dessus
         cr.set_source_rgb(.35, .84, .78); cr.paint()
     else:
-        visible = _borne((co - .12) / .3)                 # de profil, l'avatar s'efface au lieu de s'écraser
-        if visible > 0:
-            cr.translate(devant, cy); cr.scale(largeur, 1)
-            cr.push_group(); face(cr, 0, 0, R * .86); cr.pop_group_to_source(); cr.paint_with_alpha(visible)
+        # dessiné à plat puis tourné d'un bloc : sinon la lettre se décale quand la face est de biais
+        cote = int(2 * R * .86) + 4
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, cote * 2, cote * 2)
+        plat = cairo.Context(image); plat.scale(2, 2); face(plat, cote / 2, cote / 2, R * .86)
+        cr.translate(devant, cy); cr.scale(largeur * .5, .5)
+        cr.set_source_surface(image, -cote, -cote); cr.paint()
     cr.restore()
-    ombrage = .30 * (1 - largeur)                         # la face s'assombrit en se détournant
-    if ombrage > 0:
-        ovale(devant, R); cr.set_source_rgba(0, .12, .12, ombrage); cr.fill()
