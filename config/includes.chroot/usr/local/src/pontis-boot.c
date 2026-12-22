@@ -53,7 +53,6 @@ static float p_logf(float x) {
 #define sinf p_sinf
 #define cosf(x) p_sinf((x) + 1.5707963f)
 #define expf p_expf
-#define exp(x) p_expf((float)(x))
 #define powf(a, b) ((a) <= 0 ? 0.f : p_expf((b)*p_logf(a)))
 #define hypotf(a, b) sqrtf((a)*(a) + (b)*(b))
 
@@ -111,7 +110,6 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image_efi, EFI_SYSTEM_TABLE *st) {
     int L = gop->Mode->Info->HorizontalResolution, H = gop->Mode->Info->VerticalResolution;
     int reduit = L > 1440 ? 2 : 1, l = L/reduit, h = H/reduit;     /* grand écran : dessin à moitié */
     grain = (Grain *)grains_data;
-    preparer_angles();
     for (int i = 0; i <= 4096; i++) lut[i] = 1 - expf(-1.5f*i/512);
     Image *im = creer(l, h);
     uint32_t *px = malloc((size_t)l*h*4), *grand = reduit > 1 ? p_calloc((size_t)L*H, 4) : 0;

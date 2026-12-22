@@ -27,13 +27,13 @@ if (Plymouth.GetMode() == "shutdown" || Plymouth.GetMode() == "reboot") {
   tic = 0;
   affichee = 0;
   images = [];
+  for (i = 0; i < 144; i++) images[i] = montrer("c" + i + ".png", 720, 400);   # tout d'avance : sans clignotement
   fun avancer() {
     tic++;
     n = Math.Int(tic * 3 / 5);          # 50 rafraîchissements et 30 images par seconde
     if (n > 143) n = 72 + (n - 72) % 72;
     if (n == affichee) return;
     affichee = n;
-    if (!images[n]) images[n] = montrer("c" + n + ".png", 720, 400);
     poser(images[n]);
   }
   Plymouth.SetRefreshFunction(avancer);

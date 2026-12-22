@@ -10,8 +10,8 @@ efivars=${PONTIS_EFIVARS:-/sys/firmware/efi/efivars}
 # Pontis Boot a déjà joué l'animation avant Linux : on ne la rejoue pas
 ls "$efivars"/PontisJoue-* >/dev/null 2>&1 && exit 0
 
-vitesse=1                                   # environ 12 secondes
-[ -e "$repere" ] && vitesse=1.2             # environ 10 secondes
+vitesse=1                                   # environ 8 secondes
+[ -e "$repere" ] && vitesse=1.2             # environ 6 secondes et demie
 # sans écran graphique ou sans moteur, on ne retarde pas le démarrage
 ls "$ecrans"/card* >/dev/null 2>&1 && [ -x "$moteur" ] || exit 0
 

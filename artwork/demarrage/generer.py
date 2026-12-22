@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prépare l'animation de démarrage de Pontis OS : un point explose, les grains forment une sphère, puis le P.
+"""Prépare l'animation de démarrage de Pontis OS : un point explose, puis les grains tournent et forment le P.
 
     python3 artwork/demarrage/generer.py
 

@@ -26,9 +26,9 @@
 
 #define N 40000
 #define Z 2.25f                 /* unités de la scène -> pixels en 1920x1200 */
-#define DUREE 12.0f
+#define DUREE 7.8f
 #define DEPART .35f
-#define LOGO_A 8.2f
+#define LOGO_A 3.9f             /* à partir de là : le P devient blanc, puis net */
 #define FILS_MAX 8
 
 typedef struct { float but[2], a, d, g[3], teinte, eclat, retard, nuage[3], vitesse, fil[3], lg; } Grain;
@@ -36,7 +36,6 @@ typedef struct { float x, y, lum; } Point;
 
 static const float TURQ[3] = {46/255.f, 196/255.f, 182/255.f};
 static Grain *grain;
-static float angles[20001];
 
 static float borne(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 static float doux(float x) { x = borne(x); return x*x*x*(x*(6*x-15)+10); }
@@ -48,21 +47,18 @@ static void courant(float px, float py, float t, float f, float *a, float *b) {
     *b = cosf(1.5f*x-1.1f*t) + .6f*cosf(2.6f*x+y+1.7f*t);
 }
 
-static float angle(float t) {
-    float i = borne(t/20) * 20000;
-    int k = (int)i;
-    if (k >= 20000) return angles[20000];
-    return angles[k] + (angles[k+1]-angles[k]) * (i-k);
+/* direction d'un point (atan2), sans bibliothèque, à 0,005 radian près */
+static float direction(float y, float x) {
+    float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    float z = (ax > ay ? ay/(ax + 1e-9f) : ax/(ay + 1e-9f));
+    float d = z*(.7853982f + .273f*(1-z));
+    if (ay > ax) d = 1.5707963f - d;
+    if (x < 0) d = 3.1415927f - d;
+    return y < 0 ? -d : d;
 }
 
-static void preparer_angles(void) {
-    double somme = 0;
-    for (int i = 0; i <= 20000; i++) {
-        double t = i*.001, d = t - DEPART > 0 ? t - DEPART : 0;
-        somme += (.95 + 1.5*exp(-.9*d)) * .001;
-        angles[i] = (float)somme;
-    }
-}
+/* le même angle, ramené entre -pi et pi */
+static float tour(float a) { float k = a*.15915494f; return a - 6.2831853f*(float)(int)(k + (k < 0 ? -.5f : .5f)); }
 
 /* position (coordonnées de scène, centrées) et lumière de chaque grain à l'instant t */
 static void grains(float t, Point *sortie) {
@@ -75,9 +71,6 @@ static void grains(float t, Point *sortie) {
     float moyen = somme/N, rond = fminf(1, moyen/.25f);
     float w = .16f*x*x/(1+.35f*x), cw = cosf(w), sw = sinf(w);
     float lum0 = fminf(4.8f, .003f + 5.2f*powf(moyen, 1.55f)) * borne(x/.15f);
-    float a = angle(t), inc = -.3f + .28f*sinf(.42f*t+2.6f);
-    float ca = cosf(a), sa = sinf(a), ci = cosf(inc), si = sinf(inc);
-    float respire = 1.04f + .045f*sinf(1.3f*(t-DEPART));
 
     for (int n = 0; n < N; n++) {
         const Grain *q = &grain[n];
@@ -91,40 +84,26 @@ static void grains(float t, Point *sortie) {
         float lum = lum0 * borne((440-pz)/90);
         pz = fminf(pz, 430);
 
-        /* la sphère */
-        float coeur = .12f + .88f*powf(q->a, .75f), sx, sy, sz;
-        if (q->d < .5f) {
-            float n_ = sqrtf(q->g[0]*q->g[0] + q->g[1]*q->g[1] + q->g[2]*q->g[2]);
-            float r = (160 + 9*q->g[0]) * respire / n_;
-            sx = q->g[0]*r; sy = q->g[1]*r; sz = q->g[2]*r;
-        } else {
-            float r = 158*q->lg*coeur*respire, ep = .03f + .09f*coeur;
-            sx = (q->fil[0] + q->g[0]*ep)*r; sy = (q->fil[1] + q->g[1]*ep)*r; sz = (q->fil[2] + q->g[2]*ep)*r;
-            courant(sx + .6f*sz, sy, 1.2f*t, .022f, &f0, &f1);
-            float m = 15*r/158;
-            sx += f0*m; sy += f1*m; sz += .5f*f0*m;
+        /* puis tout tourne et devient le P */
+        float k = 620/(620-pz), fond = fminf(1.15f, fmaxf(.2f, .35f + .65f*(pz/190+1)/2*1.3f));
+        float ex = rx*k, ey = ry*k, tx = q->but[0]-960, ty = q->but[1]-600;
+        float loin = fminf(1, sqrtf(q->nuage[0]*q->nuage[0] + q->nuage[1]*q->nuage[1])/500);
+        float kp = doux((x - 1.5f - .9f*q->retard - .5f*loin)/3.0f);
+        float l = fmaxf(fond*lum, 3.0f*doux((x-.7f)/1.1f))*(x > 0);    /* jamais éteint en route */
+        if (kp > 0) {
+            /* chaque grain descend en spirale vers sa place : un tour et plus, tous dans le même sens */
+            float depart = direction(q->nuage[1], q->nuage[0]) + w;
+            float th0 = depart + tour(direction(ey, ex) - depart);
+            float fin = depart + tour(direction(ty, tx) - depart) + 6.2831853f;
+            float r0 = sqrtf(ex*ex + ey*ey), r1 = sqrtf(tx*tx + ty*ty);
+            float th = th0 + (fin-th0)*kp, r = r0 + (r1-r0)*doux(kp);
+            ex = r*cosf(th); ey = r*sinf(th);
+            float vif = doux(kp*2.5f);
+            l = l*(1-vif) + (3.2f - 2.2f*doux((kp-.35f)/.6f))*vif;    /* la lumière baisse quand les grains se serrent */
         }
-
-        /* de l'une à l'autre, dans le repère qui tourne */
-        float e = doux((x - 1.7f - 1.3f*q->retard)/3.3f);
-        float y1 = ry*ci + pz*si, z1 = -ry*si + pz*ci;
-        float x2 = rx*ca - z1*sa, z2 = rx*sa + z1*ca;
-        float mx = x2 + (sx-x2)*e, my = y1 + (sy-y1)*e, mz = z2 + (sz-z2)*e;
-        float x3 = mx*ca + mz*sa, z3 = -mx*sa + mz*ca;
-        float y4 = my*ci - z3*si, z4 = fminf(my*si + z3*ci, 430);
-
-        /* caméra */
-        float k = 620/(620-z4), fond = fminf(1.15f, fmaxf(.2f, .35f + .65f*(z4/190+1)/2*1.3f));
-        float ex = x3*k, ey = y4*k;
-        float l = fond*(lum*(1-e) + (q->d < .5f ? .9f : 1.15f)*e) * (x > 0);
-
-        /* puis chaque grain rejoint sa place dans le P */
-        float kp = doux((t - LOGO_A - 1.4f*(q->d < .5f ? .12f+.35f*q->a : .3f*(1-coeur)))/1.7f);
-        float vx = ex + (q->but[0]-960-ex)*kp, vy = ey + (q->but[1]-600-ey)*kp;
-        float vr = 1.9f*kp*(1-kp), cv = cosf(vr), sv = sinf(vr);
-        sortie[n].x = (vx*cv - vy*sv)*Z;
-        sortie[n].y = (vx*sv + vy*cv)*Z;
-        sortie[n].lum = fmaxf(l, kp);
+        sortie[n].x = ex*Z;
+        sortie[n].y = ey*Z;
+        sortie[n].lum = l;
     }
     free(g);
 }
@@ -480,7 +459,6 @@ int main(int argc, char **argv) {
     FILE *f = fopen(argv[1], "rb");
     if (!f || fread(grain, sizeof(Grain), N, f) != N) { fprintf(stderr, "pontis-demarrage : %s illisible\n", argv[1]); return 1; }
     fclose(f);
-    preparer_angles();
     for (int i = 0; i <= 4096; i++) lut[i] = 1 - expf(-1.5f*i/512);
     if (argc == 7 && !strcmp(argv[2], "--image")) {
         int l = atoi(argv[4]), h = atoi(argv[5]);
