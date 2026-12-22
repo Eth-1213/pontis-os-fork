@@ -16,19 +16,28 @@ finish() {
 }
 trap finish EXIT
 test "$(dpkg --print-architecture)" = arm64
-# Le réseau peut arriver après le script : on attend que les noms se résolvent, puis on
+# Le réseau peut arriver après le script : on attend un peu que les noms se résolvent, puis on
 # essaie un DNS public (cette machine est jetable) quand celui fourni par le Mac ne répond pas.
-resout() { getent ahosts deb.debian.org >/dev/null 2>&1; }
+resout() { timeout 3 getent ahosts deb.debian.org >/dev/null 2>&1; }
 attendre() { for _ in $(seq "$1"); do resout && return 0; sleep 2; done; return 1; }
+diagnostic() { ip -brief address || true; ip route || true; cat /etc/resolv.conf || true; }
 echo "Connexion à Internet" > phase
-if ! attendre 45; then
+diagnostic
+if ! attendre 10; then
     echo "Le DNS du Mac ne répond pas, essai avec un DNS public."
+    echo "Essai avec un autre DNS" > phase
+    systemctl stop systemd-resolved-varlink.socket systemd-resolved-monitor.socket systemd-resolved 2>/dev/null || true
     rm -f /etc/resolv.conf
     printf 'nameserver 9.9.9.9\nnameserver 1.1.1.1\n' > /etc/resolv.conf
-    if ! attendre 15; then
-        echo "ÉCHEC : la machine Linux n'a pas accès à Internet (VPN, pare-feu ou filtre sur le Mac ?)."
-        ip -brief address || true
-        ip route || true
+    if ! attendre 8; then
+        if ip -4 route show default | grep -q .; then
+            message="Linux est relié au Mac mais pas à Internet. Coupe le VPN ou le filtre réseau, puis réessaie."
+        else
+            message="Linux n’a reçu aucune adresse réseau du Mac. Vérifie le pare-feu et le VPN, puis réessaie."
+        fi
+        echo "ÉCHEC : $message"
+        echo "$message" > erreur
+        diagnostic
         exit 1
     fi
 fi

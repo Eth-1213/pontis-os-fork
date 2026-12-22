@@ -61,7 +61,9 @@ import Virtualization
                     if Date().timeIntervalSince(start) > 10800 { throw Failure("La construction a dépassé trois heures.") }
                 }
                 try Task.checkCancellation()
-                guard read("result") == "0" else { throw Failure("Construction interrompue. Consulte le journal pour les détails.") }
+                guard read("result") == "0" else {
+                    throw Failure(read("erreur") ?? "Construction interrompue. Consulte le journal pour les détails.")
+                }
                 iso = try await Engine.verify(output)
                 phase = "Image ARM64 vérifiée"
             } catch {
