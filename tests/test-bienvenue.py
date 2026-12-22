@@ -55,10 +55,10 @@ fen.montrer(b.ETAPES.index("Conditions")); assert fen.suite.get_label() == "Zust
 fen.choisir_langue("es"); assert fen.retour.get_label() == "Atrás" and fen.suite.get_label() == "Aceptar"
 assert fen.lignes_region[0][0].get_child().get_text() == "Francia" and fen.lignes_region[12][0].get_child().get_text() == "Estados Unidos"
 fen.choisir_langue("fr"); fen.montrer(0)
-fen.depart = None; assert fen.etiquette_accueil() == "Continuer"
+fen.depart = None; assert fen.etiquette_accueil() == "Continue"      # on commence par « hello »
 import time as _t; fen.depart = _t.monotonic() - 3.7 * 1.0
-fen.depart = __import__("gi").repository.GLib.get_monotonic_time() / 1e6 - 4.0    # 2e mot : hello
-assert fen.etiquette_accueil() == "Continue"
+fen.depart = __import__("gi").repository.GLib.get_monotonic_time() / 1e6 - 4.0    # 2e mot : bonjour
+assert fen.etiquette_accueil() == "Continuer"
 fen.choisir_langue("en"); fen.montrer(0)
 # profil : « Continuer » attend un nom ; le mot de passe se déplie dans la ligne du réseau choisi
 fen.montrer(b.ETAPES.index("Profil")); assert not fen.suite.get_sensitive()
