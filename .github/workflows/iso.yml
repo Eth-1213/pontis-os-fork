@@ -2,7 +2,7 @@ name: Build the ISO
 on:
   push:
     branches: [main]
-    paths: [build.sh, tools/pulsar-package, "config/**", "artwork/**", .github/workflows/iso.yml]
+    paths: [build.sh, tools/pulsar-package, tools/pontis-boot, "config/**", "artwork/**", .github/workflows/iso.yml]
   workflow_dispatch:
     inputs:
       publish:

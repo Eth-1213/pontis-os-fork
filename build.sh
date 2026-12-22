@@ -44,9 +44,15 @@ done
 printf '\nset timeout_style=hidden\nset timeout=1\n' >> config/bootloaders/grub-pc/config.cfg
 sed -i '/^insmod play$/d; /^play /d' config/bootloaders/grub-pc/config.cfg      # no beep
 sed -i 's/^timeout 0$/timeout 10/' config/bootloaders/isolinux/isolinux.cfg    # BIOS: 1 s, not forever
+# Pontis Boot: our own UEFI program, plays the animation before Linux (hidden GRUB starts it).
+apt-get install -y clang lld gnu-efi
+efi_arch=x86_64; [[ "$arch" == arm64 ]] && efi_arch=aarch64
+bash "$SRC/tools/pontis-boot" config/includes.binary/boot/pontis/boot.efi "$efi_arch"
+install -Dm644 config/includes.binary/boot/pontis/boot.efi config/includes.chroot/boot/pontis/boot.efi
+sed -i '1i if [ "$grub_platform" = efi -a "$lockdown" != y -a -e /boot/pontis/boot.efi ]; then\n  insmod chain\n  chainloader /boot/pontis/boot.efi live\n  boot\nfi' config/bootloaders/grub-pc/config.cfg
 # Coming from Windows, execute permissions and line endings can be lost.
-find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' ! -name '*.bin' ! -name '*.deb' -exec sed -i 's/\r$//' {} +
-chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
+find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' ! -name '*.bin' ! -name '*.efi' ! -name '*.deb' -exec sed -i 's/\r$//' {} +
+chmod 755 config/hooks/normal/*.chroot config/includes.chroot/etc/grub.d/* config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
 lb build
 iso=$(ls ./*.iso | head -n1)
 cp "$iso" "$SRC/out/pontis-os-$arch.iso"

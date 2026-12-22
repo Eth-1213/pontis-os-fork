@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Animation de démarrage : le moteur compile et dessine, le lanceur choisit la bonne version.
 Nécessite gcc et les en-têtes du noyau ; aucun écran."""
-import os, pathlib, subprocess, tempfile
+import os, pathlib, shutil, subprocess, tempfile
 
 R = pathlib.Path(__file__).resolve().parents[1]
 I = R / "config/includes.chroot"
@@ -30,12 +30,22 @@ assert max(p[:640 * 3 * 20]) == 0
 (d / "dri").mkdir()
 (d / "bin").mkdir(); (d / "bin/plymouth").write_text("#!/bin/sh\n"); (d / "bin/plymouth").chmod(0o755)
 env = dict(os.environ, PATH=f"{d / 'bin'}:{os.environ['PATH']}", PONTIS_GRAINS=str(grains),
-           PONTIS_MOTEUR=str(d / "faux"), PONTIS_REPERE=str(d / "etat/vu"), PONTIS_ECRANS=str(d / "dri"))
+           PONTIS_MOTEUR=str(d / "faux"), PONTIS_EFIVARS=str(d / "efivars"), PONTIS_REPERE=str(d / "etat/vu"), PONTIS_ECRANS=str(d / "dri"))
 lancer = lambda: subprocess.run([I / "usr/local/bin/pontis-demarrage"], env=env, check=True)
 lancer(); assert not (d / "vitesses").exists()
 (d / "dri/card0").touch()
 lancer(); lancer()
 assert (d / "vitesses").read_text().split() == ["1", "1.2"]
+
+(d / "efivars").mkdir(); (d / "efivars/PontisJoue-x").touch()
+lancer(); assert len((d / "vitesses").read_text().split()) == 2   # déjà jouée par Pontis Boot
+
+arch = os.uname().machine          # les en-têtes de gnu-efi n'existent que pour la machine courante
+if shutil.which("clang") and shutil.which("lld-link") and pathlib.Path(f"/usr/include/efi/{arch}").is_dir():
+    subprocess.run(["bash", R / "tools/pontis-boot", d / "boot.efi", arch], check=True)
+    assert (d / "boot.efi").read_bytes()[:2] == b"MZ"
+else:
+    print("démarrage : Pontis Boot non compilé (clang, lld ou gnu-efi absent)")
 
 theme = I / "usr/share/plymouth/themes/pontis"
 assert 'Image("logo.png")' in (theme / "pontis.script").read_text() and (theme / "logo.png").is_file()

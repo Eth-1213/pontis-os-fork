@@ -6,6 +6,8 @@
  *   pontis-demarrage GRAINS --image T L H SORTIE.ppm      calcule l'instant T, pour vérifier
  *
  * GRAINS vient de artwork/demarrage/generer.py. */
+/* Pontis Boot (pontis-boot.c) reprend le dessin sans Linux : il fournit ses propres outils. */
+#ifndef PONTIS_UEFI
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
 #include <errno.h>
@@ -20,6 +22,7 @@
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
+#endif
 
 #define N 40000
 #define Z 2.25f                 /* unités de la scène -> pixels en 1920x1200 */
@@ -363,6 +366,7 @@ static void image(Image *im, float t, float vitesse, uint32_t *sortie, int pas_l
     for (int i = 1; i < im->fils; i++) pthread_join(fil[i], NULL);
 }
 
+#ifndef PONTIS_UEFI
 /* --- l'écran (KMS) -------------------------------------------------------------------- */
 typedef struct { uint32_t fb, pas; uint32_t *px; } Tampon;
 
@@ -496,3 +500,4 @@ int main(int argc, char **argv) {
     float v = argc > 2 ? (float)atof(argv[2]) : 1;
     return jouer(v >= .5f && v <= 4 ? v : 1);
 }
+#endif

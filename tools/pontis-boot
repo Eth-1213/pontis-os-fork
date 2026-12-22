@@ -1,0 +1,18 @@
+#!/bin/bash
+# Compile Pontis Boot (programme UEFI). Usage : tools/pontis-boot SORTIE.efi [x86_64|aarch64]
+# Nécessite clang, lld et les en-têtes de gnu-efi.
+set -euo pipefail
+src="$(cd "$(dirname "$0")/.." && pwd)/config/includes.chroot"
+arch=${2:-$(uname -m)}
+case "$arch" in
+  x86_64) options=(-mno-red-zone) ;;
+  aarch64) options=() ;;
+  *) echo "architecture inconnue : $arch" >&2; exit 2 ;;
+esac
+mkdir -p "$(dirname "$1")"
+clang --target="$arch-unknown-windows" -O3 -ffast-math -fno-math-errno -ffreestanding -fshort-wchar \
+  -mno-stack-arg-probe -Wall -Wno-unused-function -Wno-macro-redefined "${options[@]}" \
+  -isystem /usr/include/efi -isystem "/usr/include/efi/$arch" \
+  -DGRAINS="\"$src/usr/local/share/pontis/demarrage/grains.bin\"" \
+  -nostdlib -fuse-ld=lld -Wl,-entry:efi_main -Wl,-subsystem:efi_application \
+  -o "$1" "$src/usr/local/src/pontis-boot.c"

@@ -6,6 +6,10 @@ moteur=${PONTIS_MOTEUR:-/usr/local/lib/pontis/moteur-demarrage}
 repere=${PONTIS_REPERE:-/var/lib/pontis/demarrage-vu}
 ecrans=${PONTIS_ECRANS:-/dev/dri}
 
+efivars=${PONTIS_EFIVARS:-/sys/firmware/efi/efivars}
+# Pontis Boot a déjà joué l'animation avant Linux : on ne la rejoue pas
+ls "$efivars"/PontisJoue-* >/dev/null 2>&1 && exit 0
+
 vitesse=1                                   # environ 12 secondes
 [ -e "$repere" ] && vitesse=1.2             # environ 10 secondes
 # sans écran graphique ou sans moteur, on ne retarde pas le démarrage

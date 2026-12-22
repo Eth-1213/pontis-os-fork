@@ -1,15 +1,12 @@
-# Plymouth ne montre qu'un écran noir : l'animation est jouée ensuite par pontis-demarrage.
-# À l'arrêt et au redémarrage, le P reste affiché.
+# Le P pendant que Linux démarre (la fin de l'animation jouée par Pontis Boot), à l'arrêt et au redémarrage.
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
-if (Plymouth.GetMode() == "shutdown" || Plymouth.GetMode() == "reboot") {
-  image = Image("logo.png");
-  echelle = Math.Min(Window.GetWidth() / 1920, Window.GetHeight() / 1200);
-  image = image.Scale(image.GetWidth() * echelle, image.GetHeight() * echelle);
-  logo = Sprite(image);
-  logo.SetPosition(Window.GetWidth() / 2 - image.GetWidth() / 2, Window.GetHeight() / 2 - image.GetHeight() / 2, 1);
-}
+image = Image("logo.png");
+echelle = Math.Min(Window.GetWidth() / 1920, Window.GetHeight() / 1200);
+image = image.Scale(image.GetWidth() * echelle, image.GetHeight() * echelle);
+logo = Sprite(image);
+logo.SetPosition(Window.GetWidth() / 2 - image.GetWidth() / 2, Window.GetHeight() / 2 - image.GetHeight() / 2, 1);
 
 message = Sprite();
 fun mot_de_passe(invite, n) {
