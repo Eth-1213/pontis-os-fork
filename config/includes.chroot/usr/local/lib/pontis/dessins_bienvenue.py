@@ -1,4 +1,4 @@
-"""Dessins cairo de l'assistant de bienvenue : roue des langues, globe à points, symbole Wi-Fi en tubes, jeton du profil.
+"""Dessins cairo de l'assistant de bienvenue : orbite des langues, globe à points, symbole Wi-Fi en tubes, jeton du profil.
 
 Chaque fonction `dessiner_*` ne dépend que de ses arguments : `p` (0 → 1) est l'avancement de
 l'animation d'ouverture, 1 = image fixe.
@@ -86,7 +86,7 @@ SALUTATIONS = {"fr": "Bonjour", "en": "Hello", "de": "Hallo", "es": "Hola", "it"
 TEINTES = (TURQUOISE, NUIT, (.925, .44, .353))
 
 
-def _bulle(cr, mot, couleur, queue):
+def _trace_bulle(cr, mot, couleur, queue):
     """Bulle centrée en (0, 0), 148×64, avec sa queue et son ombre douce (aucun contour)."""
     from gi.repository import Pango, PangoCairo
 
@@ -115,25 +115,72 @@ def _bulle(cr, mot, couleur, queue):
     cr.set_source_rgb(1, 1, 1); cr.move_to(-large / 2, -haut / 2); PangoCairo.show_layout(cr, mise)
 
 
+OUVERTURE_LANGUES = 1.15      # durée (s) de l'ouverture de la page Langue
+
+
+def _borne(x):
+    return max(0.0, min(1.0, x))
+
+
+def _sortie(x):
+    return 1 - (1 - _borne(x)) ** 3
+
+
+def _elan(x, force):
+    """De 0 à 1 en dépassant un peu l'arrivée."""
+    x = _borne(x) - 1
+    return 1 + x * x * ((force + 1) * x + force)
+
+
+def place_langue(r):
+    """(x, y, échelle, opacité) d'une bulle à `r` crans de la langue choisie, dans un carré de 206 unités.
+    Devant en bas, les voisines en haut de chaque côté ; en tournant elles s'écartent et rétrécissent
+    pour se contourner sans jamais se toucher."""
+    u, cote = abs(r), -1 if r < 0 else 1
+    if u <= 1:
+        arrondi = math.sin(math.pi * u)
+        return (cote * (58 * u + 20 * arrondi), 44 - 88 * u, .96 - .44 * u - .19 * arrondi, 1 - .4 * u)
+    v = min(1, u - 1)     # au-delà de la voisine : part derrière et s'efface
+    return (cote * 58 * (1 - .45 * v), -44 - 30 * v, .52 - .2 * v, .6 * max(0, 1 - 1.6 * v))
+
+
+def _bulle(cr, code, indice, x, y, echelle, opacite):
+    if opacite <= .01 or echelle <= .02:
+        return
+    cr.save(); cr.translate(x, y); cr.scale(echelle, echelle)
+    cr.push_group()
+    _trace_bulle(cr, SALUTATIONS.get(code, code), TEINTES[indice % 3], -1 if indice % 2 else 1)
+    cr.pop_group_to_source(); cr.paint_with_alpha(min(1, opacite)); cr.restore()
+
+
 def dessiner_langues(cr, w, h, codes, position, p=1.0):
-    """Roue verticale : la langue d'indice `position` (réel) est devant, les voisines s'effacent au-dessus
-    et au-dessous. `p` : fondu d'ouverture."""
-    n = len(codes); k = min(w, h) / 206
-    visibles = []
-    for i, code in enumerate(codes):
-        d = (i - position + n / 2) % n - n / 2
-        loin = abs(d)
-        if loin < 2:
-            visibles.append((loin, d, i, code))
-    for loin, d, i, code in sorted(visibles, reverse=True):     # les plus éloignées d'abord
-        pres, apres = min(loin, 1), max(0, loin - 1)
-        y = math.copysign(62 * pres + 24 * apres, d)
-        echelle = 1 - .42 * pres - .1 * apres
-        opacite = (1 - .5 * pres) * (1 - apres) * doux(p * 2.5)
-        cr.save(); cr.translate(w / 2, h / 2 - 6 * k + y * k); cr.scale(k * echelle, k * echelle)
-        cr.push_group()
-        _bulle(cr, SALUTATIONS.get(code, code), TEINTES[i % 3], -1 if i % 2 else 1)
-        cr.pop_group_to_source(); cr.paint_with_alpha(opacite); cr.restore()
+    """Orbite des langues : celle d'indice `position` (réel) est devant. `p` < 1 : ouverture, la bulle
+    choisie apparaît au centre puis les deux voisines en jaillissent."""
+    n = len(codes)
+    cr.save(); cr.translate(w / 2, h / 2); cr.scale(min(w, h) / 206, min(w, h) / 206)
+    if p < 1:
+        t, devant = p * OUVERTURE_LANGUES, int(round(position)) % n
+        _, bas, taille, _ = place_langue(0)
+        for r, delai in ((-1, .5), (1, .6)):
+            x, y, s, a = place_langue(r)
+            u = (t - delai) / .55
+            if u > 0:
+                k, i = _elan(u, 1.1), (devant + r) % n
+                _bulle(cr, codes[i], i, x * k, (bas - 12) + (y - bas + 12) * k,
+                       s * (.3 + .7 * _borne(u * 1.5)), a * _borne(u * 1.6))
+        u = t / .55
+        serre = 1 - .1 * math.sin(math.pi * _borne((t - .45) / .3))
+        _bulle(cr, codes[devant], devant, 0, bas * _sortie((t - .45) / .5), taille * _elan(u, 1.6) * serre,
+               _borne(u * 3))
+    else:
+        visibles = []
+        for i, code in enumerate(codes):
+            r = (i - position + n / 2) % n - n / 2
+            if abs(r) < 2:
+                visibles.append((abs(r), r, i, code))
+        for _, r, i, code in sorted(visibles, reverse=True):     # les plus éloignées d'abord
+            _bulle(cr, code, i, *place_langue(r))
+    cr.restore()
 
 
 def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0):

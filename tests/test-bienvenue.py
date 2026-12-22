@@ -82,6 +82,15 @@ fen.jouer_page = joue.append
 fen.choisir_langue("ja"); assert fen.roue_cible % len(tr.LANGUES) == [c for _, c in tr.LANGUES].index("ja") and not fen.roue_intro
 assert joue == []
 fen.montrer(b.ETAPES.index("Région")); assert joue == ["p_region"]
+# aucune bulle ne touche le bord de sa zone, ni à l'ouverture ni en tournant
+import cairo, dessins_bienvenue
+codes = [c for _, c in tr.LANGUES]
+for position, p in [(1, k / 40) for k in range(41)] + [(k / 20, 1) for k in range(20 * len(codes))]:
+    zone = cairo.ImageSurface(cairo.FORMAT_ARGB32, 206, 206)
+    dessins_bienvenue.dessiner_langues(cairo.Context(zone), 206, 206, codes, position, p); zone.flush()
+    octets, pas = bytes(zone.get_data()), zone.get_stride()
+    bords = octets[3:206 * 4:4] + octets[pas * 205 + 3:pas * 205 + 206 * 4:4] + octets[3::pas] + octets[205 * 4 + 3::pas]
+    assert max(bords) < 12, (position, p, max(bords))
 # les choix sont enregistrés seulement à la fin
 fen.langue, fen.region, fen.avatar = "de", "CH", 2; fen.nom.set_text("  Ada \x07 Lovelace  ")
 assert not (d / "x" / "locale.conf").exists()
