@@ -20,7 +20,7 @@ def image(t, l=640, h=400):
     return brut
 
 assert max(image(0)) == 0                                   # départ : écran noir
-boule = image(5.8); assert 2 < sum(boule) / len(boule) < 40  # la sphère
+milieu = image(3.0); assert 2 < sum(milieu) / len(milieu) < 60  # les grains qui se rassemblent
 p = image(12); blanc = sum(1 for o in p[::3] if o == 255)
 assert 0.005 < blanc / (640 * 400) < 0.05                    # le P, blanc, au centre
 assert max(p[:640 * 3 * 20]) == 0
@@ -52,4 +52,12 @@ assert '"logo.png"' in (theme / "pontis.script").read_text() and (theme / "logo.
 assert all((theme / f"c{i}.png").is_file() for i in range(144))     # écran de chargement
 assert "Before=display-manager.service" in (I / "etc/systemd/system/pontis-demarrage.service").read_text()
 assert "! -name '*.bin'" in (R / "build.sh").read_text()      # la conversion des fins de ligne épargne les grains
+# page de connexion : thème choisi, images de l'ouverture au complet et transparentes à la fin
+T = I / "usr/share/sddm/themes/pontis"
+assert "Current=pontis" in (I / "etc/sddm.conf.d/zz-pontis.conf").read_text()
+qml = (T / "Main.qml").read_text()
+assert "sddm.login(" in qml and "nombre: 78" in qml and "labwc" in qml
+assert all((T / f"ouverture/o{i}.png").is_file() for i in range(78))
+assert (I / "usr/share/wallpapers/Pontis/pont.png").is_file()
+
 print("démarrage : ok")

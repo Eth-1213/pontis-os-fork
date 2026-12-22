@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Ouverture de la page de connexion : les grains jaillissent de la tête de la traînée,
+et la page apparaît du centre vers les bords. Écrit des images transparentes, posées
+par le thème SDDM sur la vraie page : elles ne dépendent ni du nom ni du fond. GPL-3.0."""
+from multiprocessing import Pool
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+import chargement as C
+
+THEME = C.RACINE / "config/includes.chroot/usr/share/sddm/themes/pontis"
+FOND = C.RACINE / "config/includes.chroot/usr/share/wallpapers/Pontis/pont.png"
+W, H, DUREE, IPS = C.W, C.H, 2.6, 30
+T0 = 6.2                                        # phase de la traînée au début
+R = np.random.default_rng(31)
+sm, cx, cy = C.smooth, C.cx, C.cy
+
+
+def cible_couleurs():
+    """La page, sans texte : les grains prennent ses couleurs en arrivant."""
+    im = Image.open(FOND).convert("RGB")
+    s = max(W/im.width, H/im.height)
+    im = im.resize((round(im.width*s), round(im.height*s)), Image.LANCZOS).crop((0, 0, W, H))
+    im = Image.blend(im, Image.new("RGB", (W, H), (0, 0, 0)), .28)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((440, 190, 840, 620), 30, fill=(255, 255, 255))
+    d.ellipse((580, 230, 700, 350), fill=(46, 196, 182))
+    d.rounded_rectangle((490, 520, 790, 574), 27, fill=(46, 196, 182))
+    return np.array(im, np.float32)/255
+
+
+PAGE = cible_couleurs()
+gx, gy = np.meshgrid(np.arange(280), np.arange(150))
+TX = ((gx + R.random(gx.shape))*W/280).ravel()
+TY = ((gy + R.random(gy.shape))*H/150).ravel()
+NG = TX.size
+rr, sw = R.random(NG), R.random(NG)
+loin = lambda x, y: np.clip(np.hypot(x-cx, y-cy)/760, 0, 1)
+D = loin(TX, TY)
+DEP = .03 + .40*D + .05*rr                      # départ de chaque grain, puis durée de son vol
+VOL = .20 + .22*D
+yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+bruit = np.array(Image.fromarray((R.random((20, 32))*255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32)/255
+QUAND = np.clip(.255 + .62*loin(xx, yy) + .04*(bruit-.5), 0, .9).astype(np.float32)
+
+
+def tete(u):
+    th = C.angle(T0 + u*DUREE) + np.pi*.5
+    x, y = np.cos(th)*232, np.sin(th)*232*.30
+    c, s = np.cos(-.24), np.sin(-.24)
+    return cx + x*c - y*s, cy + x*s + y*c + 8
+
+
+HX, HY = tete(DEP)
+SX, SY = HX + R.normal(0, 7, NG), HY + R.normal(0, 7, NG)
+TEINTE = C.col + (C.hot - C.col)*(sw > .86)[:, None]
+ARRIVEE = np.clip(PAGE[np.minimum(TY, H-1).astype(int), np.minimum(TX, W-1).astype(int)]*1.25 + .06, 0, 1)
+
+
+def grains(u):
+    buf = np.zeros((3, W*H))
+    for retard, poids in ((0, 1.0), (.005, .6), (.01, .35)):
+        q = u - retard
+        v = np.clip((q-DEP)/VOL, 0, 1)
+        f = .85*v + .15*sm(v)
+        d = np.hypot(SX-cx, SY-cy) + 1e-3
+        tour = np.sin(np.pi*f)*(10 + sw*30)
+        X = SX*(1-f) + TX*f - (SY-cy)/d*tour
+        Y = SY*(1-f) + TY*f + (SX-cx)/d*tour
+        vie = sm((q-DEP)/.06)*(1 - sm((q-DEP-VOL)/.1))
+        sel = vie > .01
+        m = sm((f-.62)/.38)[:, None]
+        c = (TEINTE*(1-m) + ARRIVEE*m)*(vie*poids*(.3 + .5*rr))[:, None]
+        for dx, dy, w in ((0, 0, 1), (1, 0, .6), (0, 1, .6), (1, 1, .35)):
+            C.splat(buf, X[sel]+dx, Y[sel]+dy, c[sel]*w)
+    couche = np.clip(np.moveaxis(buf.reshape(3, H, W), 0, 2), 0, 1).astype(np.float32)
+    halo = Image.fromarray((couche*255).astype(np.uint8)).resize((320, 200), Image.BOX)
+    halo = np.array(halo.filter(ImageFilter.GaussianBlur(3)).resize((W, H), Image.BILINEAR), np.float32)/255
+    return np.clip(couche + halo*.9*(1 - sm((u-.8)/.2)), 0, 1)
+
+
+def image(i):
+    u = i/(DUREE*IPS)
+    comete = C.frame(T0 + u*DUREE, sm(u/.4), 1 - sm((u-.42)/.2), 1 - sm((u-.08)/.3)).astype(np.float32)/255
+    dev = sm((u-QUAND+.015)/.13)[..., None]
+    g, fin = grains(u), sm((u-.93)/.07)
+    # image finale = couleur + page * passage
+    couleur = (1-fin)*(comete*(1-dev)*(1-g) + g)
+    passage = (1-fin)*dev*(1 - g.mean(2, keepdims=True)) + fin
+    alpha = np.clip(np.maximum(1-passage, couleur.max(2, keepdims=True)), 0, 1)
+    rgba = np.concatenate([np.clip(couleur/np.maximum(alpha, 1/255), 0, 1), alpha], 2)
+    im = Image.fromarray((rgba*255 + .5).astype(np.uint8), "RGBA").resize((960, 600), Image.LANCZOS)
+    im.quantize(256, method=Image.Quantize.FASTOCTREE).save(THEME / "ouverture" / f"o{i}.png", optimize=True)
+
+
+if __name__ == "__main__":
+    with Pool() as p:
+        p.map(image, range(int(DUREE*IPS)))

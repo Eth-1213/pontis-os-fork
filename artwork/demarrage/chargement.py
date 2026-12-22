@@ -27,12 +27,12 @@ dust=R.random(N)<.05
 col=np.array([46,196,182],np.float32)/255; hot=np.array([215,255,250],np.float32)/255
 def smooth(x): x=np.clip(x,0,1); return x*x*x*(x*(6*x-15)+10)
 def angle(t):                                # vitesse qui monte doucement puis reste régulière
-    u=max(0,t-1.1); ramp=2.0
-    s=u*u/(2*ramp) if u<ramp else u-ramp/2
+    u=np.maximum(0,t-1.1); ramp=2.0
+    s=np.where(u<ramp,u*u/(2*ramp),u-ramp/2)
     return 2*np.pi/2.4*s          # un tour en 2,4 s : la boucle est sans raccord
-def orbit(t):
+def orbit(t, gonflement=0.0):
     th=angle(t)-off+np.pi*.5
-    rx=232+n1*spread*np.where(dust,2.6,1); x=np.cos(th)*rx; y=np.sin(th)*rx*.30+n2*spread*.75*np.where(dust,2.6,1)
+    rx=232+n1*spread*np.where(dust,2.6,1); x=np.cos(th)*rx; y=np.sin(th)*rx*(.30+.16*gonflement)+n2*spread*.75*np.where(dust,2.6,1)
     c,s=np.cos(-.24),np.sin(-.24)
     return cx+x*c-y*s, cy+x*s+y*c+8, np.sin(th)
 def splat(buf,x,y,rgb):
@@ -46,11 +46,12 @@ def glow(layer):
     a=np.array(im.filter(ImageFilter.GaussianBlur(3)),np.float32)/255
     b=np.array(im.resize((W//4,H//4),Image.BOX).filter(ImageFilter.GaussianBlur(5)).resize((W,H),Image.BILINEAR),np.float32)/255
     return layer+a*.9+b*1.3
-def frame(t):
+def frame(t, gonflement=0.0, voile=1.0, p=1.0):
+    # voile : lumière restante de la traînée ; p : présence du P (utilisés par ouverture.py)
     back=np.zeros((3,W*H)); front=np.zeros((3,W*H))
     for sub,poids in ((0,.45),(.006,.33),(.012,.22)):          # flou de mouvement
         ti=t-sub
-        ox,oy,z=orbit(ti)
+        ox,oy,z=orbit(ti, gonflement)
         f=smooth((ti-1.1-retard)/1.25)
         # sortie du P en tourbillon
         swirl=np.sin(np.pi*f)*70
@@ -61,13 +62,13 @@ def frame(t):
         head=np.exp(-off*2.2)
         lum=(.10+.7*(1-tail)**2+.55*head)*(.45+.75*size)*born*poids
         lum*=1-.45*f*np.clip(-z,0,1)                             # derrière : plus sombre
-        lum*=1+.5*(1-f)
+        lum*=(1+.5*(1-f))*voile
         rgb=(col+(hot-col)*np.clip(head*1.2,0,1)[:,None])*lum[:,None]*1.15
         behind=(z<0)&(f>.5)
         splat(back,x[behind],y[behind],rgb[behind]); splat(front,x[~behind],y[~behind],rgb[~behind])
     back=glow(np.moveaxis(back.reshape(3,H,W),0,2).astype(np.float32))
     front=glow(np.moveaxis(front.reshape(3,H,W),0,2).astype(np.float32))
-    out=back*(1-M[...,None])+M[...,None]
+    out=back*(1-M[...,None]*p)+M[...,None]*p
     out=out+front*(1-np.clip(out,0,1)*.15)
     out=1-np.exp(-np.clip(out,0,None)*1.9)
     out=out/(1-np.exp(-1.9))
