@@ -112,7 +112,7 @@ def style_theme(sombre, accent):
 # ---------- interface ----------
 FOND = "/usr/share/wallpapers/Pontis/pont.png"
 # mots écrits à la main par l'assistant (alphabet latin : voir artwork/ecriture/)
-SALUTS = ["bonjour", "hello", "hola", "hallo", "ciao", "olá", "hej", "привет", "こんにちは", "你好", "안녕하세요", "مرحبا"]   # un mot par langue disponible (traductions_bienvenue.LANGUES)
+SALUTS = ["hello", "bonjour", "hola", "hallo", "ciao", "olá", "hej", "привет", "こんにちは", "你好", "안녕하세요", "مرحبا"]   # un mot par langue disponible (traductions_bienvenue.LANGUES)
 PERIODE_SALUT = 3.6   # secondes entre le début de deux mots
 
 
