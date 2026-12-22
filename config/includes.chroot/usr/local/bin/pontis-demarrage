@@ -1,0 +1,18 @@
+#!/bin/sh
+# Joue l'animation de démarrage, puis laisse la place à l'écran de connexion.
+# Version longue au premier démarrage (et en session live), courte ensuite.
+grains=${PONTIS_GRAINS:-/usr/local/share/pontis/demarrage/grains.bin}
+moteur=${PONTIS_MOTEUR:-/usr/local/lib/pontis/moteur-demarrage}
+repere=${PONTIS_REPERE:-/var/lib/pontis/demarrage-vu}
+ecrans=${PONTIS_ECRANS:-/dev/dri}
+
+vitesse=1                                   # environ 12 secondes
+[ -e "$repere" ] && vitesse=1.9             # environ 6 secondes
+# sans écran graphique ou sans moteur, on ne retarde pas le démarrage
+ls "$ecrans"/card* >/dev/null 2>&1 && [ -x "$moteur" ] || exit 0
+
+plymouth quit --retain-splash 2>/dev/null || true     # Plymouth libère l'écran sans l'effacer
+if timeout 30 "$moteur" "$grains" "$vitesse"; then
+  mkdir -p "$(dirname "$repere")" && : > "$repere"
+fi
+exit 0

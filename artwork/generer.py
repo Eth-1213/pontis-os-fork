@@ -56,12 +56,7 @@ for l, h in ((1920, 1080), (3840, 2160)):
     png(paysage(l, h, titre=False), W / f"contents/images/{l}x{h}.png", l, h)
 ecrire(W / "metadata.json", '{"KPlugin": {"Id": "Pontis", "Name": "Pontis", "License": "GPL-3.0"}}\n')
 
-# Démarrage : menu (ISO) et animation Plymouth
-ecrire(R / "artwork/splash.svg", paysage(800, 600))
-png(paysage(800, 600), R / "artwork/splash.png", 800, 600)
-P = I / "usr/share/plymouth/themes/pontis"
-png(logo, P / "logo.png", 192, 192)
-png(svg(12, 12, '<circle cx="6" cy="6" r="6" fill="#fff"/>'), P / "point.png", 12, 12)
+# Démarrage (menu, Plymouth, animation) : voir artwork/demarrage/generer.py
 
 # Thème d'icônes (complète Breeze)
 T = I / "usr/share/icons/Pontis"

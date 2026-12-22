@@ -1,0 +1,19 @@
+[Unit]
+Description=Animation de démarrage de Pontis OS
+After=plymouth-start.service systemd-user-sessions.service
+# l'écran de connexion attend la fin de l'animation
+Before=display-manager.service getty@tty1.service plymouth-quit.service plymouth-quit-wait.service
+ConditionKernelCommandLine=splash
+ConditionKernelCommandLine=!nosplash
+ConditionKernelCommandLine=!plymouth.enable=0
+ConditionVirtualization=!container
+
+[Service]
+Type=oneshot
+# le petit processus qui garde le P affiché survit à la fin du service
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/pontis-demarrage
+TimeoutStartSec=45
+
+[Install]
+WantedBy=multi-user.target

@@ -20,7 +20,7 @@ options=(
   --backports true --apt-recommends true
   --binary-images iso-hybrid --debian-installer none
   --iso-volume PONTIS
-  --bootappend-live "boot=live components quiet splash locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich"
+  --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich"
 )
 # Fast local ARM builds for UTM. mksquashfs uses the available guest CPUs.
 if [[ "$arch" == arm64 ]]; then
@@ -41,7 +41,7 @@ find config/bootloaders -name 'splash*' -print | while read -r f; do
   esac
 done
 # Coming from Windows, execute permissions and line endings can be lost.
-find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' ! -name '*.deb' -exec sed -i 's/\r$//' {} +
+find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' ! -name '*.bin' ! -name '*.deb' -exec sed -i 's/\r$//' {} +
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
 lb build
 iso=$(ls ./*.iso | head -n1)
