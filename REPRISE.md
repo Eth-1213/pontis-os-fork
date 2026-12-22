@@ -17,6 +17,7 @@ Obtenir une première ISO ARM64 utilisable dans UTM sur MacBook Air M4. Xcode a 
 ## Choix validés
 
 - **Couleurs** (demande de l'utilisateur) : pas de fonds bleutés. Clair = blanc `#ffffff` et noir ; sombre = `#1d1d1e` (R29 V29 B30) et blanc ; gris neutres. Appliqué à l'assistant, aux applications Pontis, à la barre, au verrouillage et au démarrage (plymouth). Le fond d'écran pulsar.png et les tuiles colorées du dock n'ont pas changé.
+- **Assistant, dernières retouches validées** : barre du bas de la largeur de la carte, blanche en clair et `#1d1d1e` en sombre, point allongé pour l'étape en cours (l'accueil garde son petit bouton seul) ; jeton du profil en vraie pièce (tranche à gauche, dos vide, avatar à plat qui tourne avec la face) ; loupe des conditions sur deux lignes ; aperçus clair/sombre aux bords arrondis.
 
 - **Aucun emoji** (demande de l'utilisateur) : des dessins maison à la place. Exception voulue : les avatars animaux (`AVATARS`, page Profil) restent des emojis. Restent à remplacer : les symboles ✓ ✗ ✕ ★ ☆ (assistant, QuickSearch, installateur).
 
