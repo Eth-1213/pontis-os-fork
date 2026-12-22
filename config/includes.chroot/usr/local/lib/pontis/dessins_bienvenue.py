@@ -1,0 +1,156 @@
+"""Dessins cairo de l'assistant de bienvenue : globe à points, symbole Wi-Fi en tubes, jeton du profil.
+
+Chaque fonction `dessiner_*` ne dépend que de ses arguments : `p` (0 → 1) est l'avancement de
+l'animation d'ouverture, 1 = image fixe.
+"""
+import math
+from pathlib import Path
+
+import cairo
+
+TURQUOISE, NUIT, CORAIL = (.18, .77, .71), (.055, .07, .19), (.86, .30, .28)
+# centre approximatif (longitude, latitude) de chaque région proposée
+CENTRES = {"FR": (2, 46), "BE": (4.5, 50.6), "CH": (8, 47), "CA": (-100, 56), "LU": (6, 49.8), "DE": (10, 51),
+           "AT": (14, 47.5), "ES": (-4, 40), "IT": (12.5, 42.5), "PT": (-8, 39.5), "GB": (-2, 54), "IE": (-8, 53),
+           "US": (-98, 39), "MX": (-102, 23.5), "BR": (-52, -10), "SE": (16, 62), "RU": (60, 58)}
+
+
+def doux(x):
+    x = max(0.0, min(1.0, x))
+    return 1 - (1 - x) ** 3
+
+
+def ressort(x, force=1.7):
+    x = max(0.0, min(1.0, x))
+    return 1 + (force + 1) * (x - 1) ** 3 + force * (x - 1) ** 2
+
+
+def lire_terres(chemin):
+    """Points « terre » en coordonnées cartésiennes ; liste vide si le fichier manque (globe sans continents)."""
+    points = []
+    try:
+        for ligne in Path(chemin).read_text().split("\n"):
+            if ligne:
+                lo, la = (math.radians(float(v)) for v in ligne.split())
+                points.append((math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)))
+    except (OSError, ValueError):
+        pass
+    return points
+
+
+def tourner_vers(depart, arrivee, k):
+    """Interpole (longitude, latitude) par le plus court chemin."""
+    dlon = (arrivee[0] - depart[0] + 180) % 360 - 180
+    return depart[0] + dlon * k, depart[1] + (arrivee[1] - depart[1]) * k
+
+
+def dessiner_globe(cr, w, h, terres, vue, cible):
+    """`vue` = (longitude, latitude) au centre ; `cible` = point marqué."""
+    cx, cy = w / 2, h / 2; R = min(w, h) / 2 * .88
+    halo = cairo.RadialGradient(cx, cy, R * .9, cx, cy, R * 1.12)
+    halo.add_color_stop_rgba(0, *TURQUOISE, .35); halo.add_color_stop_rgba(1, *TURQUOISE, 0)
+    cr.set_source(halo); cr.arc(cx, cy, R * 1.12, 0, 2 * math.pi); cr.fill()
+    mer = cairo.RadialGradient(cx - R * .35, cy - R * .4, R * .1, cx, cy, R)
+    mer.add_color_stop_rgb(0, .17, .30, .52); mer.add_color_stop_rgb(1, .04, .07, .19)
+    cr.set_source(mer); cr.arc(cx, cy, R, 0, 2 * math.pi); cr.fill()
+    cr.save(); cr.arc(cx, cy, R, 0, 2 * math.pi); cr.clip()
+    l0, f0 = math.radians(vue[0]), math.radians(vue[1])
+    cl, sl, cf, sf = math.cos(-l0), math.sin(-l0), math.cos(f0), math.sin(f0)
+
+    def projeter(ax, ay, az):
+        x1 = ax * cl - ay * sl
+        return ax * sl + ay * cl, az * cf - x1 * sf, x1 * cf + az * sf      # droite, haut, vers nous
+
+    for point in terres:
+        x, y, z = projeter(*point)
+        if z <= .02:
+            continue
+        lum = .3 + .7 * z
+        cr.set_source_rgba(.55 + .45 * lum, .8 + .2 * lum, .85 + .15 * lum, .25 + .75 * z)
+        cr.arc(cx + R * x, cy - R * y, max(.8, R * .019 * (.45 + .55 * z)), 0, 2 * math.pi); cr.fill()
+    lo, la = math.radians(cible[0]), math.radians(cible[1])
+    x, y, z = projeter(math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la))
+    if z > .05:
+        px, py = cx + R * x, cy - R * y
+        cr.set_source_rgba(*TURQUOISE, .55); cr.set_line_width(2); cr.arc(px, py, 11, 0, 2 * math.pi); cr.stroke()
+        cr.set_source_rgb(1, 1, 1); cr.arc(px, py, 5.5, 0, 2 * math.pi); cr.fill()
+        cr.set_source_rgb(*TURQUOISE); cr.arc(px, py, 3.5, 0, 2 * math.pi); cr.fill()
+    reflet = cairo.RadialGradient(cx - R * .4, cy - R * .5, 0, cx - R * .4, cy - R * .5, R * .8)
+    reflet.add_color_stop_rgba(0, 1, 1, 1, .2); reflet.add_color_stop_rgba(1, 1, 1, 1, 0)
+    cr.set_source(reflet); cr.paint(); cr.restore()
+    cr.set_source_rgba(*TURQUOISE, .8); cr.set_line_width(1.5); cr.arc(cx, cy, R, 0, 2 * math.pi); cr.stroke()
+
+
+def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0):
+    """Trois arcs en tube brillant et une bille. `etat` : repos, erreur (rouge) ou ok (coche verte)."""
+    k = min(w, h) / 220
+    cr.save(); cr.translate(w / 2 + secousse * k, h / 2 + 52 * k); cr.scale(k, k)
+    couleur = CORAIL if etat == "erreur" else TURQUOISE
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    ombre = cairo.RadialGradient(0, 32, 0, 0, 32, 70)
+    ombre.add_color_stop_rgba(0, .1, .14, .35, .14); ombre.add_color_stop_rgba(1, .1, .14, .35, 0)
+    cr.save(); cr.translate(0, 32); cr.scale(1, .18); cr.translate(0, -32); cr.set_source(ombre); cr.arc(0, 32, 70, 0, 2 * math.pi); cr.fill(); cr.restore()
+
+    def tube(trace):
+        for largeur, teinte, dx, dy in ((22, tuple(v * .7 for v in couleur), 1.5, 3), (19, couleur, 0, 0),
+                                        (5, (.80, .96, .94) if etat != "erreur" else (1, .82, .80), -3, -4)):
+            cr.save(); cr.translate(dx, dy); trace(); cr.set_line_width(largeur); cr.set_source_rgb(*teinte); cr.stroke(); cr.restore()
+
+    for i, rayon in enumerate((45, 80, 115)):
+        g = ressort((p - .12 * (i + 1)) / .5)
+        if g > .02:
+            tube(lambda r=rayon * g: cr.arc(0, 0, r, math.radians(-138), math.radians(-42)))
+    r = 17 * ressort(p / .35)
+    if r > .5:
+        bille = cairo.RadialGradient(-r * .35, -r * .4, r * .1, 0, 0, r)
+        bille.add_color_stop_rgb(0, .85, .98, .96); bille.add_color_stop_rgb(.35, *couleur)
+        bille.add_color_stop_rgb(1, *(v * .65 for v in couleur))
+        cr.set_source(bille); cr.arc(0, 0, r, 0, 2 * math.pi); cr.fill()
+    if etat == "ok":
+        g = ressort(p)
+        cr.set_source_rgb(1, 1, 1); cr.arc(68, -10, 32 * g, 0, 2 * math.pi); cr.fill()
+        cr.set_source_rgb(.13, .73, .37); cr.arc(68, -10, 27 * g, 0, 2 * math.pi); cr.fill()
+        cr.set_source_rgb(1, 1, 1); cr.set_line_width(7 * g); cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.move_to(68 - 12 * g, -10); cr.line_to(68 - 3 * g, -10 + 9 * g); cr.line_to(68 + 13 * g, -10 - 8 * g); cr.stroke()
+    cr.restore()
+
+
+def dessiner_silhouette(cr, x, y, r):
+    """Personne neutre : disque gris clair, tête et épaules arrondies blanches."""
+    cr.save(); cr.arc(x, y, r, 0, 2 * math.pi); cr.clip()
+    fond = cairo.LinearGradient(x, y - r, x, y + r)
+    fond.add_color_stop_rgb(0, .886, .902, .941); fond.add_color_stop_rgb(1, .745, .776, .839)
+    cr.set_source(fond); cr.paint()
+    cr.set_source_rgb(1, 1, 1); cr.arc(x, y - r * .26, r * .34, 0, 2 * math.pi); cr.fill()
+    gauche, droite, haut, c = x - r * .66, x + r * .66, y + r * .20, r * .60
+    cr.new_sub_path(); cr.arc(droite - c, haut + c, c, -math.pi / 2, 0); cr.line_to(droite, y + r * 1.2)
+    cr.line_to(gauche, y + r * 1.2); cr.arc(gauche + c, haut + c, c, math.pi, 3 * math.pi / 2); cr.close_path(); cr.fill()
+    cr.restore()
+
+
+def dessiner_jeton(cr, w, h, face, p=1.0, tour=1.0):
+    """Jeton épais qui se retourne ; `face(cr, x, y, r)` dessine l'avatar. `tour` 0 → 1 : un tour complet."""
+    angle = (1 - doux(p)) * 2 * math.pi + doux(tour) * 2 * math.pi
+    co = math.cos(angle)
+    cx, cy, R = w / 2, h / 2 - h * .03, min(w, h) * .38
+    ombre = cairo.RadialGradient(cx, cy + R * 1.22, 0, cx, cy + R * 1.22, R * .8)
+    ombre.add_color_stop_rgba(0, .1, .14, .35, .22); ombre.add_color_stop_rgba(1, .1, .14, .35, 0)
+    cr.save(); cr.translate(0, cy + R * 1.22); cr.scale(1, .2); cr.translate(0, -(cy + R * 1.22))
+    cr.set_source(ombre); cr.arc(cx, cy + R * 1.22, R * .8, 0, 2 * math.pi); cr.fill(); cr.restore()
+    largeur, epaisseur = max(.05, abs(co)), R * .12
+    sens = 1 if math.sin(angle) >= 0 else -1
+
+    def ovale(dx, rayon):
+        cr.save(); cr.translate(cx + dx, cy); cr.scale(largeur, 1); cr.arc(0, 0, rayon, 0, 2 * math.pi); cr.restore()
+
+    pas = 10
+    for i in range(pas, 0, -1):                                   # la tranche
+        k = i / pas
+        ovale(sens * epaisseur * k, R); cr.set_source_rgb(.08, .45 + .12 * (1 - k), .43 + .11 * (1 - k)); cr.fill()
+    ovale(0, R); cr.set_source_rgb(*TURQUOISE); cr.fill()
+    cr.save(); cr.translate(cx, cy); cr.scale(largeur, 1)
+    if co >= 0:
+        face(cr, 0, 0, R * .86)
+    else:
+        cr.set_source_rgb(.35, .84, .78); cr.arc(0, 0, R * .86, 0, 2 * math.pi); cr.fill()
+    cr.restore()

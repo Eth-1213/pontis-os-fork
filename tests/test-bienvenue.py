@@ -15,7 +15,9 @@ assert not b.doit_s_ouvrir(config=cfg, cmdline=d / "normal")        # une seule 
 n = len(b.ETAPES); assert n == len(b.PAGES) == 8
 assert b.etape_suivante(0, -1) == 0 and b.etape_suivante(n - 1) == n - 1 and b.etape_suivante(1) == 2
 assert [b.barres_signal(x) for x in (0, 10, 30, 60, 100)] == [0, 1, 2, 3, 4]
-assert len(b.conseils()) == 4
+assert b.mauvais_mot_de_passe("Secrets were required, but not provided") and not b.mauvais_mot_de_passe("No network with SSID found")
+for f in ("langue.png", "conditions.png", "apparence.png", "pret.png", "terres.txt"):
+    assert (b.images_bienvenue() / f).is_file(), f
 import sys; sys.path.insert(0, str(rac / 'config/includes.chroot/usr/local/lib/pontis'))
 import traductions_bienvenue as tr
 ref = set(tr.T['en'])
@@ -58,6 +60,22 @@ import time as _t; fen.depart = _t.monotonic() - 3.7 * 1.0
 fen.depart = __import__("gi").repository.GLib.get_monotonic_time() / 1e6 - 4.0    # 2e mot : hello
 assert fen.etiquette_accueil() == "Continue"
 fen.choisir_langue("en"); fen.montrer(0)
+# profil : « Continuer » attend un nom ; le mot de passe se déplie dans la ligne du réseau choisi
+fen.montrer(b.ETAPES.index("Profil")); assert not fen.suite.get_sensitive()
+fen.nom.set_text("Ada"); assert fen.suite.get_sensitive()
+fen.nom.set_text(""); assert not fen.suite.get_sensitive()
+fen.choisir_avatar(2); assert fen.avatar == 2 and fen.avatar_avant == 0
+fen.montrer(b.ETAPES.index("Wi-Fi"))
+fen.afficher_reseaux([{"ssid": "Box", "signal": 80, "securise": True, "actif": False},
+                      {"ssid": "Libre", "signal": 30, "securise": False, "actif": False}], None)
+ligne, autre = fen.liste_wifi.get_children()
+fen.liste_wifi.select_row(ligne); assert ligne.volet.get_reveal_child() and not autre.volet.get_reveal_child()
+assert fen.mdp is ligne.mdp
+fen.fin_connexion((None, "Secrets were required, but not provided"), ligne.bouton, True)
+assert fen.wifi_vu == "erreur" and fen.etat_wifi.get_text() == tr.texte("en", "wifi_mauvais")
+fen.afficher_reseaux([{"ssid": "Box", "signal": 80, "securise": True, "actif": True}], None)
+assert fen.wifi_vu == "ok" and fen.suite.get_label() == fen.t("continuer")
+fen.region = "US"; fen.choisir_region("CH"); assert fen.region == "CH" and fen.globe_cible == (8, 47)
 # les choix sont enregistrés seulement à la fin
 fen.langue, fen.region, fen.avatar = "de", "CH", 2; fen.nom.set_text("  Ada \x07 Lovelace  ")
 assert not (d / "x" / "locale.conf").exists()

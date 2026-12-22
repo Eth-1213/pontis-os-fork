@@ -109,16 +109,25 @@ def style_theme(sombre, accent):
     subprocess.run(["pontis-style", "--accent-color", accent], check=False)
 
 
-def conseils(langue=trad.DEFAUT):
-    return [("Alt + Space", trad.texte(langue, "c1")), ("Super + A", trad.texte(langue, "c2")),
-            ("Super + E", trad.texte(langue, "c3")), ("Super + L", trad.texte(langue, "c4"))]
-
-
 # ---------- interface ----------
 FOND = "/usr/share/wallpapers/Pontis/pont.png"
 # mots écrits à la main par l'assistant (alphabet latin : voir artwork/ecriture/)
 SALUTS = ["bonjour", "hello", "hola", "hallo", "ciao", "olá", "hej", "привет", "こんにちは", "你好", "안녕하세요", "مرحبا"]   # un mot par langue disponible (traductions_bienvenue.LANGUES)
 PERIODE_SALUT = 3.6   # secondes entre le début de deux mots
+
+
+def images_bienvenue():
+    """Dossier des planches d'animation (système ou dépôt)."""
+    for c in (Path("/usr/local/share/pontis/bienvenue"), Path(__file__).resolve().parents[1] / "share/pontis/bienvenue"):
+        if c.is_dir():
+            return c
+    return Path("/usr/local/share/pontis/bienvenue")
+
+
+def mauvais_mot_de_passe(erreur):
+    """Vrai si l'erreur de NetworkManager désigne le mot de passe (et non le réseau ou l'outil)."""
+    import re
+    return bool(re.search(r"secret|password|mot de passe", erreur or "", re.I))
 
 
 def fond_bienvenue():
@@ -134,8 +143,35 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("GdkPixbuf", "2.0")
     gi.require_version("Pango", "1.0"); gi.require_version("PangoCairo", "1.0")
     from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Pango, PangoCairo
+    import math
     import cairo
     import ecriture
+    import dessins_bienvenue as dessins
+
+    IMAGES, COTE = 32, 360      # planches : 32 images de 360 px, 8 par ligne
+
+    class Anim(Gtk.DrawingArea):
+        """Zone dessinée dont `p` va de 0 à 1 une seule fois, puis reste fixe."""
+        def __init__(self, dessin, taille):
+            super().__init__()
+            self.dessin, self.p, self.source = dessin, 1.0, 0
+            self.set_size_request(taille, taille); self.set_halign(Gtk.Align.CENTER)
+            self.connect("draw", lambda z, cr: self.dessin(cr, z.get_allocated_width(), z.get_allocated_height(), self.p) or False)
+
+        def jouer(self, duree=1.2, delai=0.25):
+            if self.source:
+                GLib.source_remove(self.source); self.source = 0
+            debut = GLib.get_monotonic_time() / 1e6 + delai
+            self.p = 0.0; self.queue_draw()
+
+            def pas():
+                self.p = max(0.0, min(1.0, (GLib.get_monotonic_time() / 1e6 - debut) / duree))
+                self.queue_draw()
+                if self.p >= 1.0:
+                    self.source = 0
+                    return False
+                return True
+            self.source = GLib.timeout_add(16, pas)
 
     class Fenetre(Gtk.Window):
         def __init__(self):
@@ -166,7 +202,11 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.langue = trad.DEFAUT
             self.region = locale_actuelle()[1]
             self.lies, self.lignes_region, self.etat_cle = [], [], None
-            self.avatar = 0
+            self.avatar = self.avatar_avant = 0
+            self.animer = animer
+            self.anims, self.lies_wifi, self.wifi_vu = {}, [], "repos"
+            self.planches, self.listes = {}, {}
+            self.terres = dessins.lire_terres(images_bienvenue() / "terres.txt")
             self.pile.add_named(self.p_bonjour(), "p_bonjour")
             for nom, fabrique in (("p_langue", self.p_langue), ("p_region", self.p_region), ("p_wifi", self.p_wifi),
                                   ("p_profil", self.p_profil), ("p_conditions", self.p_conditions),
@@ -250,6 +290,15 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             row {{ border-radius: 12px; padding: 4px; background: transparent; }}
             row:selected {{ background: alpha({acc}, .20); }}
             row:selected label {{ color: #14161f; }}
+            .verre .titre {{ font-size: 24px; font-weight: 800; }}
+            .verre .gros {{ font-size: 36px; }}
+            .verre .doux {{ font-size: 14px; }}
+            .verre .petit {{ font-size: 12px; opacity: .7; }}
+            .verre button {{ padding: 8px 16px; }}
+            .verre button.rond {{ padding: 3px; }}
+            .verre .carte {{ padding: 6px; border-radius: 16px; }}
+            .verre entry {{ padding: 6px 10px; }}
+            button:disabled {{ opacity: .4; }}
             """
             if self.fournisseur is None:
                 self.fournisseur = Gtk.CssProvider()
@@ -275,7 +324,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def rafraichir(self):
             """Change la langue de toute l'interface, tout de suite."""
-            for w, cle, methode in self.lies:
+            for w, cle, methode in self.lies + self.lies_wifi:
                 getattr(w, methode)(self.t(cle))
             for ligne, i in self.lignes_region:
                 ligne.get_child().set_text(trad.noms_regions(self.ui)[i])
@@ -305,10 +354,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             b.pack_start(self.mot, False, False, 0)
             return b
 
-        def globe(self):
-            g = Gtk.Label(label="🌐"); g.get_style_context().add_class("globe"); return g
-
-        def liste_choix(self, elements, courant, rappel, hauteur=250):
+        def liste_choix(self, elements, courant, rappel, hauteur=250, page=None):
             """Liste défilante à choix unique ; `rappel(code)` à chaque sélection."""
             defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=hauteur)
             liste = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
@@ -319,15 +365,48 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                     liste.select_row(ligne); GLib.idle_add(lambda l=ligne: l.grab_focus() and False)
             liste.connect("row-selected", lambda l, r: r and rappel(r.code))
             defil.add(liste)
+            self.listes[page] = liste
             return defil
 
-        def p_langue(self):
-            b = self.colonne(12)
-            b.pack_start(self.globe(), False, False, 0)
-            b.pack_start(self.etiq("langue_titre", "titre"), False, False, 0)
-            b.pack_start(self.liste_choix(LANGUES, self.langue, self.choisir_langue), True, True, 0)
-            b.pack_start(self.etiq("langue_note", "doux"), False, False, 0)
+        def scene(self, page, dessin, taille=200):
+            a = Anim(dessin, taille); self.anims[page] = a
+            return a
+
+        def planche(self, page, nom, taille=206):
+            """Animation pré-rendue (voir artwork/bienvenue/generer.py)."""
+            chemin = images_bienvenue() / f"{nom}.png"
+            try:
+                self.planches[nom] = GdkPixbuf.Pixbuf.new_from_file(str(chemin))
+            except GLib.Error:
+                self.planches[nom] = None
+
+            def dessin(cr, w, h, p):
+                pb = self.planches[nom]
+                if pb is None:
+                    return
+                i = round(p * (IMAGES - 1)); k = min(w, h) / COTE
+                cr.translate((w - COTE * k) / 2, (h - COTE * k) / 2); cr.scale(k, k)
+                cr.rectangle(0, 0, COTE, COTE); cr.clip()
+                Gdk.cairo_set_source_pixbuf(cr, pb, -(i % 8) * COTE, -(i // 8) * COTE); cr.paint()
+            return self.scene(page, dessin, taille)
+
+        def deux_colonnes(self, objet, cle_titre, droite):
+            """L'objet et le titre à gauche, le contenu à droite."""
+            b = Gtk.Box(spacing=22)
+            gauche = self.colonne(2); gauche.set_valign(Gtk.Align.CENTER); gauche.set_size_request(206, -1)
+            gauche.pack_start(objet, False, False, 0)
+            titre = self.lie(self.etiquette("", "titre", True, 14), cle_titre)
+            gauche.pack_start(titre, False, False, 0)
+            droite.set_valign(Gtk.Align.CENTER); droite.set_size_request(320, -1)
+            b.pack_start(gauche, False, False, 0); b.pack_start(droite, True, True, 0)
             return b
+
+        def p_langue(self):
+            objet = self.planche("p_langue", "langue")
+            d = self.colonne(10)
+            d.pack_start(self.liste_choix(LANGUES, self.langue, self.choisir_langue, 300, "p_langue"), True, True, 0)
+            d.pack_start(self.lie(self.etiquette("", "petit", False, 40), "langue_note"), False, False, 0)
+            return self.deux_colonnes(objet, "langue_titre", d)
 
         def choisir_langue(self, code):
             self.langue = code
@@ -337,119 +416,181 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 self.rafraichir()
 
         def p_region(self):
-            b = self.colonne(12)
-            b.pack_start(self.globe(), False, False, 0)
-            b.pack_start(self.etiq("region_titre", "titre"), False, False, 0)
+            self.globe_vue = self.globe_cible = dessins.CENTRES.get(self.region, (2, 46))
+            self.globe_depart, self.globe_intro = self.globe_vue, True
+
+            def dessin(cr, w, h, p):
+                if self.globe_intro:      # un tour et demi, puis arrêt sur le pays
+                    self.globe_vue = (self.globe_cible[0] + (1 - dessins.doux(p)) * 540, self.globe_cible[1])
+                else:
+                    self.globe_vue = dessins.tourner_vers(self.globe_depart, self.globe_cible, dessins.doux(p))
+                dessins.dessiner_globe(cr, w, h, self.terres, (self.globe_vue[0], self.globe_vue[1] * .7), self.globe_cible)
+            objet = self.scene("p_region", dessin, 206)
             regions = list(zip(trad.noms_regions(self.ui), trad.REGIONS_CODES))
-            defil = self.liste_choix(regions, self.region, lambda c: setattr(self, "region", c))
+            defil = self.liste_choix(regions, self.region, self.choisir_region, 320, "p_region")
             for i, ligne in enumerate(defil.get_child().get_child().get_children()):
                 self.lignes_region.append((ligne, i))
-            b.pack_start(defil, True, True, 0)
-            return b
+            d = self.colonne(0); d.pack_start(defil, True, True, 0)
+            return self.deux_colonnes(objet, "region_titre", d)
+
+        def choisir_region(self, code):
+            self.region = code
+            self.globe_depart, self.globe_intro = self.globe_vue, False
+            self.globe_cible = dessins.CENTRES.get(code, self.globe_cible)
+            if self.animer:
+                self.anims["p_region"].jouer(0.8, 0)
+            else:
+                self.anims["p_region"].queue_draw()
 
         def p_profil(self):
-            import pwd
-            b = self.colonne(14)
-            b.pack_start(self.etiq("profil_titre", "titre", False), False, False, 0)
-            b.pack_start(self.etiq("profil_intro", "doux", False), False, False, 0)
-            rangee = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER); b.pack_start(rangee, False, False, 0)
-            self.avatars = []
-            for i, (couleur, signe) in enumerate(AVATARS):
-                bouton = Gtk.Button(); bouton.set_size_request(58, 58)
-                zone = Gtk.DrawingArea(); zone.set_size_request(42, 42)
-                zone.connect("draw", self.dessiner_avatar, couleur, signe); bouton.add(zone)
-                bouton.connect("clicked", lambda w, n=i: self.choisir_avatar(n))
-                rangee.pack_start(bouton, False, False, 0); self.avatars.append(bouton)
-            try:
-                suggestion = pwd.getpwuid(os.getuid()).pw_gecos.split(",")[0]
-            except KeyError:
-                suggestion = ""
-            self.nom = self.lie(Gtk.Entry(text=suggestion, max_length=64), "profil_nom", "set_placeholder_text")
-            b.pack_start(self.nom, False, False, 0)
-            b.pack_start(self.etiq("profil_note", "doux", False), False, False, 0)
-            self.choisir_avatar(0)
-            return b
+            self.nom = self.lie(Gtk.Entry(max_length=64), "profil_nom", "set_placeholder_text")
 
-        def dessiner_avatar(self, zone, cr, couleur, signe):
-            w, h = zone.get_allocated_width(), zone.get_allocated_height()
+            def jeton(cr, w, h, p):
+                pop = 1 + .08 * math.sin(math.pi * self.pop.p)
+                cr.translate(w / 2, h / 2); cr.scale(pop, pop); cr.translate(-w / 2, -h / 2)
+                tour = self.tourne.p
+                montre = self.avatar_avant if dessins.doux(tour) < .5 else self.avatar
+                dessins.dessiner_jeton(cr, w, h, lambda c, x, y, r: self.visage(c, x, y, r, montre), p, tour)
+            objet = self.scene("p_profil", jeton, 190)
+            self.tourne = Anim(lambda *a: None, 1); self.pop = Anim(lambda *a: None, 1)   # horloges du jeton
+            for horloge in (self.tourne, self.pop):
+                horloge.connect("draw", lambda *a: False)
+            d = self.colonne(12)
+            d.pack_start(self.lie(self.etiquette("", "doux", False, 36), "profil_intro"), False, False, 0)
+            d.pack_start(self.nom, False, False, 0)
+            grille = Gtk.Grid(column_spacing=10, row_spacing=10, halign=Gtk.Align.START)
+            d.pack_start(grille, False, False, 0)
+            self.avatars, self.zones_avatars = [], []
+            for i in range(len(AVATARS)):
+                bouton = Gtk.Button(); bouton.get_style_context().add_class("rond")
+                zone = Gtk.DrawingArea(); zone.set_size_request(52, 52)
+                zone.connect("draw", self.dessiner_avatar, i); bouton.add(zone)
+                bouton.connect("clicked", lambda w, n=i: self.choisir_avatar(n))
+                grille.attach(bouton, i % 3, i // 3, 1, 1); self.avatars.append(bouton); self.zones_avatars.append(zone)
+            d.pack_start(self.lie(self.etiquette("", "petit", False, 40), "profil_note"), False, False, 0)
+            self.avait_nom = False
+            self.nom.connect("changed", self.nom_change)
+            self.choisir_avatar(0)
+            return self.deux_colonnes(objet, "profil_titre", d)
+
+        def animer_jeton(self, horloge, duree):
+            """Fait avancer une horloge du jeton en redessinant le jeton."""
+            if not self.animer:
+                return self.anims["p_profil"].queue_draw()
+            horloge.jouer(duree, 0)
+            GLib.timeout_add(16, lambda: self.anims["p_profil"].queue_draw() or horloge.p < 1.0)
+
+        def nom_change(self, champ):
+            a_nom = bool(nom_valide(champ.get_text()))
+            if a_nom != self.avait_nom and self.avatar == 0:
+                self.animer_jeton(self.pop, 0.35)
+            self.avait_nom = a_nom
+            self.zones_avatars[0].queue_draw(); self.anims["p_profil"].queue_draw()
+            if ETAPES[self.etape] == "Profil":
+                self.suite.set_sensitive(a_nom)
+
+        def visage(self, cr, x, y, r, n):
+            """Avatar n : silhouette (tant qu'il n'y a pas de nom) ou initiale pour le premier, sinon un animal."""
+            couleur, signe = AVATARS[n]
+            nom = nom_valide(self.nom.get_text())
+            if n == 0:
+                if not nom:
+                    return dessins.dessiner_silhouette(cr, x, y, r)
+                signe = nom[0].upper()
             rgba = Gdk.RGBA(); rgba.parse(couleur)
-            cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1); cr.arc(w / 2, h / 2, min(w, h) / 2, 0, 6.2832); cr.fill()
-            lay = PangoCairo.create_layout(cr); lay.set_font_description(Pango.FontDescription("Sans Bold 18"))
+            cr.set_source_rgb(rgba.red, rgba.green, rgba.blue); cr.arc(x, y, r, 0, 2 * math.pi); cr.fill()
+            lay = PangoCairo.create_layout(cr); police = Pango.FontDescription("Sans Bold")
+            police.set_absolute_size(r * 1.0 * Pango.SCALE); lay.set_font_description(police)
             lay.set_text(signe, -1); tw, th = lay.get_pixel_size()
-            cr.set_source_rgb(1, 1, 1); cr.move_to((w - tw) / 2, (h - th) / 2); PangoCairo.show_layout(cr, lay)
+            cr.set_source_rgb(1, 1, 1); cr.move_to(x - tw / 2, y - th / 2); PangoCairo.show_layout(cr, lay)
+
+        def dessiner_avatar(self, zone, cr, n):
+            w, h = zone.get_allocated_width(), zone.get_allocated_height()
+            self.visage(cr, w / 2, h / 2, min(w, h) / 2, n)
+            return False
 
         def choisir_avatar(self, n):
-            self.avatar = n
+            change = n != self.avatar
+            self.avatar_avant, self.avatar = self.avatar, n
             for i, bouton in enumerate(self.avatars):
                 (bouton.get_style_context().add_class if i == n else bouton.get_style_context().remove_class)("choisie")
+            if change:
+                self.animer_jeton(self.tourne, 0.6)
 
         def p_conditions(self):
-            b = self.colonne(10)
-            b.pack_start(self.etiq("cond_titre", "titre", False), False, False, 0)
-            b.pack_start(self.etiq("cond_intro", "doux", False), False, False, 0)
-            defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=200)
+            objet = self.planche("p_conditions", "conditions")
+            d = self.colonne(10)
+            d.pack_start(self.lie(self.etiquette("", "doux", False, 36), "cond_intro"), False, False, 0)
+            defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=260)
             col = self.colonne(8); defil.add(col)
             for sujet, texte in tuple(("cond_%s_t" % k, "cond_%s" % k) for k in "abcde"):
-                col.pack_start(self.etiq(sujet, "sujet", False), False, False, 0)
-                col.pack_start(self.etiq(texte, "corps", False), False, False, 0)
-            b.pack_start(defil, True, True, 0)
-            return b
+                col.pack_start(self.lie(self.etiquette("", "sujet", False, 36), sujet), False, False, 0)
+                col.pack_start(self.lie(self.etiquette("", "corps", False, 36), texte), False, False, 0)
+            d.pack_start(defil, True, True, 0)
+            return self.deux_colonnes(objet, "cond_titre", d)
 
         def etat(self, cle, **valeurs):
             self.etat_cle = (cle, valeurs); self.etat_wifi.set_text(self.t(cle, **valeurs))
 
         def p_wifi(self):
-            b = self.colonne(12)
-            b.pack_start(self.etiq("wifi_titre", "titre", False), False, False, 0)
-            self.etat_wifi = self.etiquette("", "doux", False); self.etat("wifi_recherche")
-            b.pack_start(self.etat_wifi, False, False, 0)
-            defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=230)
+            self.secousse = Anim(lambda *a: None, 1)
+
+            def dessin(cr, w, h, p):
+                q = self.secousse.p
+                dessins.dessiner_wifi(cr, w, h, p, self.wifi_vu, math.sin(q * 6 * math.pi) * 14 * (1 - q))
+            objet = self.scene("p_wifi", dessin, 190)
+            d = self.colonne(10)
+            self.etat_wifi = self.etiquette("", "doux", False, 36); self.etat("wifi_recherche")
+            d.pack_start(self.etat_wifi, False, False, 0)
+            defil = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=290)
             self.liste_wifi = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
             self.liste_wifi.connect("row-selected", self.reseau_selectionne)
-            defil.add(self.liste_wifi); b.pack_start(defil, True, True, 0)
-            ligne = Gtk.Box(spacing=8); b.pack_start(ligne, False, False, 0)
-            self.mdp = self.lie(Gtk.Entry(visibility=False, hexpand=True, no_show_all=True), "wifi_mdp", "set_placeholder_text")
-            self.mdp.connect("activate", lambda e: self.connecter())
-            self.bouton_connecter = self.lie(Gtk.Button(no_show_all=True), "wifi_connecter", "set_label")
-            self.bouton_connecter.connect("clicked", lambda b: self.connecter())
-            ligne.pack_start(self.mdp, True, True, 0); ligne.pack_start(self.bouton_connecter, False, False, 0)
+            defil.add(self.liste_wifi); d.pack_start(defil, True, True, 0)
+            self.mdp = self.bouton_connecter = None
             self.rechercher()
-            return b
+            return self.deux_colonnes(objet, "wifi_titre", d)
+
+        def montrer_wifi(self, vu, secouer=False):
+            self.wifi_vu = vu
+            if self.animer and "p_wifi" in self.anims:
+                if secouer:
+                    self.secousse.jouer(0.5, 0)
+                    GLib.timeout_add(16, lambda: self.anims["p_wifi"].queue_draw() or self.secousse.p < 1.0)
+                else:
+                    self.anims["p_wifi"].jouer(0.9, 0)
+            elif "p_wifi" in self.anims:
+                self.anims["p_wifi"].queue_draw()
 
         def p_apparence(self):
-            b = self.colonne(18)
-            b.pack_start(self.etiq("style_titre", "titre"), False, False, 0)
-            b.pack_start(self.etiq("style_intro", "doux"), False, False, 0)
-            cartes = Gtk.Box(spacing=16, halign=Gtk.Align.CENTER); b.pack_start(cartes, False, False, 0)
+            objet = self.planche("p_apparence", "apparence")
+            d = self.colonne(12)
+            d.pack_start(self.lie(self.etiquette("", "doux", False, 36), "style_intro"), False, False, 0)
+            cartes = Gtk.Box(spacing=12); d.pack_start(cartes, False, False, 0)
             self.cartes = {}
             for cle_nom, sombre in (("clair", False), ("sombre", True)):
                 bouton = Gtk.Button(); bouton.get_style_context().add_class("carte")
-                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-                apercu = Gtk.DrawingArea(); apercu.set_size_request(190, 110)
+                v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+                apercu = Gtk.DrawingArea(); apercu.set_size_request(130, 84)
                 apercu.connect("draw", self.dessiner_apercu, sombre)
                 v.pack_start(apercu, False, False, 0); v.pack_start(self.lie(Gtk.Label(), cle_nom), False, False, 0)
                 bouton.add(v); bouton.connect("clicked", lambda w, s=sombre: self.choisir_theme(s))
                 cartes.pack_start(bouton, False, False, 0); self.cartes[sombre] = bouton
-            b.pack_start(self.etiq("accent", "doux"), False, False, 0)
-            pastilles = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER); b.pack_start(pastilles, False, False, 0)
+            d.pack_start(self.lie(self.etiquette("", "sujet", False, 36), "accent"), False, False, 0)
+            pastilles = Gtk.Box(spacing=6); d.pack_start(pastilles, False, False, 0)
             self.boutons_accent = {}
             for nom, code in ACCENTS:
-                p = Gtk.Button(); p.set_size_request(40, 40); p.set_tooltip_text(nom)
-                zone = Gtk.DrawingArea(); zone.set_size_request(24, 24)
+                p = Gtk.Button(); p.get_style_context().add_class("rond"); p.set_tooltip_text(nom)
+                zone = Gtk.DrawingArea(); zone.set_size_request(28, 28)
                 zone.connect("draw", self.dessiner_rond, code); p.add(zone)
                 p.connect("clicked", lambda w, c=code: self.choisir_accent(c))
                 pastilles.pack_start(p, False, False, 0); self.boutons_accent[code] = p
             self.marquer_choix()
-            return b
+            return self.deux_colonnes(objet, "style_titre", d)
 
         def p_pret(self):
-            b = self.colonne(16)
+            b = self.colonne(12)
+            b.pack_start(self.planche("p_pret", "pret", 250), False, False, 0)
             b.pack_start(self.etiq("pret_titre", "gros"), False, False, 0)
-            b.pack_start(self.etiq("pret_intro", "doux"), False, False, 0)
-            grille = Gtk.Grid(column_spacing=18, row_spacing=10, halign=Gtk.Align.CENTER); b.pack_start(grille, False, False, 0)
-            for i, (touches, _) in enumerate(conseils()):
-                k = Gtk.Label(label=touches, xalign=1); k.get_style_context().add_class("carte")
-                grille.attach(k, 0, i, 1, 1); grille.attach(self.lie(Gtk.Label(xalign=0), f"c{i + 1}"), 1, i, 1, 1)
             return b
 
         # --- animation du « Bonjour » : les langues défilent en fondu ---
@@ -484,15 +625,14 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             fond = (0.10, 0.12, 0.23) if sombre else (0.93, 0.95, 1.0)
             texte = (0.96, 0.96, 1.0) if sombre else (0.08, 0.10, 0.20)
             cr.set_source_rgb(*fond); cr.rectangle(0, 0, w, h); cr.fill()
-            cr.set_source_rgba(*texte, 0.25); cr.rectangle(14, 16, w * 0.55, 10); cr.fill()
-            cr.rectangle(14, 36, w * 0.4, 8); cr.fill()
+            cr.set_source_rgba(*texte, 0.25); cr.rectangle(12, 12, w * 0.55, 8); cr.fill()
+            cr.rectangle(12, 28, w * 0.4, 7); cr.fill()
             rgba = Gdk.RGBA(); rgba.parse(self.accent); cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1)
-            cr.rectangle(14, h - 34, 60, 20); cr.fill()
-            cr.set_source_rgba(*texte, 0.3); cr.rectangle(w - 114, h - 28, 100, 8); cr.fill()
+            cr.rectangle(12, h - 28, 46, 16); cr.fill()
+            cr.set_source_rgba(*texte, 0.3); cr.rectangle(w - 62, h - 23, 50, 7); cr.fill()
             return False
 
         def dessiner_rond(self, zone, cr, code):
-            import math
             rgba = Gdk.RGBA(); rgba.parse(code)
             w, h = zone.get_allocated_width(), zone.get_allocated_height()
             cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1); cr.arc(w / 2, h / 2, min(w, h) / 2 - 1, 0, 2 * math.pi); cr.fill()
@@ -528,52 +668,88 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         def afficher_reseaux(self, reseaux, erreur):
             for ligne in self.liste_wifi.get_children():
                 self.liste_wifi.remove(ligne)
+            self.lies_wifi = []
             if erreur or reseaux is None:
                 (self.etat_wifi.set_text(erreur), setattr(self, "etat_cle", None)) if erreur else self.etat("wifi_off")
                 return False
             self.etat("wifi_aucun") if not reseaux else (self.etat_wifi.set_text(""), setattr(self, "etat_cle", None))
             for r in reseaux:
-                ligne = Gtk.ListBoxRow(); ligne.reseau = r
-                h = Gtk.Box(spacing=10, margin=8)
-                h.pack_start(Gtk.Label(label=r["ssid"], xalign=0), True, True, 0)
-                if r["actif"]:
-                    h.pack_end(self.lie(Gtk.Label(), "wifi_connecte"), False, False, 0)
-                h.pack_end(Gtk.Label(label="▂▄▆█"[:max(1, barres_signal(r["signal"]))] + ("  🔒" if r["securise"] else "")), False, False, 0)
-                ligne.add(h); self.liste_wifi.add(ligne)
+                self.liste_wifi.add(self.ligne_wifi(r))
             self.liste_wifi.show_all()
+            actif = next((r["ssid"] for r in reseaux if r["actif"]), None)
+            if actif:
+                self.etat("wifi_ok", ssid=actif)
+                if self.wifi_vu != "ok":
+                    self.montrer_wifi("ok")
+            elif self.wifi_vu == "ok":
+                self.montrer_wifi("repos")
+            if ETAPES[self.etape] == "Wi-Fi":
+                self.suite.set_label(self.t("continuer" if self.connecte() else "plus_tard"))
             return False
+
+        def ligne_wifi(self, r):
+            """Une ligne de la liste ; le mot de passe se déplie dedans quand on la choisit."""
+            ligne = Gtk.ListBoxRow(); ligne.reseau = r
+            v = self.colonne(0); v.set_margin_top(4); v.set_margin_bottom(4); v.set_margin_start(6); v.set_margin_end(6)
+            h = Gtk.Box(spacing=10); v.pack_start(h, False, False, 0)
+            h.pack_start(Gtk.Label(label=r["ssid"], xalign=0, ellipsize=Pango.EllipsizeMode.END), True, True, 0)
+            h.pack_end(Gtk.Label(label="▂▄▆█"[:max(1, barres_signal(r["signal"]))] + ("  🔒" if r["securise"] else "")), False, False, 0)
+            if r["actif"]:
+                marque = Gtk.Label(label=self.t("wifi_connecte")); self.lies_wifi.append((marque, "wifi_connecte", "set_text"))
+                h.pack_end(marque, False, False, 0)
+            ligne.volet = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=180)
+            boite = Gtk.Box(spacing=6, margin_top=8); ligne.volet.add(boite); v.pack_start(ligne.volet, False, False, 0)
+            ligne.mdp = Gtk.Entry(visibility=False, width_chars=10, placeholder_text=self.t("wifi_mdp"))
+            ligne.voir = Gtk.ToggleButton(label=self.t("wifi_voir"))
+            ligne.voir.connect("toggled", lambda b, e=ligne.mdp: e.set_visibility(b.get_active()))
+            ligne.bouton = Gtk.Button(label=self.t("wifi_connecter")); ligne.bouton.get_style_context().add_class("principal")
+            ligne.mdp.connect("activate", lambda e: self.connecter())
+            ligne.mdp.connect("changed", lambda e: self.wifi_vu == "erreur" and self.montrer_wifi("repos"))
+            ligne.bouton.connect("clicked", lambda b: self.connecter())
+            if r["securise"]:
+                boite.pack_start(ligne.mdp, True, True, 0); boite.pack_start(ligne.voir, False, False, 0)
+            boite.pack_end(ligne.bouton, False, False, 0)
+            self.lies_wifi += [(ligne.mdp, "wifi_mdp", "set_placeholder_text"), (ligne.voir, "wifi_voir", "set_label"),
+                               (ligne.bouton, "wifi_connecter", "set_label")]
+            ligne.add(v)
+            return ligne
 
         def reseau_selectionne(self, liste, ligne):
             self.reseau_choisi = ligne.reseau if ligne else None
-            r = self.reseau_choisi
-            besoin = bool(r and not r["actif"])
-            self.mdp.set_visible(besoin and r["securise"]); self.mdp.set_text("")
-            self.bouton_connecter.set_visible(besoin)
-            if besoin and r["securise"]:
-                self.mdp.grab_focus()
+            for autre in liste.get_children():
+                autre.volet.set_reveal_child(autre is ligne and not autre.reseau["actif"])
+            self.mdp, self.bouton_connecter = (ligne.mdp, ligne.bouton) if ligne else (None, None)
+            if ligne and not ligne.reseau["actif"] and ligne.reseau["securise"]:
+                ligne.mdp.grab_focus()
 
         def connecter(self):
             r = self.reseau_choisi
-            if not r:
+            if not r or self.bouton_connecter is None or not self.bouton_connecter.get_sensitive():
                 return
             mdp = self.mdp.get_text() if r["securise"] else None
-            self.mdp.set_text("")
             self.etat("wifi_connexion", ssid=r["ssid"])
-            self.bouton_connecter.set_sensitive(False)
+            self.montrer_wifi("repos")
+            bouton = self.bouton_connecter; bouton.set_sensitive(False)
 
             def travail():
                 try:
                     systeme.wifi_connecter(r["ssid"], mdp); msg = ("wifi_ok", {"ssid": r["ssid"]})
                 except systeme.ErreurSysteme as e:
                     msg = (None, str(e))
-                GLib.idle_add(self.fin_connexion, msg)
+                GLib.idle_add(self.fin_connexion, msg, bouton, mdp is not None)
             threading.Thread(target=travail, daemon=True).start()
 
-        def fin_connexion(self, msg):
+        def fin_connexion(self, msg, bouton, avec_mdp):
             cle, valeur = msg
-            self.etat(cle, **valeur) if cle else (self.etat_wifi.set_text(valeur), setattr(self, "etat_cle", None))
-            self.bouton_connecter.set_sensitive(True)
-            self.rechercher()
+            bouton.set_sensitive(True)
+            if cle:
+                self.etat(cle, **valeur); self.montrer_wifi("ok"); self.rechercher()
+            else:                        # la ligne reste dépliée pour réessayer
+                if avec_mdp and mauvais_mot_de_passe(valeur):
+                    self.etat("wifi_mauvais")
+                else:
+                    self.etat_wifi.set_text(valeur); self.etat_cle = None
+                self.montrer_wifi("erreur", secouer=True)
             return False
 
         # --- navigation ---
@@ -607,7 +783,30 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 self.suite.set_label(self.t("continuer" if self.connecte() else "plus_tard"))
             for i, p in enumerate(self.pastilles):
                 (p.get_style_context().add_class if i == n else p.get_style_context().remove_class)("actif")
+            self.suite.set_sensitive(ETAPES[n] != "Profil" or bool(nom_valide(self.nom.get_text())))
+            self.jouer_page(PAGES[n])
+            if ETAPES[n] == "Profil":
+                self.set_focus(None)           # le texte indicatif du champ reste visible
+            elif ETAPES[n] in ("Langue", "Région"):
+                GLib.idle_add(self.montrer_selection, PAGES[n])
             self.queue_draw()
+
+        def montrer_selection(self, page):
+            """Fait défiler la liste jusqu'au choix actuel."""
+            liste = self.listes.get(page)
+            ligne = liste and liste.get_selected_row()
+            if ligne:
+                ligne.grab_focus()
+            return False
+
+        def jouer_page(self, page):
+            """Rejoue l'animation d'ouverture de la page (une fois, puis image fixe)."""
+            anim = self.anims.get(page)
+            if anim is None or not self.animer:
+                return
+            if page == "p_region":
+                self.globe_intro = True
+            anim.jouer(1.3 if page in ("p_apparence", "p_pret", "p_region") else 1.1)
 
         def connecte(self):
             return any(l.reseau["actif"] for l in self.liste_wifi.get_children() if hasattr(l, "reseau"))
@@ -625,7 +824,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
     fenetre = Fenetre()
     fenetre.show_all()
     fenetre.retour.set_visible(fenetre.etape > 0); fenetre.points.set_visible(fenetre.etape > 0)
-    fenetre.mdp.hide(); fenetre.bouton_connecter.hide()
     return fenetre, Gtk
 
 
