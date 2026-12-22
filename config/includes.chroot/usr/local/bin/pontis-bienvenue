@@ -12,6 +12,7 @@ import sys
 import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import compte
 import systeme
 import traductions_bienvenue as trad
 from traductions_bienvenue import LANGUES
@@ -77,14 +78,15 @@ def ecrire_atomique(chemin, texte):
 
 
 def enregistrer_profil(langue, region, nom, avatar, config=None):
-    """Mémorise les choix : locale de session (~/.config/locale.conf, lu par systemd --user au prochain
-    login) et profil Pontis. Rien n'est appliqué si une valeur est invalide. Renvoie la liste des fichiers écrits."""
+    """Mémorise les choix : langue de la prochaine session et profil Pontis. Rien n'est écrit si une valeur
+    est invalide. Renvoie la liste des fichiers écrits."""
     import json
     config = config or CONFIG
     ecrits = []
-    loc = locale_pour(langue, region)
+    loc = compte.locale_reelle(locale_pour(langue, region))
     if loc:
         ecrire_atomique(config.parent / "locale.conf", f"LANG={loc}\n"); ecrits.append("locale.conf")
+        compte.ecrire_environnement(config.parent, loc); ecrits.append("labwc/environment")
     nom = nom_valide(nom)
     if nom:
         ecrire_atomique(config / "profil.json", json.dumps({"nom": nom, "avatar": int(avatar) % len(AVATARS)}, ensure_ascii=False))
@@ -954,6 +956,21 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         def connecte(self):
             return any(l.reseau["actif"] for l in self.liste_wifi.get_children() if hasattr(l, "reseau"))
 
+        def appliquer_au_compte(self):
+            """Le nom et l'avatar choisis deviennent ceux du compte (écran de connexion)."""
+            nom = nom_valide(self.nom.get_text())
+            if not nom:
+                return
+            image = CONFIG / "avatar.png"
+            try:
+                CONFIG.mkdir(parents=True, exist_ok=True)
+                surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 256, 256)
+                self.visage(cairo.Context(surface), 128, 128, 128, self.avatar)
+                surface.write_to_png(str(image))
+            except (OSError, cairo.Error):
+                image = None
+            compte.appliquer_compte(nom, image)
+
         def fermer(self, enregistrer=False):
             """`enregistrer` seulement à la fin de l'assistant : « Passer » ne change rien."""
             if enregistrer:
@@ -961,6 +978,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                     enregistrer_profil(self.langue, self.region, self.nom.get_text(), self.avatar)
                 except OSError:
                     pass
+                self.appliquer_au_compte()
             marquer_fait()
             Gtk.main_quit()
 
