@@ -92,6 +92,12 @@ for arret in (db.WIFI_TOUR_MIN, 2.37):
         bord = px[:pas] + px[-pas:] + b"".join(px[j * pas:j * pas + 4] + px[j * pas + 189 * 4:j * pas + 190 * 4] for j in range(190))
         assert max(bord[3::4]) < 8, (arret, k)
 assert db.teintes_wifi("ok") == db.WIFI_VERTS and db.teintes_wifi("cnx") == db.WIFI_ETAGES
+# après l'ouverture, les changements d'état du Wi-Fi ne la rejouent pas
+rejoue = []; fen.anims["p_wifi"].jouer = lambda *a: rejoue.append(a); avant, fen.animer = fen.animer, True
+for vu in ("repos", "erreur", "repos", "ok"):
+    fen.montrer_wifi(vu, secouer=vu == "erreur")
+fen.animer = avant; del fen.anims["p_wifi"].jouer
+assert rejoue == []
 fen.region = "US"; fen.choisir_region("CH"); assert fen.region == "CH" and fen.globe_cible == (8, 47)
 # la roue des langues met la langue choisie devant ; changer de langue ne rejoue pas l'ouverture
 fen.montrer(b.ETAPES.index("Langue")); joue = []

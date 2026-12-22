@@ -582,14 +582,12 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             return self.deux_colonnes(objet, "wifi_titre", d)
 
         def montrer_wifi(self, vu, secouer=False):
+            """Change l'état du symbole sans rejouer son ouverture : elle ne joue qu'à l'arrivée sur la page."""
             self.wifi_vu = vu
-            if self.animer and "p_wifi" in self.anims:
-                if secouer:
-                    self.marquer_wifi()
-                else:
-                    self.anims["p_wifi"].jouer(0.9, 0)
-            elif "p_wifi" in self.anims:
+            if "p_wifi" in self.anims:
                 self.anims["p_wifi"].queue_draw()
+                if secouer and self.animer:
+                    self.marquer_wifi()
 
         def marquer_wifi(self):
             """Secousse ou petit saut, selon le résultat."""
