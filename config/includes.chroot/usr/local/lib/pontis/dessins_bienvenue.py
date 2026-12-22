@@ -203,14 +203,13 @@ def teintes_wifi(etat):
 
 
 def rotation_wifi(t, arret=None):
-    """(angles, recentrage, couleur) à l'instant `t` ; `arret` : moment où la réponse est connue.
-    recentrage : 1 quand la boule est au milieu ; couleur : 0 à 1 vers la couleur du résultat."""
+    """(angles, couleur) à l'instant `t` ; `arret` : moment où la réponse est connue.
+    couleur : 0 à 1 vers la couleur du résultat."""
     def lancee(v, x):
         return v * x * x / (2 * WIFI_LANCER) if x < WIFI_LANCER else v * (x - WIFI_LANCER / 2)
 
-    centre = doux(_borne(t / WIFI_LANCER))
     if arret is None or t <= arret:
-        return [lancee(v, t) for v in WIFI_VITESSES], centre, 0.0
+        return [lancee(v, t) for v in WIFI_VITESSES], 0.0
     ecoule = min(t - arret, WIFI_ARRET)
     u = ecoule / WIFI_ARRET
     angles = []
@@ -220,8 +219,7 @@ def rotation_wifi(t, arret=None):
         a = ((2 * u ** 3 - 3 * u * u + 1) * depart + (u ** 3 - 2 * u * u + u) * abs(v) * WIFI_ARRET
              + (3 * u * u - 2 * u ** 3) * but)
         angles.append(math.copysign(a, v))
-    centre = 1 - doux(_borne((ecoule - (WIFI_ARRET - .45)) / .45))
-    return angles, centre, _borne((ecoule - (WIFI_ARRET - .5)) / .5)
+    return angles, _borne((ecoule - (WIFI_ARRET - .5)) / .5)
 
 
 def _morceau_wifi(cr, i, echelle, dx=0.0, dy=0.0, largeur=18):
@@ -234,27 +232,15 @@ def _morceau_wifi(cr, i, echelle, dx=0.0, dy=0.0, largeur=18):
         cr.arc(dx, dy, WIFI_RAYONS[i - 1] * echelle, math.radians(-137), math.radians(-43)); cr.stroke()
 
 
-def _bas_wifi(i, angle):
-    """Point le plus bas du morceau i tourné de `angle`, sous le centre des arcs (ombre comprise)."""
-    if i == 0:
-        return 14 + 12
-    debut, fin = math.radians(-137) + angle, math.radians(-43) + angle
-    haut = max(math.sin(debut), math.sin(fin))
-    if (math.pi / 2 - debut) % (2 * math.pi) <= fin - debut:      # l'arc passe par le point le plus bas
-        haut = 1.0
-    return WIFI_RAYONS[i - 1] * haut + 9 + 12
-
-
 def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0, saut=0.0, tour=None):
     """Symbole « à étages » : les arcs flottent les uns au-dessus des autres, chacun avec son ombre
     (aucune ombre au sol). `etat` : repos, erreur (rouge) ou ok (vert).
-    `tour` : (angles, recentrage, couleurs) pendant la rotation de connexion."""
+    `tour` : (angles, couleurs) pendant la rotation de connexion.
+    La boule est au milieu de la zone et n'en bouge pas : les arcs ont la place de tourner autour."""
     k = min(w, h) / 206
-    cr.save(); cr.translate(w / 2 + secousse * k, h / 2); cr.scale(k, k); cr.translate(0, 38)
-    angles, centre, teintes = tour or ((0, 0, 0, 0), 0.0, teintes_wifi(etat))
-    # en tournant, un arc passe sous la boule : on remonte assez pour qu'il ne soit jamais coupé
-    bas = max(_bas_wifi(i, angles[i]) for i in range(4))
-    cr.translate(0, min(38 * (1 - centre), 101 - bas) - 38 - saut)
+    cr.save(); cr.translate(w / 2 + secousse * k, h / 2); cr.scale(k, k)
+    angles, teintes = tour or ((0, 0, 0, 0), teintes_wifi(etat))
+    cr.translate(0, -saut)
     for i in range(4):
         t = p * 1.1 - .12 * i
         g = ressort(t / .45)
@@ -270,6 +256,22 @@ def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0, saut=0.0, tour=No
             cr.set_source_rgba(.03, .18, .2, a); couche(decalage - leve * .3 + 2)
         cr.set_source_rgb(*teintes[i]); couche(-leve)
         cr.pop_group_to_source(); cr.paint_with_alpha(opacite)
+    cr.restore()
+
+
+def dessiner_cadenas(cr, w, h):
+    """Réseau protégé : cadenas plein turquoise."""
+    k = min(w / 72, h / 94)
+    cr.save(); cr.translate(w / 2, h / 2); cr.scale(k, k); cr.translate(0, 1)
+    cr.set_source_rgb(*TURQUOISE); cr.set_line_cap(cairo.LINE_CAP_ROUND); cr.set_line_width(13)
+    cr.new_path(); cr.move_to(-20, 0); cr.line_to(-20, -20); cr.arc(0, -20, 20, math.pi, 2 * math.pi); cr.line_to(20, 0); cr.stroke()
+    cr.new_path()
+    for x, y, a in ((21, 7, -90), (21, 31, 0), (-21, 31, 90), (-21, 7, 180)):
+        cr.arc(x, y, 13, math.radians(a), math.radians(a + 90))
+    cr.close_path(); cr.fill()
+    cr.set_source_rgb(.984, .984, .992)
+    cr.arc(0, 16, 7, 0, 2 * math.pi); cr.fill()
+    cr.set_line_width(6); cr.move_to(0, 16); cr.line_to(0, 28); cr.stroke()
     cr.restore()
 
 

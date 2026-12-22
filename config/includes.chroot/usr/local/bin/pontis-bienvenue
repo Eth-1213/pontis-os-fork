@@ -567,10 +567,10 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 saut = 9 * math.sin(math.pi * min(1, q / .7)) if self.wifi_vu == "ok" else 0
                 tour = None
                 if self.tour:
-                    angles, centre, k = dessins.rotation_wifi(self.tour["t"], self.tour["arret"])
+                    angles, k = dessins.rotation_wifi(self.tour["t"], self.tour["arret"])
                     fin = dessins.teintes_wifi(self.tour["vu"])
                     teintes = [tuple(a + (z - a) * k for a, z in zip(c, d)) for c, d in zip(self.tour["avant"], fin)]
-                    tour = (angles, centre, teintes)
+                    tour = (angles, teintes)
                 dessins.dessiner_wifi(cr, w, h, p, self.wifi_vu, secousse, saut, tour)
             objet = self.scene("p_wifi", dessin, 190)
             d = self.colonne(10)
@@ -803,7 +803,9 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             force.connect("draw", lambda z, cr: dessins.dessiner_force(cr, z.get_allocated_width(), z.get_allocated_height(), z.niveau))
             force.set_tooltip_text(f"{r['signal']} %")
             droite.pack_start(force, False, False, 0)
-            cadenas = Gtk.Label(label="🔒" if r["securise"] else ""); cadenas.set_size_request(20, -1)
+            cadenas = Gtk.DrawingArea(); cadenas.set_size_request(18, 20); cadenas.set_valign(Gtk.Align.CENTER)
+            if r["securise"]:
+                cadenas.connect("draw", lambda z, cr: dessins.dessiner_cadenas(cr, z.get_allocated_width(), z.get_allocated_height()))
             droite.pack_start(cadenas, False, False, 0)
             if r["actif"]:
                 marque = Gtk.Label(label=self.t("wifi_connecte")); self.lies_wifi.append((marque, "wifi_connecte", "set_text"))
