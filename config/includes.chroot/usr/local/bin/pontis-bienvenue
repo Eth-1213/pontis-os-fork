@@ -255,8 +255,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         def appliquer_css(self):
             acc = self.accent
             css = f"""
-            window {{ background: #0b1030; }}
-            label {{ color: #f4f5ff; text-shadow: 0 2px 18px rgba(5,8,30,.55); }}
+            window {{ background: #000000; }}
+            label {{ color: #ffffff; text-shadow: 0 2px 18px rgba(5,8,30,.55); }}
             .gros {{ font-size: 44px; font-weight: 800; }}
             .titre {{ font-size: 28px; font-weight: 700; }}
             .globe {{ font-size: 54px; }}
@@ -265,30 +265,30 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             .doux {{ opacity: .78; font-size: 17px; }}
             .pastille {{ font-size: 9px; opacity: .35; }}
             .pastille.actif {{ opacity: 1; color: {acc}; }}
-            button {{ border-radius: 999px; padding: 10px 26px; background: rgba(255,255,255,.16); color: #f4f5ff; border: none; box-shadow: none; text-shadow: none; }}
+            button {{ border-radius: 999px; padding: 10px 26px; background: rgba(255,255,255,.16); color: #ffffff; border: none; box-shadow: none; text-shadow: none; }}
             button:hover {{ background: rgba(255,255,255,.28); }}
-            button.principal {{ background: {acc}; color: #0b1020; font-weight: 700; }}
-            button.principal label {{ color: #0b1020; text-shadow: none; }}
-            .nav {{ background: rgba(14,18,48,.55); border-radius: 999px; padding: 8px 10px; }}
+            button.principal {{ background: {acc}; color: #000000; font-weight: 700; }}
+            button.principal label {{ color: #000000; text-shadow: none; }}
+            .nav {{ background: rgba(0,0,0,.55); border-radius: 999px; padding: 8px 10px; }}
             .nav.accueil {{ background: transparent; }}
             button.clair {{ background: rgba(255,255,255,.80); padding: 5px 22px; font-size: 13px; font-weight: 600; }}
-            button.clair label {{ color: #1d1d1f; text-shadow: none; }}
+            button.clair label {{ color: #000000; text-shadow: none; }}
             button.clair:hover {{ background: rgba(255,255,255,.95); }}
-            .verre {{ background: #fbfbfd; border-radius: 30px; padding: 30px 36px;
+            .verre {{ background: #ffffff; border-radius: 30px; padding: 30px 36px;
                       box-shadow: 0 24px 60px rgba(0,0,0,.35); }}
-            .verre label {{ color: #14161f; text-shadow: none; }}
-            .verre .doux, .verre .corps {{ color: #4a4e5c; }}
-            .verre button {{ background: rgba(20,22,31,.07); }}
-            .verre button:hover {{ background: rgba(20,22,31,.14); }}
+            .verre label {{ color: #000000; text-shadow: none; }}
+            .verre .doux, .verre .corps {{ color: #444444; }}
+            .verre button {{ background: rgba(0,0,0,.07); }}
+            .verre button:hover {{ background: rgba(0,0,0,.14); }}
             .verre button.principal {{ background: {acc}; }}
-            .carte {{ border-radius: 18px; background: rgba(20,22,31,.06); padding: 14px; }}
+            .carte {{ border-radius: 18px; background: rgba(0,0,0,.06); padding: 14px; }}
             button.choisie, .verre button.choisie {{ background: alpha({acc}, .22); box-shadow: inset 0 0 0 2px {acc}; }}
             .carte.choisie {{ background: alpha({acc}, .22); box-shadow: inset 0 0 0 2px {acc}; }}
-            entry {{ border-radius: 12px; padding: 10px 14px; background: rgba(20,22,31,.06); color: #14161f; border: none; box-shadow: inset 0 0 0 1px rgba(20,22,31,.14); }}
+            entry {{ border-radius: 12px; padding: 10px 14px; background: rgba(0,0,0,.06); color: #000000; border: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.14); }}
             list, scrolledwindow {{ background: transparent; }}
             row {{ border-radius: 12px; padding: 4px; background: transparent; }}
             row:selected {{ background: alpha({acc}, .20); }}
-            row:selected label {{ color: #14161f; }}
+            row:selected label {{ color: #000000; }}
             .verre .titre {{ font-size: 24px; font-weight: 800; }}
             .verre .gros {{ font-size: 36px; }}
             .verre .doux {{ font-size: 14px; }}
@@ -301,17 +301,17 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             """
             if self.sombre:          # toute la carte suit le style choisi
                 css += f"""
-            .verre {{ background: #171a2b; }}
-            .verre label, row:selected label {{ color: #f4f5ff; }}
-            .verre .doux, .verre .corps {{ color: #b9bdd0; }}
+            .verre {{ background: #000000; }}
+            .verre label, row:selected label {{ color: #ffffff; }}
+            .verre .doux, .verre .corps {{ color: #bbbbbb; }}
             .verre button {{ background: rgba(255,255,255,.10); }}
             .verre button:hover {{ background: rgba(255,255,255,.18); }}
             .verre button.principal {{ background: {acc}; }}
-            .verre button.principal label {{ color: #0b1020; }}
+            .verre button.principal label {{ color: #000000; }}
             .verre button.choisie {{ background: alpha({acc}, .28); }}
             .carte {{ background: rgba(255,255,255,.07); }}
             .carte.choisie {{ background: alpha({acc}, .28); }}
-            entry {{ background: rgba(255,255,255,.08); color: #f4f5ff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }}
+            entry {{ background: rgba(255,255,255,.08); color: #ffffff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }}
             row:selected {{ background: alpha({acc}, .28); }}
             """
             if self.fournisseur is None:
@@ -723,9 +723,10 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         # --- dessin des aperçus ---
         def dessiner_apercu(self, zone, cr, sombre):
             w, h = zone.get_allocated_width(), zone.get_allocated_height()
-            fond = (0.10, 0.12, 0.23) if sombre else (0.93, 0.95, 1.0)
-            texte = (0.96, 0.96, 1.0) if sombre else (0.08, 0.10, 0.20)
+            fond = (0, 0, 0) if sombre else (1, 1, 1)
+            texte = (1, 1, 1) if sombre else (0, 0, 0)
             cr.set_source_rgb(*fond); cr.rectangle(0, 0, w, h); cr.fill()
+            cr.set_source_rgba(*texte, 0.22); cr.set_line_width(1); cr.rectangle(.5, .5, w - 1, h - 1); cr.stroke()
             cr.set_source_rgba(*texte, 0.25); cr.rectangle(12, 12, w * 0.55, 8); cr.fill()
             cr.rectangle(12, 28, w * 0.4, 7); cr.fill()
             rgba = Gdk.RGBA(); rgba.parse(self.accent); cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1)

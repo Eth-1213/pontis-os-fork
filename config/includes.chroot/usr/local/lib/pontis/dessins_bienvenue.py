@@ -84,8 +84,8 @@ def dessiner_globe(cr, w, h, terres, vue, cible):
 
 SALUTATIONS = {"fr": "Bonjour", "en": "Hello", "de": "Hallo", "es": "Hola", "it": "Ciao", "pt": "Olá", "sv": "Hej",
                "ru": "Привет", "ja": "こんにちは", "zh": "你好", "ko": "안녕하세요", "ar": "مرحبا"}
-TEINTES = (TURQUOISE, NUIT, (.925, .44, .353))
-TEINTES_SOMBRE = (TURQUOISE, (.42, .46, .76), (.925, .44, .353))   # le bleu nuit ne se verrait pas
+TEINTES = (TURQUOISE, (0, 0, 0), (.925, .44, .353))
+TEINTES_SOMBRE = (TURQUOISE, (1, 1, 1), (.925, .44, .353))   # sur fond noir : bulle blanche, mot noir
 
 
 def _trace_bulle(cr, mot, couleur, queue):
@@ -114,7 +114,8 @@ def _trace_bulle(cr, mot, couleur, queue):
         if large <= 124 or taille <= 12:
             break
         taille -= 1
-    cr.set_source_rgb(1, 1, 1); cr.move_to(-large / 2, -haut / 2); PangoCairo.show_layout(cr, mise)
+    cr.set_source_rgb(*((0, 0, 0) if couleur == (1, 1, 1) else (1, 1, 1)))
+    cr.move_to(-large / 2, -haut / 2); PangoCairo.show_layout(cr, mise)
 
 
 OUVERTURE_LANGUES = 1.15      # durée (s) de l'ouverture de la page Langue
@@ -282,7 +283,7 @@ def dessiner_force(cr, w, h, niveau):
     k = min(w / 150, h / 112)
     cr.save(); cr.translate(w / 2, h / 2); cr.scale(k, k); cr.translate(0, 40)
     for i in range(4):
-        cr.set_source_rgba(*(WIFI_ETAGES[i] + (1,) if i < niveau else (.55, .58, .68, .35)))
+        cr.set_source_rgba(*(WIFI_ETAGES[i] + (1,) if i < niveau else (.5, .5, .5, .35)))
         _morceau_wifi(cr, i, 1.0, largeur=17)
     cr.restore()
 

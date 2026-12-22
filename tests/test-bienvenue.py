@@ -124,9 +124,11 @@ for etape, choix in (("Langue", lambda: neuve.choisir_langue("fr")), ("Région",
 demandes = []; vrai, b.style_theme = b.style_theme, lambda sombre, accent: demandes.append(sombre)
 neuve.montrer(b.ETAPES.index("Apparence")); assert neuve.suite.get_sensitive() and demandes == [False]
 assert neuve.cartes[False].get_style_context().has_class("choisie") and not neuve.cartes[True].get_style_context().has_class("choisie")
-assert "#171a2b" not in neuve.fournisseur.to_string().lower() and "rgb(23,26,43)" not in neuve.fournisseur.to_string()
-neuve.choisir_theme(True); assert demandes == [False, True]; css = neuve.fournisseur.to_string(); assert "rgb(23,26,43)" in css
-neuve.choisir_theme(False); assert "rgb(23,26,43)" not in neuve.fournisseur.to_string()
+def fond_carte():
+    return neuve.fournisseur.to_string().split(".verre {")[-1].split("}")[0]
+assert "rgb(255,255,255)" in fond_carte()
+neuve.choisir_theme(True); assert demandes == [False, True] and "rgb(0,0,0)" in fond_carte()
+neuve.choisir_theme(False); assert "rgb(255,255,255)" in fond_carte()
 assert not hasattr(neuve, "boutons_accent")
 b.style_theme = vrai
 assert not any(a.get_style_context().has_class("choisie") for a in neuve.avatars)
