@@ -13,6 +13,14 @@ for mot in b.SALUTS:
     assert mot in GLYPHES or all(c in GLYPHES for c in mot), mot
     m = ecriture.Mot(mot)
     assert m.traits and m.largeur > 1 and m.total > 3, mot
+# les salutations latines utilisent les lettres rondes, les autres les tracés d'origine
+import cairo
+assert all(ecriture.Mot(m).rond for m in ["hello", "bonjour", "hola", "hallo", "ciao", "olá", "hej"])
+assert not ecriture.Mot("привет").rond and not ecriture.Mot("你好").rond
+for mot in b.SALUTS:          # chaque mot laisse bien une trace
+    image = cairo.ImageSurface(cairo.FORMAT_ARGB32, 900, 260)
+    ecriture.dessiner(cairo.Context(image), ecriture.Mot(mot), 0, 1, 40, 450, 130); image.flush()
+    assert any(bytes(image.get_data())[3::4]), mot
 # tracé progressif : de plus en plus long, rien avant 0, tout à 1
 m = ecriture.Mot("bonjour")
 n = [sum(len(p) for p in m.morceaux(0, x / 10)) for x in range(0, 11)]

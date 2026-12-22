@@ -194,7 +194,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                     pass
             self.reduit = (0, 0, None)
             tout = Gtk.Overlay(); self.add(tout)
-            fond = Gtk.DrawingArea(); fond.connect("draw", self.dessiner_fond); tout.add(fond)
+            fond = self.toile = Gtk.DrawingArea(); fond.connect("draw", self.dessiner_fond); tout.add(fond)
+            self.flou = self.cache_mot = (None, None)
             self.pile = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=350)
             self.pile.set_halign(Gtk.Align.CENTER); self.pile.set_valign(Gtk.Align.CENTER)
             tout.add_overlay(self.pile)
@@ -629,17 +630,46 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 self.suite.set_label(texte)
             return True
 
+        def fond_flou(self, zone):
+            """Le paysage flouté, aligné sur la zone du mot (vu à travers le verre des lettres)."""
+            if self.reduit[2] is None:
+                return None
+            w, h = self.reduit[:2]
+            if self.flou[0] != (w, h):
+                petit = self.reduit[2].scale_simple(max(1, w // 10), max(1, h // 10), GdkPixbuf.InterpType.BILINEAR)
+                grand = petit.scale_simple(w, h, GdkPixbuf.InterpType.BILINEAR)
+                surface = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h)
+                dessin = cairo.Context(surface); Gdk.cairo_set_source_pixbuf(dessin, grand, 0, 0); dessin.paint()
+                self.flou = ((w, h), surface)
+            place = zone.translate_coordinates(self.toile, 0, 0)
+            return None if not place else (self.flou[1], -place[0], -place[1])
+
+        def mot_fini(self, mot, taille, w, h, fond):
+            cle = (mot.texte, taille, w, h, fond and fond[1:])
+            if self.cache_mot[0] != cle:
+                surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+                ecriture.dessiner(cairo.Context(surface), mot, 0, 1, taille, w / 2, h / 2, fond)
+                self.cache_mot = (cle, surface)
+            return self.cache_mot[1]
+
         def dessiner_mot(self, zone, cr):
             """Le mot s'écrit à la main en lettres de verre, puis s'efface pendant que le suivant s'écrit."""
             w, h = zone.get_allocated_width(), zone.get_allocated_height()
             t = 0.0 if self.depart is None else GLib.get_monotonic_time() / 1e6 - self.depart
             k = int(t // PERIODE_SALUT)
+            fond = self.fond_flou(zone)
+            echelle = max(.8, min(1.5, self.toile.get_allocated_width() / 1280))
             for i in (k, k - 1):                      # le mot en cours et celui qui s'efface
                 if i < 0:
                     continue
                 ph = ecriture.phase(t - i * PERIODE_SALUT)
                 if ph:
-                    ecriture.dessiner(cr, self.mots[i % len(self.mots)], ph[0], ph[1], 64, w / 2, h / 2)
+                    mot = self.mots[i % len(self.mots)]
+                    taille = min((40 if mot.rond else 50) * echelle, 460 * echelle / mot.largeur)
+                    if ph == (0.0, 1.0):      # mot entier et immobile : dessiné une seule fois
+                        cr.set_source_surface(self.mot_fini(mot, taille, w, h, fond), 0, 0); cr.paint()
+                    else:
+                        ecriture.dessiner(cr, mot, ph[0], ph[1], taille, w / 2, h / 2, fond)
             return False
 
         # --- dessin des aperçus ---

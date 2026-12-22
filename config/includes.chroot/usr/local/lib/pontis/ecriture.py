@@ -1,9 +1,10 @@
-"""Écriture manuscrite animée : un mot est tracé trait par trait, en « tube de verre ».
+"""Écriture manuscrite animée : un mot est tracé trait par trait, en lettres de verre laiteux.
 
 Pur calcul + dessin cairo, sans dépendance GTK. Les lettres viennent de glyphes_manuscrit
-(généré par artwork/ecriture/generer.py).
+(généré par artwork/ecriture/generer.py) et, pour les mots latins, de lettres_rondes.
 """
 import math
+import lettres_rondes
 from glyphes_manuscrit import GLYPHES
 
 PENTE = 0.16          # inclinaison de l'écriture (cisaillement horizontal)
@@ -32,16 +33,20 @@ class Mot:
     def __init__(self, texte):
         self.texte = texte
         self.traits = []          # chaque trait : liste de (x, y)
-        x = 0.0
-        # un mot peut être un glyphe à lui seul (arabe : lettres liées, écriture de droite à gauche)
-        for c in ([texte] if texte in GLYPHES else texte.lower()):
-            adv, traits = GLYPHES.get(c, GLYPHES[" "])
-            for t in traits:
-                pts = lisser([(x + px + PENTE * py, py) for px, py in t])
-                if len(pts) == 1 or sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) < 0.03:  # un point : on lui donne une longueur
-                    pts = [pts[0], (pts[0][0] + 0.001, pts[0][1])]
-                self.traits.append(pts)
-            x += adv
+        self.rond = lettres_rondes.couvre(texte)
+        if self.rond:
+            self.traits = lettres_rondes.traits(texte)
+        else:
+            x = 0.0
+            # un mot peut être un glyphe à lui seul (arabe : lettres liées, écriture de droite à gauche)
+            for c in ([texte] if texte in GLYPHES else texte.lower()):
+                adv, traits = GLYPHES.get(c, GLYPHES[" "])
+                for t in traits:
+                    pts = lisser([(x + px + PENTE * py, py) for px, py in t])
+                    if len(pts) == 1 or sum(math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) < 0.03:  # un point : on lui donne une longueur
+                        pts = [pts[0], (pts[0][0] + 0.001, pts[0][1])]
+                    self.traits.append(pts)
+                x += adv
         self.largeur = max([p[0] for t in self.traits for p in t] + [0.1]) - min([p[0] for t in self.traits for p in t] + [0])
         self.xmin = min([p[0] for t in self.traits for p in t] + [0])
         ys = [p[1] for t in self.traits for p in t] or [0, 1]
@@ -83,34 +88,66 @@ def phase(t, ecriture=1.25, tenue=2.0, effacement=0.8):
     return debut, fin
 
 
-def dessiner(cr, mot, debut, fin, hauteur_x, cx, cy, opacite=1.0):
-    """Dessine la partie debut..fin du mot, centré en (cx, cy), `hauteur_x` pixels pour 1.0."""
+def dessiner(cr, mot, debut, fin, hauteur_x, cx, cy, fond=None, opacite=1.0):
+    """Dessine la partie debut..fin du mot en verre laiteux, centré en (cx, cy), `hauteur_x` pixels pour 1.0.
+    `fond` = (surface, x, y) : le paysage flouté, vu à travers les lettres."""
     import cairo
     morceaux = mot.morceaux(debut, fin)
-    if not morceaux:
+    if not morceaux or fin - debut <= .001:
         return
-    ox = cx - (mot.xmin + mot.largeur / 2) * hauteur_x
-    oy = cy + (mot.ymin + mot.ymax) / 2 * hauteur_x
+    h = hauteur_x
+    ox = cx - (mot.xmin + mot.largeur / 2) * h
+    # les mots ronds partagent la même ligne de base ; les autres sont centrés sur leur hauteur
+    oy = cy + (.5 if mot.rond else (mot.ymin + mot.ymax) / 2) * h
+    e = h * (.32 if mot.rond else .2)          # épaisseur du trait (plus fin pour les caractères denses)
+    haut, bas = oy - mot.ymax * h, oy - mot.ymin * h
 
-    def tracer():
+    def trait(largeur, dx=0.0, dy=0.0):
+        cr.new_path()
         for pts in morceaux:
-            cr.move_to(ox + pts[0][0] * hauteur_x, oy - pts[0][1] * hauteur_x)
-            for x, y in pts[1:]:
-                cr.line_to(ox + x * hauteur_x, oy - y * hauteur_x)
+            cr.move_to(ox + dx + pts[0][0] * h, oy + dy - pts[0][1] * h)
+            for x, y in pts[1:] or pts:
+                cr.line_to(ox + dx + x * h, oy + dy - y * h)
+        cr.set_line_width(largeur); cr.stroke()
+
+    def degrade(y0, y1, *arrets):
+        g = cairo.LinearGradient(0, y0, 0, y1)
+        for position, r, v, b, a in arrets:
+            g.add_color_stop_rgba(position, r, v, b, a)
+        return g
     cr.save()
+    cr.rectangle(ox + mot.xmin * h - e * 2, haut - e * 2, mot.largeur * h + e * 4, bas - haut + e * 4); cr.clip()
     cr.set_line_cap(cairo.LINE_CAP_ROUND); cr.set_line_join(cairo.LINE_JOIN_ROUND)
-    e = hauteur_x * 0.25                       # épaisseur du tube
-    # ombre douce sous les lettres
-    for k, (w, a) in enumerate(((1.9, 0.05), (1.5, 0.07), (1.15, 0.10))):
-        cr.save(); cr.translate(0, hauteur_x * 0.06); tracer()
-        cr.set_source_rgba(0.02, 0.03, 0.12, a * opacite); cr.set_line_width(e * w); cr.stroke(); cr.restore()
-    # tube de verre : bord clair, cœur translucide, reflet fin
     cr.push_group()
-    tracer(); cr.set_source_rgba(1, 1, 1, 0.92); cr.set_line_width(e); cr.stroke()
-    cr.set_operator(cairo.OPERATOR_DEST_OUT)
-    tracer(); cr.set_source_rgba(0, 0, 0, 0.62); cr.set_line_width(e * 0.62); cr.stroke()
-    cr.set_operator(cairo.OPERATOR_OVER)
-    cr.save(); cr.translate(-e * 0.12, -e * 0.16); tracer()
-    cr.set_source_rgba(1, 1, 1, 0.55); cr.set_line_width(e * 0.14); cr.stroke(); cr.restore()
+    for largeur, a in ((1.45, .05), (1.15, .09)):                      # ombre portée
+        cr.set_source_rgba(.03, .05, .14, a); trait(e * largeur, 0, h * .07)
+    # corps : le paysage flouté derrière un voile blanc
+    cr.push_group()
+    if fond:
+        cr.set_source_surface(*fond)
+    else:
+        cr.set_source_rgb(.6, .65, .72)
+    trait(e)
+    cr.set_operator(cairo.OPERATOR_ATOP)
+    cr.set_source(degrade(haut, bas, (0, 1, .97, .93, .62), (1, .93, .95, 1, .5))); cr.paint()
+    cr.push_group()                                                    # creux en bas à droite
+    cr.set_source_rgb(.12, .1, .18); trait(e * 1.02)
+    cr.set_operator(cairo.OPERATOR_DEST_OUT); cr.set_source_rgb(0, 0, 0); trait(e * .86, -e * .09, -e * .11)
+    cr.pop_group_to_source(); cr.paint_with_alpha(.34)
+    for i in range(3):                                                 # lumière en haut à gauche
+        cr.set_source_rgba(1, 1, 1, .19); trait(e * (.64 - .2 * i), -e * (.07 + .025 * i), -e * (.11 + .034 * i))
+    cr.pop_group_to_source(); cr.paint()
+    cr.push_group()                                                    # liseré brillant
+    cr.set_source_rgb(1, 1, 1); trait(e)
+    cr.set_operator(cairo.OPERATOR_DEST_OUT); cr.set_source_rgb(0, 0, 0); trait(max(1, e - 2.6))
+    cr.set_operator(cairo.OPERATOR_IN)
+    cr.set_source(degrade(haut, bas, (0, 1, .96, .9, 1), (.55, 1, 1, 1, .35), (1, 1, 1, 1, .75))); cr.paint()
+    cr.pop_group_to_source(); cr.paint_with_alpha(.8)
+    cr.push_group()                                                    # éclat au sommet des boucles
+    for i in range(2):
+        cr.set_source_rgba(1, .95, .86, .45); trait(e * (.48 - .24 * i), 0, -e * .2)
+    cr.set_operator(cairo.OPERATOR_DEST_IN)
+    cr.set_source(degrade(haut, haut + (bas - haut) * .4, (0, 0, 0, 0, 1), (1, 0, 0, 0, 0))); cr.paint()
+    cr.pop_group_to_source(); cr.paint_with_alpha(.9)
     cr.pop_group_to_source(); cr.paint_with_alpha(opacite)
     cr.restore()
