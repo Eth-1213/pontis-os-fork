@@ -311,15 +311,16 @@ def dessiner_jeton(cr, w, h, face, p=1.0, tour=1.0):
     cr.save(); cr.translate(0, cy + R * 1.22); cr.scale(1, .2); cr.translate(0, -(cy + R * 1.22))
     cr.set_source(ombre); cr.arc(cx, cy + R * 1.22, R * .8, 0, 2 * math.pi); cr.fill(); cr.restore()
     largeur, epaisseur = max(.05, abs(co)), R * .12
-    sens = -1 if math.sin(angle) > 1e-6 else 1      # au repos la tranche est à droite
+    # la tranche reste toujours à gauche (elle ne saute pas de côté en tournant), plus large vue de profil
+    decalage = -epaisseur * (1 + abs(math.sin(angle)))
 
     def ovale(dx, rayon):
         cr.save(); cr.translate(cx + dx, cy); cr.scale(largeur, 1); cr.arc(0, 0, rayon, 0, 2 * math.pi); cr.restore()
 
-    pas = 10
+    pas = 16
     for i in range(pas, 0, -1):                                   # la tranche
         k = i / pas
-        ovale(sens * epaisseur * k, R); cr.set_source_rgb(.08, .45 + .12 * (1 - k), .43 + .11 * (1 - k)); cr.fill()
+        ovale(decalage * k, R); cr.set_source_rgb(.08, .45 + .12 * (1 - k), .43 + .11 * (1 - k)); cr.fill()
     ovale(0, R); cr.set_source_rgb(*TURQUOISE); cr.fill()
     cr.save(); cr.translate(cx, cy); cr.scale(largeur, 1)
     if co >= 0:
