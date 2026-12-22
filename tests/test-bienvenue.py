@@ -1,4 +1,4 @@
-import importlib.machinery, importlib.util, json, os, tempfile
+import math, importlib.machinery, importlib.util, json, os, tempfile
 from pathlib import Path
 rac = Path(__file__).resolve().parent.parent
 l = importlib.machinery.SourceFileLoader("bv", str(rac / "config/includes.chroot/usr/local/bin/pontis-bienvenue"))
@@ -75,6 +75,23 @@ fen.fin_connexion((None, "Secrets were required, but not provided"), ligne.bouto
 assert fen.wifi_vu == "erreur" and fen.etat_wifi.get_text() == tr.texte("en", "wifi_mauvais")
 fen.afficher_reseaux([{"ssid": "Box", "signal": 80, "securise": True, "actif": True}], None)
 assert fen.wifi_vu == "ok" and fen.suite.get_label() == fen.t("continuer")
+# connexion Wi-Fi : les barres tournent sans à-coup et se posent exactement à leur place
+import dessins_bienvenue as db
+for arret in (db.WIFI_TOUR_MIN, 2.37, 9.0):
+    angles, centre, couleur = db.rotation_wifi(arret + db.WIFI_ARRET, arret)
+    assert all(abs(math.remainder(a, 2 * math.pi)) < 1e-6 for a in angles) and centre < 1e-6 and couleur > 1 - 1e-6
+    suite = [db.rotation_wifi(k * (arret + db.WIFI_ARRET) / 600, arret)[0][1] for k in range(601)]
+    assert all(0 <= b - a < .5 for a, b in zip(suite, suite[1:]))
+# rien n'est coupé pendant la rotation
+import cairo
+for arret in (db.WIFI_TOUR_MIN, 2.37):
+    for k in range(91):
+        zone = cairo.ImageSurface(cairo.FORMAT_ARGB32, 190, 190)
+        db.dessiner_wifi(cairo.Context(zone), 190, 190, tour=(*db.rotation_wifi(k * (arret + db.WIFI_ARRET) / 90, arret)[:2], db.WIFI_ETAGES))
+        zone.flush(); px = bytes(zone.get_data()); pas = zone.get_stride()
+        bord = px[:pas] + px[-pas:] + b"".join(px[j * pas:j * pas + 4] + px[j * pas + 189 * 4:j * pas + 190 * 4] for j in range(190))
+        assert max(bord[3::4]) < 8, (arret, k)
+assert db.teintes_wifi("ok") == db.WIFI_VERTS and db.teintes_wifi("cnx") == db.WIFI_ETAGES
 fen.region = "US"; fen.choisir_region("CH"); assert fen.region == "CH" and fen.globe_cible == (8, 47)
 # la roue des langues met la langue choisie devant ; changer de langue ne rejoue pas l'ouverture
 fen.montrer(b.ETAPES.index("Langue")); joue = []

@@ -190,6 +190,40 @@ WIFI_ETAGES = ((.08, .52, .49), (.12, .66, .61), TURQUOISE, (.42, .85, .80))
 WIFI_ROUGES = ((.62, .22, .17), (.79, .31, .23), CORAIL, (.96, .63, .55))
 
 
+WIFI_VERTS = ((.05, .45, .24), (.08, .60, .30), (.13, .73, .37), (.42, .85, .57))
+# pendant la connexion les trois arcs tournent autour de la boule, puis se reposent à leur place
+WIFI_VITESSES = (0.0, 9.5, -7.0, 5.0)    # radians par seconde
+WIFI_LANCER = 0.4                        # mise en route
+WIFI_TOUR_MIN = 1.2                      # on voit tourner même si la connexion est immédiate
+WIFI_ARRET = 0.9                         # durée pour se poser
+
+
+def teintes_wifi(etat):
+    return {"erreur": WIFI_ROUGES, "ok": WIFI_VERTS}.get(etat, WIFI_ETAGES)
+
+
+def rotation_wifi(t, arret=None):
+    """(angles, recentrage, couleur) à l'instant `t` ; `arret` : moment où la réponse est connue.
+    recentrage : 1 quand la boule est au milieu ; couleur : 0 à 1 vers la couleur du résultat."""
+    def lancee(v, x):
+        return v * x * x / (2 * WIFI_LANCER) if x < WIFI_LANCER else v * (x - WIFI_LANCER / 2)
+
+    centre = doux(_borne(t / WIFI_LANCER))
+    if arret is None or t <= arret:
+        return [lancee(v, t) for v in WIFI_VITESSES], centre, 0.0
+    ecoule = min(t - arret, WIFI_ARRET)
+    u = ecoule / WIFI_ARRET
+    angles = []
+    for v in WIFI_VITESSES:
+        depart = abs(lancee(v, arret))
+        but = math.ceil((depart + math.pi) / (2 * math.pi)) * 2 * math.pi if v else 0.0
+        a = ((2 * u ** 3 - 3 * u * u + 1) * depart + (u ** 3 - 2 * u * u + u) * abs(v) * WIFI_ARRET
+             + (3 * u * u - 2 * u ** 3) * but)
+        angles.append(math.copysign(a, v))
+    centre = 1 - doux(_borne((ecoule - (WIFI_ARRET - .45)) / .45))
+    return angles, centre, _borne((ecoule - (WIFI_ARRET - .5)) / .5)
+
+
 def _morceau_wifi(cr, i, echelle, dx=0.0, dy=0.0, largeur=18):
     """Trace le morceau i du symbole (0 = la boule, 1 à 3 = les arcs), centre des arcs en (0, 0)."""
     cr.new_path()
@@ -200,12 +234,27 @@ def _morceau_wifi(cr, i, echelle, dx=0.0, dy=0.0, largeur=18):
         cr.arc(dx, dy, WIFI_RAYONS[i - 1] * echelle, math.radians(-137), math.radians(-43)); cr.stroke()
 
 
-def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0):
+def _bas_wifi(i, angle):
+    """Point le plus bas du morceau i tourné de `angle`, sous le centre des arcs (ombre comprise)."""
+    if i == 0:
+        return 14 + 12
+    debut, fin = math.radians(-137) + angle, math.radians(-43) + angle
+    haut = max(math.sin(debut), math.sin(fin))
+    if (math.pi / 2 - debut) % (2 * math.pi) <= fin - debut:      # l'arc passe par le point le plus bas
+        haut = 1.0
+    return WIFI_RAYONS[i - 1] * haut + 9 + 12
+
+
+def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0, saut=0.0, tour=None):
     """Symbole « à étages » : les arcs flottent les uns au-dessus des autres, chacun avec son ombre
-    (aucune ombre au sol). `etat` : repos, erreur (rouge) ou ok (coche verte)."""
+    (aucune ombre au sol). `etat` : repos, erreur (rouge) ou ok (vert).
+    `tour` : (angles, recentrage, couleurs) pendant la rotation de connexion."""
     k = min(w, h) / 206
     cr.save(); cr.translate(w / 2 + secousse * k, h / 2); cr.scale(k, k); cr.translate(0, 38)
-    teintes = WIFI_ROUGES if etat == "erreur" else WIFI_ETAGES
+    angles, centre, teintes = tour or ((0, 0, 0, 0), 0.0, teintes_wifi(etat))
+    # en tournant, un arc passe sous la boule : on remonte assez pour qu'il ne soit jamais coupé
+    bas = max(_bas_wifi(i, angles[i]) for i in range(4))
+    cr.translate(0, min(38 * (1 - centre), 101 - bas) - 38 - saut)
     for i in range(4):
         t = p * 1.1 - .12 * i
         g = ressort(t / .45)
@@ -213,18 +262,14 @@ def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0):
         if opacite <= 0 or g <= .02:
             continue
         leve = (1 - doux(_borne(t / .7))) * 18
+
+        def couche(dy):
+            cr.save(); cr.translate(0, dy); cr.rotate(angles[i]); _morceau_wifi(cr, i, g); cr.restore()
         cr.push_group()
         for decalage, a in ((9, .05), (6, .07), (3, .09)):
-            cr.set_source_rgba(.03, .18, .2, a); _morceau_wifi(cr, i, g, dy=decalage - leve * .3 + 2)
-        cr.set_source_rgb(*teintes[i]); _morceau_wifi(cr, i, g, dy=-leve)
+            cr.set_source_rgba(.03, .18, .2, a); couche(decalage - leve * .3 + 2)
+        cr.set_source_rgb(*teintes[i]); couche(-leve)
         cr.pop_group_to_source(); cr.paint_with_alpha(opacite)
-    if etat == "ok":
-        g = ressort(p)
-        cr.set_source_rgb(1, 1, 1); cr.arc(56, -4, 28 * g, 0, 2 * math.pi); cr.fill()
-        cr.set_source_rgb(.13, .73, .37); cr.arc(56, -4, 23 * g, 0, 2 * math.pi); cr.fill()
-        cr.set_source_rgb(1, 1, 1); cr.set_line_width(6 * g)
-        cr.set_line_cap(cairo.LINE_CAP_ROUND); cr.set_line_join(cairo.LINE_JOIN_ROUND)
-        cr.move_to(56 - 10 * g, -4); cr.line_to(56 - 3 * g, -4 + 7 * g); cr.line_to(56 + 11 * g, -4 - 7 * g); cr.stroke()
     cr.restore()
 
 

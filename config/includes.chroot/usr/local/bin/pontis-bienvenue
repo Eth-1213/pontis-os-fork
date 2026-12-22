@@ -208,6 +208,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.animer = animer
             self.page_jouee = None
             self.anims, self.lies_wifi, self.wifi_vu = {}, [], "repos"
+            self.tour = None             # rotation du symbole Wi-Fi pendant la connexion
             self.planches, self.listes = {}, {}
             self.terres = dessins.lire_terres(images_bienvenue() / "terres.txt")
             self.pile.add_named(self.p_bonjour(), "p_bonjour")
@@ -561,8 +562,16 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.secousse = Anim(lambda *a: None, 1)
 
             def dessin(cr, w, h, p):
-                q = self.secousse.p
-                dessins.dessiner_wifi(cr, w, h, p, self.wifi_vu, math.sin(q * 6 * math.pi) * 12 * (1 - q))
+                q = self.secousse.p          # réponse : secousse si c'est raté, petit saut si c'est réussi
+                secousse = math.sin(q * 6 * math.pi) * 12 * (1 - q) if self.wifi_vu == "erreur" else 0
+                saut = 9 * math.sin(math.pi * min(1, q / .7)) if self.wifi_vu == "ok" else 0
+                tour = None
+                if self.tour:
+                    angles, centre, k = dessins.rotation_wifi(self.tour["t"], self.tour["arret"])
+                    fin = dessins.teintes_wifi(self.tour["vu"])
+                    teintes = [tuple(a + (z - a) * k for a, z in zip(c, d)) for c, d in zip(self.tour["avant"], fin)]
+                    tour = (angles, centre, teintes)
+                dessins.dessiner_wifi(cr, w, h, p, self.wifi_vu, secousse, saut, tour)
             objet = self.scene("p_wifi", dessin, 190)
             d = self.colonne(10)
             self.etat_wifi = self.etiquette("", "doux", False, 36); self.etat("wifi_recherche")
@@ -579,12 +588,51 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.wifi_vu = vu
             if self.animer and "p_wifi" in self.anims:
                 if secouer:
-                    self.secousse.jouer(0.5, 0)
-                    GLib.timeout_add(16, lambda: self.anims["p_wifi"].queue_draw() or self.secousse.p < 1.0)
+                    self.marquer_wifi()
                 else:
                     self.anims["p_wifi"].jouer(0.9, 0)
             elif "p_wifi" in self.anims:
                 self.anims["p_wifi"].queue_draw()
+
+        def marquer_wifi(self):
+            """Secousse ou petit saut, selon le résultat."""
+            self.secousse.jouer(0.5, 0)
+            GLib.timeout_add(16, lambda: self.anims["p_wifi"].queue_draw() or self.secousse.p < 1.0)
+
+        def tourner_wifi(self):
+            """Les barres tournent jusqu'à ce que poser_wifi donne le résultat."""
+            avant = dessins.teintes_wifi(self.wifi_vu)
+            self.wifi_vu = "cnx"
+            if not self.animer or "p_wifi" not in self.anims:
+                return
+            anim = self.anims["p_wifi"]
+            if anim.source:
+                GLib.source_remove(anim.source); anim.source = 0
+            anim.p = 1.0
+            tour = self.tour = {"debut": GLib.get_monotonic_time() / 1e6, "t": 0.0, "arret": None,
+                                "avant": avant, "vu": "repos", "suite": None}
+
+            def pas():
+                if self.tour is not tour:
+                    return False
+                tour["t"] = GLib.get_monotonic_time() / 1e6 - tour["debut"]
+                anim.queue_draw()
+                if tour["arret"] is None or tour["t"] < tour["arret"] + dessins.WIFI_ARRET:
+                    return True
+                self.tour = None
+                self.wifi_vu = tour["vu"]
+                tour["suite"]()
+                self.marquer_wifi()
+                return False
+            GLib.timeout_add(16, pas)
+
+        def poser_wifi(self, vu, suite):
+            """Le résultat est connu : `suite` (texte, bouton) s'applique quand les barres sont posées."""
+            if self.tour:
+                self.tour.update(vu=vu, suite=suite, arret=max(self.tour["t"], dessins.WIFI_TOUR_MIN))
+            else:
+                suite()
+                self.montrer_wifi(vu, secouer=vu == "erreur")
 
         def p_apparence(self):
             objet = self.planche("p_apparence", "apparence")
@@ -791,7 +839,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 return
             mdp = self.mdp.get_text() if r["securise"] else None
             self.etat("wifi_connexion", ssid=r["ssid"])
-            self.montrer_wifi("repos")
+            self.tourner_wifi()
             bouton = self.bouton_connecter; bouton.set_sensitive(False)
 
             def travail():
@@ -804,15 +852,16 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def fin_connexion(self, msg, bouton, avec_mdp):
             cle, valeur = msg
-            bouton.set_sensitive(True)
-            if cle:
-                self.etat(cle, **valeur); self.montrer_wifi("ok"); self.rechercher()
-            else:                        # la ligne reste dépliée pour réessayer
-                if avec_mdp and mauvais_mot_de_passe(valeur):
+
+            def suite():
+                bouton.set_sensitive(True)
+                if cle:
+                    self.etat(cle, **valeur); self.rechercher()
+                elif avec_mdp and mauvais_mot_de_passe(valeur):   # la ligne reste dépliée pour réessayer
                     self.etat("wifi_mauvais")
                 else:
                     self.etat_wifi.set_text(valeur); self.etat_cle = None
-                self.montrer_wifi("erreur", secouer=True)
+            self.poser_wifi("ok" if cle else "erreur", suite)
             return False
 
         # --- navigation ---
