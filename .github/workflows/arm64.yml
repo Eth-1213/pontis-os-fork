@@ -9,12 +9,40 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      # Paquets Debian et système de base gardés d'un build à l'autre (remis à zéro chaque mois).
+      - name: Cache month
+        id: mois
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Restore the build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: lb-cache.tar
+          key: lb-arm64-${{ steps.mois.outputs.m }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lb-arm64-${{ steps.mois.outputs.m }}-
+      # tar en root : les propriétaires des fichiers du système de base doivent être conservés.
+      - name: Unpack the build cache
+        run: |
+          mkdir -p "$RUNNER_TEMP/lb-cache"
+          if [ -f lb-cache.tar ]; then sudo tar --numeric-owner -xpf lb-cache.tar -C "$RUNNER_TEMP/lb-cache"; rm lb-cache.tar; fi
       - name: Build on native ARM64
         run: |
           test "$(uname -m)" = aarch64
-          docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
+          docker run --rm --privileged -v "$PWD:/src" -v "$RUNNER_TEMP/lb-cache:/work/live/cache" debian:trixie bash /src/build.sh
           cd out
           sha256sum -c pontis-os-arm64.iso.sha256
+      # Même si le build échoue : les paquets déjà téléchargés serviront au suivant.
+      - name: Pack the build cache
+        if: ${{ !cancelled() }}
+        run: |
+          sudo tar --numeric-owner -cpf lb-cache.tar -C "$RUNNER_TEMP/lb-cache" .
+          sudo chown "$USER" lb-cache.tar
+          ls -lh lb-cache.tar
+      - name: Save the build cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: lb-cache.tar
+          key: lb-arm64-${{ steps.mois.outputs.m }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         with:
           name: pontis-os-arm64
