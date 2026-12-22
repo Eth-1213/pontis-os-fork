@@ -725,13 +725,18 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             w, h = zone.get_allocated_width(), zone.get_allocated_height()
             fond = (29 / 255, 29 / 255, 30 / 255) if sombre else (1, 1, 1)
             texte = (1, 1, 1) if sombre else (0, 0, 0)
-            cr.set_source_rgb(*fond); cr.rectangle(0, 0, w, h); cr.fill()
-            cr.set_source_rgba(*texte, 0.22); cr.set_line_width(1); cr.rectangle(.5, .5, w - 1, h - 1); cr.stroke()
-            cr.set_source_rgba(*texte, 0.25); cr.rectangle(12, 12, w * 0.55, 8); cr.fill()
-            cr.rectangle(12, 28, w * 0.4, 7); cr.fill()
+            def rond(x, y, l, haut, r):
+                cr.new_sub_path()
+                for cx, cy, a in ((x + l - r, y + r, -1), (x + l - r, y + haut - r, 0), (x + r, y + haut - r, 1), (x + r, y + r, 2)):
+                    cr.arc(cx, cy, r, a * math.pi / 2, (a + 1) * math.pi / 2)
+                cr.close_path()
+            rond(.5, .5, w - 1, h - 1, 14); cr.set_source_rgb(*fond); cr.fill_preserve()
+            cr.set_source_rgba(*texte, 0.22); cr.set_line_width(1); cr.stroke()
+            cr.set_source_rgba(*texte, 0.25); rond(12, 12, w * 0.55, 8, 4); cr.fill()
+            rond(12, 28, w * 0.4, 7, 3.5); cr.fill()
             rgba = Gdk.RGBA(); rgba.parse(self.accent); cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1)
-            cr.rectangle(12, h - 28, 46, 16); cr.fill()
-            cr.set_source_rgba(*texte, 0.3); cr.rectangle(w - 62, h - 23, 50, 7); cr.fill()
+            rond(12, h - 28, 46, 16, 8); cr.fill()
+            cr.set_source_rgba(*texte, 0.3); rond(w - 62, h - 23, 50, 7, 3.5); cr.fill()
             return False
 
         def choisir_theme(self, sombre):
