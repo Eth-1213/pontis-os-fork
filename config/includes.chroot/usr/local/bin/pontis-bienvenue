@@ -228,9 +228,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             for w in (self.retour, self.points, self.suite):
                 nav.pack_start(w, False, False, 0)
             tout.add_overlay(nav)
-            passer = self.lie(Gtk.Button(halign=Gtk.Align.END, valign=Gtk.Align.START, margin=28), "passer", "set_label")
-            passer.get_style_context().add_class("discret"); passer.connect("clicked", lambda b: self.fermer())
-            tout.add_overlay(passer)
             self.connect("delete-event", lambda *a: self.fermer() or True)
             self.connect("key-press-event", lambda w, e: (self.fermer(), True)[1] if e.keyval == Gdk.KEY_Escape else False)
             if plein_ecran:
@@ -271,7 +268,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             button:hover {{ background: rgba(255,255,255,.28); }}
             button.principal {{ background: {acc}; color: #0b1020; font-weight: 700; }}
             button.principal label {{ color: #0b1020; text-shadow: none; }}
-            button.discret {{ background: transparent; padding: 6px 14px; opacity: .8; }}
             .nav {{ background: rgba(14,18,48,.55); border-radius: 999px; padding: 8px 10px; }}
             .nav.accueil {{ background: transparent; }}
             button.clair {{ background: rgba(255,255,255,.80); padding: 5px 22px; font-size: 13px; font-weight: 600; }}

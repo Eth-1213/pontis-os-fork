@@ -15,7 +15,7 @@ BOUTON_SALUT = {"bonjour": "Continuer", "hello": "Continue", "hola": "Continuar"
 
 T = {
     "fr": {
-        "continuer": "Continuer", "retour": "Retour", "passer": "Passer", "commencer": "Commencer", "accepter": "Accepter",
+        "continuer": "Continuer", "retour": "Retour", "commencer": "Commencer", "accepter": "Accepter",
         "plus_tard": "Plus tard",
         "langue_titre": "Langue", "langue_note": "Appliquée à votre prochaine ouverture de session.",
         "region_titre": "Choisir un pays ou une région",
@@ -43,7 +43,7 @@ T = {
                     "Royaume-Uni", "Irlande", "États-Unis", "Mexique", "Brésil", "Suède", "Russie"],
     },
     "en": {
-        "continuer": "Continue", "retour": "Back", "passer": "Skip", "commencer": "Get started", "accepter": "Agree",
+        "continuer": "Continue", "retour": "Back", "commencer": "Get started", "accepter": "Agree",
         "plus_tard": "Not now",
         "langue_titre": "Language", "langue_note": "Applied the next time you sign in.",
         "region_titre": "Select your country or region",
@@ -71,7 +71,7 @@ T = {
                     "United Kingdom", "Ireland", "United States", "Mexico", "Brazil", "Sweden", "Russia"],
     },
     "de": {
-        "continuer": "Fortfahren", "retour": "Zurück", "passer": "Überspringen", "commencer": "Los geht's", "accepter": "Zustimmen",
+        "continuer": "Fortfahren", "retour": "Zurück", "commencer": "Los geht's", "accepter": "Zustimmen",
         "plus_tard": "Später",
         "langue_titre": "Sprache", "langue_note": "Wird bei der nächsten Anmeldung angewendet.",
         "region_titre": "Land oder Region auswählen",
@@ -99,7 +99,7 @@ T = {
                     "Vereinigtes Königreich", "Irland", "Vereinigte Staaten", "Mexiko", "Brasilien", "Schweden", "Russland"],
     },
     "es": {
-        "continuer": "Continuar", "retour": "Atrás", "passer": "Omitir", "commencer": "Empezar", "accepter": "Aceptar",
+        "continuer": "Continuar", "retour": "Atrás", "commencer": "Empezar", "accepter": "Aceptar",
         "plus_tard": "Más tarde",
         "langue_titre": "Idioma", "langue_note": "Se aplicará la próxima vez que inicies sesión.",
         "region_titre": "Elige un país o región",
@@ -127,7 +127,7 @@ T = {
                     "Reino Unido", "Irlanda", "Estados Unidos", "México", "Brasil", "Suecia", "Rusia"],
     },
     "it": {
-        "continuer": "Continua", "retour": "Indietro", "passer": "Salta", "commencer": "Inizia", "accepter": "Accetta",
+        "continuer": "Continua", "retour": "Indietro", "commencer": "Inizia", "accepter": "Accetta",
         "plus_tard": "Più tardi",
         "langue_titre": "Lingua", "langue_note": "Verrà applicata al prossimo accesso.",
         "region_titre": "Scegli un paese o una regione",
@@ -155,7 +155,7 @@ T = {
                     "Regno Unito", "Irlanda", "Stati Uniti", "Messico", "Brasile", "Svezia", "Russia"],
     },
     "pt": {
-        "continuer": "Continuar", "retour": "Voltar", "passer": "Ignorar", "commencer": "Começar", "accepter": "Aceitar",
+        "continuer": "Continuar", "retour": "Voltar", "commencer": "Começar", "accepter": "Aceitar",
         "plus_tard": "Mais tarde",
         "langue_titre": "Idioma", "langue_note": "Aplicado no seu próximo início de sessão.",
         "region_titre": "Escolha um país ou região",
@@ -183,7 +183,7 @@ T = {
                     "Reino Unido", "Irlanda", "Estados Unidos", "México", "Brasil", "Suécia", "Rússia"],
     },
     "sv": {
-        "continuer": "Fortsätt", "retour": "Tillbaka", "passer": "Hoppa över", "commencer": "Kom igång", "accepter": "Godkänn",
+        "continuer": "Fortsätt", "retour": "Tillbaka", "commencer": "Kom igång", "accepter": "Godkänn",
         "plus_tard": "Senare",
         "langue_titre": "Språk", "langue_note": "Tillämpas nästa gång du loggar in.",
         "region_titre": "Välj land eller region",
@@ -211,7 +211,7 @@ T = {
                     "Storbritannien", "Irland", "USA", "Mexiko", "Brasilien", "Sverige", "Ryssland"],
     },
     "ru": {
-        "continuer": "Продолжить", "retour": "Назад", "passer": "Пропустить", "commencer": "Начать", "accepter": "Принять",
+        "continuer": "Продолжить", "retour": "Назад", "commencer": "Начать", "accepter": "Принять",
         "plus_tard": "Позже",
         "langue_titre": "Язык", "langue_note": "Будет применён при следующем входе в систему.",
         "region_titre": "Выберите страну или регион",
@@ -239,7 +239,7 @@ T = {
                     "Великобритания", "Ирландия", "США", "Мексика", "Бразилия", "Швеция", "Россия"],
     },
     "ja": {
-        "continuer": "続ける", "retour": "戻る", "passer": "スキップ", "commencer": "始める", "accepter": "同意する",
+        "continuer": "続ける", "retour": "戻る", "commencer": "始める", "accepter": "同意する",
         "plus_tard": "あとで",
         "langue_titre": "言語", "langue_note": "次回のログイン時に適用されます。",
         "region_titre": "国または地域を選択",
@@ -267,7 +267,7 @@ T = {
                     "イギリス", "アイルランド", "アメリカ合衆国", "メキシコ", "ブラジル", "スウェーデン", "ロシア"],
     },
     "zh": {
-        "continuer": "继续", "retour": "返回", "passer": "跳过", "commencer": "开始", "accepter": "同意",
+        "continuer": "继续", "retour": "返回", "commencer": "开始", "accepter": "同意",
         "plus_tard": "稍后",
         "langue_titre": "语言", "langue_note": "下次登录时生效。",
         "region_titre": "选择国家或地区",
@@ -295,7 +295,7 @@ T = {
                     "英国", "爱尔兰", "美国", "墨西哥", "巴西", "瑞典", "俄罗斯"],
     },
     "ko": {
-        "continuer": "계속", "retour": "뒤로", "passer": "건너뛰기", "commencer": "시작하기", "accepter": "동의",
+        "continuer": "계속", "retour": "뒤로", "commencer": "시작하기", "accepter": "동의",
         "plus_tard": "나중에",
         "langue_titre": "언어", "langue_note": "다음에 로그인할 때 적용됩니다.",
         "region_titre": "국가 또는 지역 선택",
@@ -323,7 +323,7 @@ T = {
                     "영국", "아일랜드", "미국", "멕시코", "브라질", "스웨덴", "러시아"],
     },
     "ar": {
-        "continuer": "متابعة", "retour": "رجوع", "passer": "تخطي", "commencer": "ابدأ", "accepter": "موافق",
+        "continuer": "متابعة", "retour": "رجوع", "commencer": "ابدأ", "accepter": "موافق",
         "plus_tard": "لاحقًا",
         "langue_titre": "اللغة", "langue_note": "سيتم التطبيق عند تسجيل الدخول في المرة القادمة.",
         "region_titre": "اختر بلدًا أو منطقة",
