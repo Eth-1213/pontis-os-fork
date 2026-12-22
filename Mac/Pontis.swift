@@ -5,6 +5,8 @@ import Virtualization
 @MainActor final class Builder: ObservableObject {
     @Published var phase = "Apple Silicon  ·  ARM64"
     @Published var busy = false
+    @Published var progress: Double?
+    @Published var started = Date()
     @Published var failure: String?
     @Published var iso: URL?
     private var job: Task<Void, Never>?
@@ -15,6 +17,8 @@ import Virtualization
         guard !busy else { return }
         busy = true
         failure = nil
+        progress = nil
+        started = Date()
         iso = nil
         folder = nil
         phase = "Préparation de Linux…"
@@ -49,6 +53,9 @@ import Virtualization
                 }
                 while machine.state == .running {
                     try await Task.sleep(for: .seconds(1))
+                    if let value = read("progres").flatMap({ Double($0) }) {
+                        progress = max(progress ?? 0, min(value / 100, 1))
+                    }
                     if let step = read("phase") { phase = step + "…" }
                     else if Date().timeIntervalSince(start) > 600 { throw Failure("Linux ne répond pas. Consulte boot.log.") }
                     if Date().timeIntervalSince(start) > 10800 { throw Failure("La construction a dépassé trois heures.") }
@@ -83,9 +90,17 @@ import Virtualization
                 }
                 VStack(spacing: 6) {
                     Text("Pontis OS").font(.system(size: 30, weight: .semibold, design: .rounded))
-                    HStack(spacing: 8) {
-                        if builder.busy { ProgressView().controlSize(.small) }
-                        Text(builder.phase).foregroundStyle(.secondary)
+                    Text(builder.phase).foregroundStyle(.secondary)
+                }
+                if builder.busy {
+                    VStack(spacing: 6) {
+                        // Sans pourcentage (téléchargement, démarrage de Linux), la barre défile.
+                        ProgressView(value: builder.progress).progressViewStyle(.linear)
+                        HStack {
+                            Text(builder.progress.map { "\(Int($0 * 100)) %" } ?? "")
+                            Spacer()
+                            Text(builder.started, style: .timer)
+                        }.font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
                 GlassEffectContainer(spacing: 12) {

@@ -34,8 +34,36 @@ if ! attendre 45; then
 fi
 mkdir /src
 tar --warning=no-unknown-keyword -xf sources.tar -C /src
+# Avancement estimé d'après les étapes que live-build écrit dans le journal : « pourcentage|étape ».
+avancement() {
+    awk 'function m(v,t) { if (v > p) { p = v; e = t } }
+        BEGIN { p = 2; e = "Préparation des outils" }
+        /Begin bootstrapping system/ { m(5, "Téléchargement du système de base") }
+        /Bootstrap stage completed/ { m(15, "Système de base prêt") }
+        /Begin installing packages/ { inst = 1; m(18, "Installation des logiciels") }
+        inst && /^Setting up / { n++ }
+        /Begin executing hooks/ { m(65, "Réglages de Pontis OS") }
+        /Begin building root filesystem image/ { m(80, "Compression du système") }
+        /Begin building binary iso image/ { m(93, "Création de l’ISO") }
+        /Build completed successfully/ { m(97, "Image construite") }
+        END { if (inst && p < 65) { k = n / 1800; if (k > 1) k = 1; if (18 + 46 * k > p) p = int(18 + 46 * k) }
+              printf "%d|%s\n", p, e }' "$1"
+}
+suivre() {
+    while :; do
+        ligne=$(avancement construction.log)
+        echo "${ligne%%|*}" > progres
+        echo "${ligne#*|}" > phase
+        sleep 3
+    done
+}
 echo "Construction de Pontis OS" > phase
+suivre &
+suivi=$!
 bash /src/build.sh
+kill "$suivi" 2>/dev/null || true
+wait "$suivi" 2>/dev/null || true
+echo 98 > progres
 echo "Vérification de l’image" > phase
 (cd /src/out && sha256sum -c pontis-os-arm64.iso.sha256)
 cp /src/out/pontis-os-arm64.iso* .
