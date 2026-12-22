@@ -219,15 +219,16 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             nav = self.nav = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, valign=Gtk.Align.END, margin_bottom=44)
             nav.get_style_context().add_class("nav")
             self.retour = self.lie(Gtk.Button(), "retour", "set_label"); self.retour.connect("clicked", lambda b: self.aller(-1))
-            self.points = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER, margin_start=10, margin_end=10)
+            self.points = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER, margin_start=10, margin_end=10)
             self.pastilles = []
             for _ in ETAPES:
-                p = Gtk.Label(label="●"); p.get_style_context().add_class("pastille"); self.pastilles.append(p)
+                p = Gtk.Box(valign=Gtk.Align.CENTER); p.get_style_context().add_class("pastille"); self.pastilles.append(p)
                 self.points.pack_start(p, False, False, 0)
             self.suite = Gtk.Button(label=self.t("continuer")); self.suite.get_style_context().add_class("principal")
             self.suite.connect("clicked", lambda b: self.aller(1))
-            for w in (self.retour, self.points, self.suite):
-                nav.pack_start(w, False, False, 0)
+            nav.pack_start(self.retour, False, False, 0)
+            nav.set_center_widget(self.points)
+            nav.pack_end(self.suite, False, False, 0)
             tout.add_overlay(nav)
             self.connect("delete-event", lambda *a: self.fermer() or True)
             self.connect("key-press-event", lambda w, e: (self.fermer(), True)[1] if e.keyval == Gdk.KEY_Escape else False)
@@ -263,14 +264,18 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             .sujet {{ font-weight: 700; font-size: 15px; }}
             .corps {{ font-size: 14px; opacity: .85; }}
             .doux {{ opacity: .78; font-size: 17px; }}
-            .pastille {{ font-size: 9px; opacity: .35; }}
-            .pastille.actif {{ opacity: 1; color: {acc}; }}
+            .pastille {{ min-width: 8px; min-height: 8px; border-radius: 99px; background: rgba(0,0,0,.35); }}
+            .pastille.actif {{ min-width: 22px; background: {acc}; }}
             button {{ border-radius: 999px; padding: 10px 26px; background: rgba(255,255,255,.16); color: #ffffff; border: none; box-shadow: none; text-shadow: none; }}
             button:hover {{ background: rgba(255,255,255,.28); }}
             button.principal {{ background: {acc}; color: #000000; font-weight: 700; }}
             button.principal label {{ color: #000000; text-shadow: none; }}
-            .nav {{ background: rgba(0,0,0,.55); border-radius: 999px; padding: 8px 10px; }}
-            .nav.accueil {{ background: transparent; }}
+            .nav {{ border-radius: 999px; padding: 8px 12px; }}
+            .nav.barre {{ background: #ffffff; box-shadow: 0 10px 30px rgba(0,0,0,.30); }}
+            .barre button {{ background: rgba(0,0,0,.07); color: #000000; font-size: 16px; font-weight: 600; min-width: 64px; min-height: 30px; }}
+            .barre button label {{ color: #000000; text-shadow: none; }}
+            .barre button:hover {{ background: rgba(0,0,0,.14); }}
+            .barre button.principal {{ background: {acc}; font-weight: 700; min-width: 86px; }}
             button.clair {{ background: rgba(255,255,255,.80); padding: 5px 22px; font-size: 13px; font-weight: 600; }}
             button.clair label {{ color: #000000; text-shadow: none; }}
             button.clair:hover {{ background: rgba(255,255,255,.95); }}
@@ -301,7 +306,14 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             """
             if self.sombre:          # toute la carte suit le style choisi
                 css += f"""
-            .verre {{ background: #1d1d1e; }}
+            .verre, .nav.barre {{ background: #1d1d1e; }}
+            .pastille {{ background: rgba(255,255,255,.35); }}
+            .pastille.actif {{ background: {acc}; }}
+            .barre button {{ background: rgba(255,255,255,.10); }}
+            .barre button label {{ color: #ffffff; }}
+            .barre button:hover {{ background: rgba(255,255,255,.18); }}
+            .barre button.principal {{ background: {acc}; }}
+            .barre button.principal label {{ color: #000000; }}
             .verre label, row:selected label {{ color: #ffffff; }}
             .verre .doux, .verre .corps {{ color: #bbbbbb; }}
             .verre button {{ background: rgba(255,255,255,.10); }}
@@ -877,8 +889,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.pile.set_visible_child_name(PAGES[n])
             self.retour.set_visible(n > 0)
             accueil = n == 0     # comme sur un Mac : juste un petit bouton, ni pastilles ni barre
-            for classe, actif in (("accueil", accueil),):
-                (self.nav.get_style_context().add_class if actif else self.nav.get_style_context().remove_class)(classe)
+            (self.nav.get_style_context().remove_class if accueil else self.nav.get_style_context().add_class)("barre")
+            self.nav.set_size_request(-1 if accueil else 500, -1)       # aussi large que la carte
             (self.suite.get_style_context().add_class if accueil else self.suite.get_style_context().remove_class)("clair")
             (self.suite.get_style_context().remove_class if accueil else self.suite.get_style_context().add_class)("principal")
             self.points.set_visible(not accueil)
