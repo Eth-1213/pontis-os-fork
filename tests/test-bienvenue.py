@@ -16,7 +16,7 @@ n = len(b.ETAPES); assert n == len(b.PAGES) == 8
 assert b.etape_suivante(0, -1) == 0 and b.etape_suivante(n - 1) == n - 1 and b.etape_suivante(1) == 2
 assert [b.barres_signal(x) for x in (0, 10, 30, 60, 100)] == [0, 1, 2, 3, 4]
 assert b.mauvais_mot_de_passe("Secrets were required, but not provided") and not b.mauvais_mot_de_passe("No network with SSID found")
-for f in ("langue.png", "conditions.png", "apparence.png", "pret.png", "terres.txt"):
+for f in ("conditions.png", "apparence.png", "pret.png", "terres.txt"):
     assert (b.images_bienvenue() / f).is_file(), f
 import sys; sys.path.insert(0, str(rac / 'config/includes.chroot/usr/local/lib/pontis'))
 import traductions_bienvenue as tr
@@ -76,6 +76,12 @@ assert fen.wifi_vu == "erreur" and fen.etat_wifi.get_text() == tr.texte("en", "w
 fen.afficher_reseaux([{"ssid": "Box", "signal": 80, "securise": True, "actif": True}], None)
 assert fen.wifi_vu == "ok" and fen.suite.get_label() == fen.t("continuer")
 fen.region = "US"; fen.choisir_region("CH"); assert fen.region == "CH" and fen.globe_cible == (8, 47)
+# la roue des langues met la langue choisie devant ; changer de langue ne rejoue pas l'ouverture
+fen.montrer(b.ETAPES.index("Langue")); joue = []
+fen.jouer_page = joue.append
+fen.choisir_langue("ja"); assert fen.roue_cible % len(tr.LANGUES) == [c for _, c in tr.LANGUES].index("ja") and not fen.roue_intro
+assert joue == []
+fen.montrer(b.ETAPES.index("Région")); assert joue == ["p_region"]
 # les choix sont enregistrés seulement à la fin
 fen.langue, fen.region, fen.avatar = "de", "CH", 2; fen.nom.set_text("  Ada \x07 Lovelace  ")
 assert not (d / "x" / "locale.conf").exists()

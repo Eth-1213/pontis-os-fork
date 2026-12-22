@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
-"""Génère les animations fixes de pontis-bienvenue (bulles, loupe, ordinateur, logo) en planches PNG transparentes.
+"""Génère les animations fixes de pontis-bienvenue (loupe, ordinateur, logo) en planches PNG transparentes.
 
-    python3 artwork/bienvenue/generer.py          # nécessite Pillow, numpy, et les polices Inter et WenQuanYi Zen Hei
+    python3 artwork/bienvenue/generer.py          # nécessite Pillow, numpy, et les police Inter
 
-Les objets qui changent à l'usage (globe, symbole Wi-Fi, jeton du profil) sont dessinés en cairo par
+Les objets qui changent à l'usage (roue des langues, globe, symbole Wi-Fi, jeton du profil) sont dessinés en cairo par
 config/includes.chroot/usr/local/lib/pontis/dessins_bienvenue.py.
 """
 import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
 
 RACINE = Path(__file__).resolve().parents[2]
 SORTIE = RACINE / "config/includes.chroot/usr/local/share/pontis/bienvenue"
-INTER = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
-CJK = "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
 TEAL, NAVY = (46, 196, 182), (14, 18, 48)
 N = 520; CX = CY = N / 2; FOC_PLAN = 900
 S = 3; BIG = N * S; FOC = 1100
@@ -63,39 +61,6 @@ def reduire(calque, taille):
 
 def calque():
     im = Image.new("RGBA", (BIG, BIG), (0, 0, 0, 0)); return im, ImageDraw.Draw(im)
-
-
-# ---------- Langue : trois bulles qui glissent depuis les côtés ----------
-def _bulles():
-    ims = []
-    for mot, police, coul in (("Hello", INTER, TEAL), ("こんにちは", CJK, NAVY), ("Hola", INTER, (236, 112, 90))):
-        im = Image.new("RGBA", (300, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-        d.rounded_rectangle((0, 0, 299, 160), 44, fill=coul + (255,)); d.polygon([(70, 150), (60, 199), (120, 152)], fill=coul + (255,))
-        f = ImageFont.truetype(police, 70)
-        while d.textlength(mot, font=f) > 250:
-            f = ImageFont.truetype(police, f.size - 4)
-        d.text((150, 80), mot, font=f, fill=(255, 255, 255), anchor="mm"); ims.append(im)
-    return ims
-
-
-def langue(p, taille, ims=None):
-    ims = ims or _bulles()
-    c = vide(); elements = []
-    for k, pos in enumerate(((55, 112, 0), (-50, 4, -40), (40, -104, -80))):
-        q = cl((p - k * 0.12) / 0.7); e = so(q); alpha = cl(q * 4)
-        if alpha <= 0.01:
-            continue
-        sens = 1 if k % 2 == 0 else -1
-        x = pos[0] - (1 - e) * 380 * sens
-        coins = [rotY(v, (1 - e) * 0.9 * sens) for v in ((-128, 74, 0), (128, 74, 0), (128, -74, 0), (-128, -74, 0))]
-        coins = [(v[0] + x, v[1] + pos[1], v[2] + pos[2]) for v in coins]
-        im = ims[k].copy()
-        if alpha < 1:
-            im.putalpha(im.getchannel("A").point(lambda v: int(v * alpha)))
-        elements.append((pos[2], im, coins))
-    for _, im, coins in sorted(elements, key=lambda t: -t[0]):
-        plaquer(c, im, coins, 1)
-    return c.resize((taille, taille), Image.LANCZOS)
 
 
 # ---------- Conditions : la loupe sur la feuille ----------
@@ -320,7 +285,7 @@ def pret(p, taille):
 
 # ---------- planches ----------
 IMAGES, COLONNES, TAILLE = 32, 8, 360
-SCENES = {"langue": langue, "conditions": conditions, "apparence": apparence, "pret": pret}
+SCENES = {"conditions": conditions, "apparence": apparence, "pret": pret}
 
 
 def planche(nom):

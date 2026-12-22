@@ -1,4 +1,4 @@
-"""Dessins cairo de l'assistant de bienvenue : globe à points, symbole Wi-Fi en tubes, jeton du profil.
+"""Dessins cairo de l'assistant de bienvenue : roue des langues, globe à points, symbole Wi-Fi en tubes, jeton du profil.
 
 Chaque fonction `dessiner_*` ne dépend que de ses arguments : `p` (0 → 1) est l'avancement de
 l'animation d'ouverture, 1 = image fixe.
@@ -79,6 +79,57 @@ def dessiner_globe(cr, w, h, terres, vue, cible):
     reflet.add_color_stop_rgba(0, 1, 1, 1, .2); reflet.add_color_stop_rgba(1, 1, 1, 1, 0)
     cr.set_source(reflet); cr.paint(); cr.restore()
     cr.set_source_rgba(*TURQUOISE, .8); cr.set_line_width(1.5); cr.arc(cx, cy, R, 0, 2 * math.pi); cr.stroke()
+
+
+SALUTATIONS = {"fr": "Bonjour", "en": "Hello", "de": "Hallo", "es": "Hola", "it": "Ciao", "pt": "Olá", "sv": "Hej",
+               "ru": "Привет", "ja": "こんにちは", "zh": "你好", "ko": "안녕하세요", "ar": "مرحبا"}
+TEINTES = (TURQUOISE, NUIT, (.925, .44, .353))
+
+
+def _bulle(cr, mot, couleur, queue):
+    """Bulle centrée en (0, 0), 148×64, avec sa queue et son ombre douce (aucun contour)."""
+    from gi.repository import Pango, PangoCairo
+
+    def forme(dy=0):
+        r, l, h = 22, 74, 32
+        cr.new_path()
+        cr.arc(l - r, -h + r + dy, r, -math.pi / 2, 0); cr.arc(l - r, h - r + dy, r, 0, math.pi / 2)
+        cr.arc(-l + r, h - r + dy, r, math.pi / 2, math.pi); cr.arc(-l + r, -h + r + dy, r, math.pi, 3 * math.pi / 2)
+        cr.close_path()
+        cr.move_to(queue * 46, h - 4 + dy); cr.line_to(queue * 50, h + 16 + dy); cr.line_to(queue * 20, h - 2 + dy); cr.close_path()
+    for i in range(1, 5):
+        forme(i * 1.6); cr.set_source_rgba(.1, .14, .35, .035); cr.fill()
+    cr.set_source_rgb(*couleur); forme(); cr.fill()
+    mise = PangoCairo.create_layout(cr); police = Pango.FontDescription("Inter Bold")
+    taille = 27
+    while True:
+        police.set_absolute_size(taille * Pango.SCALE); mise.set_font_description(police); mise.set_text(mot, -1)
+        large, haut = mise.get_pixel_size()
+        if large <= 124 or taille <= 12:
+            break
+        taille -= 1
+    cr.set_source_rgb(1, 1, 1); cr.move_to(-large / 2, -haut / 2); PangoCairo.show_layout(cr, mise)
+
+
+def dessiner_langues(cr, w, h, codes, position, p=1.0):
+    """Roue verticale : la langue d'indice `position` (réel) est devant, les voisines s'effacent au-dessus
+    et au-dessous. `p` : fondu d'ouverture."""
+    n = len(codes); k = min(w, h) / 206
+    visibles = []
+    for i, code in enumerate(codes):
+        d = (i - position + n / 2) % n - n / 2
+        loin = abs(d)
+        if loin < 2:
+            visibles.append((loin, d, i, code))
+    for loin, d, i, code in sorted(visibles, reverse=True):     # les plus éloignées d'abord
+        pres, apres = min(loin, 1), max(0, loin - 1)
+        y = math.copysign(62 * pres + 24 * apres, d)
+        echelle = 1 - .42 * pres - .1 * apres
+        opacite = (1 - .5 * pres) * (1 - apres) * doux(p * 2.5)
+        cr.save(); cr.translate(w / 2, h / 2 - 6 * k + y * k); cr.scale(k * echelle, k * echelle)
+        cr.push_group()
+        _bulle(cr, SALUTATIONS.get(code, code), TEINTES[i % 3], -1 if i % 2 else 1)
+        cr.pop_group_to_source(); cr.paint_with_alpha(opacite); cr.restore()
 
 
 def dessiner_wifi(cr, w, h, p=1.0, etat="repos", secousse=0.0):

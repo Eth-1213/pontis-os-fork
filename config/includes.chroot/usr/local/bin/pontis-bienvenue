@@ -204,6 +204,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.lies, self.lignes_region, self.etat_cle = [], [], None
             self.avatar = self.avatar_avant = 0
             self.animer = animer
+            self.page_jouee = None
             self.anims, self.lies_wifi, self.wifi_vu = {}, [], "repos"
             self.planches, self.listes = {}, {}
             self.terres = dessins.lire_terres(images_bienvenue() / "terres.txt")
@@ -402,14 +403,35 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             return b
 
         def p_langue(self):
-            objet = self.planche("p_langue", "langue")
+            codes = [code for _, code in LANGUES]
+            self.roue = self.roue_depart = self.roue_cible = codes.index(self.langue)
+            self.roue_intro = True
+
+            def dessin(cr, w, h, p):
+                if self.roue_intro:       # un tour complet, puis arrêt sur la langue choisie
+                    self.roue = self.roue_cible - (1 - dessins.doux(p)) * len(codes)
+                else:
+                    self.roue = self.roue_depart + (self.roue_cible - self.roue_depart) * dessins.doux(p)
+                dessins.dessiner_langues(cr, w, h, codes, self.roue, p if self.roue_intro else 1)
+            objet = self.scene("p_langue", dessin, 206)
             d = self.colonne(10)
             d.pack_start(self.liste_choix(LANGUES, self.langue, self.choisir_langue, 300, "p_langue"), True, True, 0)
             d.pack_start(self.lie(self.etiquette("", "petit", False, 40), "langue_note"), False, False, 0)
             return self.deux_colonnes(objet, "langue_titre", d)
 
+        def tourner_roue(self, code):
+            """Amène la langue choisie devant, par le plus court chemin."""
+            n = len(LANGUES); vise = [c for _, c in LANGUES].index(code)
+            self.roue_depart, self.roue_intro = self.roue, False
+            self.roue_cible = self.roue + (vise - self.roue + n / 2) % n - n / 2
+            if self.animer:
+                self.anims["p_langue"].jouer(0.55, 0)
+            else:
+                self.anims["p_langue"].queue_draw()
+
         def choisir_langue(self, code):
             self.langue = code
+            self.tourner_roue(code)
             if code != self.ui:
                 self.ui = code
                 Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL if code in trad.DROITE_A_GAUCHE else Gtk.TextDirection.LTR)
@@ -784,7 +806,9 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             for i, p in enumerate(self.pastilles):
                 (p.get_style_context().add_class if i == n else p.get_style_context().remove_class)("actif")
             self.suite.set_sensitive(ETAPES[n] != "Profil" or bool(nom_valide(self.nom.get_text())))
-            self.jouer_page(PAGES[n])
+            if n != self.page_jouee:
+                self.page_jouee = n
+                self.jouer_page(PAGES[n])
             if ETAPES[n] == "Profil":
                 self.set_focus(None)           # le texte indicatif du champ reste visible
             elif ETAPES[n] in ("Langue", "Région"):
@@ -806,6 +830,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 return
             if page == "p_region":
                 self.globe_intro = True
+            elif page == "p_langue":
+                self.roue_intro = True
             anim.jouer(1.3 if page in ("p_apparence", "p_pret", "p_region") else 1.1)
 
         def connecte(self):
