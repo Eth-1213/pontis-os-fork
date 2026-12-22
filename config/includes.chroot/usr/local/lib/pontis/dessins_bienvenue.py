@@ -96,7 +96,11 @@ def _bulle(cr, mot, couleur, queue):
         cr.arc(l - r, -h + r + dy, r, -math.pi / 2, 0); cr.arc(l - r, h - r + dy, r, 0, math.pi / 2)
         cr.arc(-l + r, h - r + dy, r, math.pi / 2, math.pi); cr.arc(-l + r, -h + r + dy, r, math.pi, 3 * math.pi / 2)
         cr.close_path()
-        cr.move_to(queue * 46, h - 4 + dy); cr.line_to(queue * 50, h + 16 + dy); cr.line_to(queue * 20, h - 2 + dy); cr.close_path()
+        sens = [(46, h - 4), (50, h + 16), (20, h - 2)][::1 if queue > 0 else -1]     # même sens que le corps, sinon trou
+        cr.move_to(queue * sens[0][0], sens[0][1] + dy)
+        for x, y in sens[1:]:
+            cr.line_to(queue * x, y + dy)
+        cr.close_path()
     for i in range(1, 5):
         forme(i * 1.6); cr.set_source_rgba(.1, .14, .35, .035); cr.fill()
     cr.set_source_rgb(*couleur); forme(); cr.fill()
