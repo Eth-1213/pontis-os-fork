@@ -4,7 +4,7 @@ Le travail en cours est sur **Eth-1213/pontis-os-fork**, branche **design/pulsar
 
 ## Priorité de la prochaine session
 
-Obtenir une première ISO ARM64 utilisable dans UTM sur MacBook Air M4. Xcode a refusé d’ouvrir le projet. La cause exacte reste inconnue. Une solution de repli [Mac/Installer.command](Mac/Installer.command) invoque le compilateur Apple directement. Aucun résultat du Mac après cet ajout n’a encore été communiqué.
+Obtenir une première ISO ARM64 utilisable dans UTM sur MacBook Air M4. Xcode a refusé d’ouvrir le projet. La cause exacte reste inconnue. Une solution de repli [Mac/Installer.command](Mac/Installer.command) invoque le compilateur Apple directement. Résultat sur le Mac (22 décembre 2026) : `Installer.command` compile et signe Pontis.app sans erreur dans installation.log. L’ouverture de l’app et la construction de l’ISO restent à confirmer.
 
 1. Reprendre depuis le ZIP complet ou le clone. Consulter [Mac/README.md](Mac/README.md). Si l’installation échoue, examiner le message exact et Mac/installation.log en masquant les chemins personnels. L’autre point d’entrée est Mac/Pontis.xcworkspace.
 2. Vérifier sur macOS la compilation Swift, la signature et le démarrage de la VM. Examiner boot.log et construction.log dans le dossier de sortie si nécessaire. Les tests Linux ont vérifié la syntaxe, les ressources et simulé les commandes Apple. Ils ne valident pas Xcode, la virtualisation Apple ni l’ISO.
