@@ -347,7 +347,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
 
         def p_bonjour(self):
             """Pas de fenêtre : le texte est posé directement sur le pont."""
-            b = self.colonne(20)
+            b = self.colonne(20); b.set_valign(Gtk.Align.CENTER)       # le mot au milieu de l'écran
             self.mots = [ecriture.Mot(m) for m in SALUTS]
             self.depart = None
             self.mot = Gtk.DrawingArea(); self.mot.set_size_request(1000, 260)
