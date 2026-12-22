@@ -22,14 +22,14 @@ def theme(*_):
             border-radius:16px; padding:6px 10px; min-width:18px;}
         #bar button:hover, #dock button:hover {background:alpha(@ink,.15);}
         #bar label {color:@ink; text-shadow:none; font-family:sans-serif; font-weight:bold;}
-        #bar #brand {background:#262d51;}
+        #bar #brand {background:#3a3a3b;}
         #bar #brand label {color:white;}
         #bar #search label {color:@accent;}
         #dock button {min-width:34px; min-height:36px; padding:7px; margin:2px 4px;}
         #dock #files {background:#237edc;}
         #dock #apps {background:#178881;}
         #dock #hub {background:#614acb;}
-        #dock #terminal {background:#41496a;}
+        #dock #terminal {background:#4a4a4b;}
         #dock button:hover {box-shadow:inset 0 0 0 2px @ink;}
         #dock #active {background:alpha(@accent,.24); border-bottom:3px solid @accent;}
     """).encode())

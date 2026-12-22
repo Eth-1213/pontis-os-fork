@@ -320,7 +320,7 @@ if __name__ == "__main__":
     css = Gtk.CssProvider()
     style = CONFIG / "pulsar.css"
     couleurs = style.read_text() if style.exists() else """
-        @define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;
+        @define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;
     """
     css.load_from_data((couleurs + """
         #pulsar { background: @panel; border: 1px solid alpha(@ink,.24); border-radius:24px; padding:18px; }

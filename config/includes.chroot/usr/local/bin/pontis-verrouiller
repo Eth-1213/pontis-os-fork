@@ -17,7 +17,7 @@ from pathlib import Path
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "pontis"
 COULEUR = re.compile(r"^#?([0-9a-fA-F]{6})$")
-DEFAUTS = {"panel": "101335", "ink": "e8ebff", "accent": "7c8cff"}
+DEFAUTS = {"panel": "1d1d1e", "ink": "ffffff", "accent": "7c8cff"}
 
 
 def couleur_valide(texte):

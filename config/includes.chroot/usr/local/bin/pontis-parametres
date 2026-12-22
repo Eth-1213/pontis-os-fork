@@ -110,7 +110,7 @@ def interface():
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
-    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;\n"
     CSS = """
     #parametres, #parametres scrolledwindow, #parametres viewport, #parametres .lateral, #parametres .page { background: @panel; color: @ink; }
     #parametres label { color: @ink; } #parametres .discret { color: alpha(@ink,.6); }

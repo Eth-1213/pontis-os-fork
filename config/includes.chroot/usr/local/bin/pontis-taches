@@ -85,7 +85,7 @@ def interface():
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, Gio, GLib, Gtk
 
-    STYLE = "@define-color panel #191f3a; @define-color ink #f4f5ff; @define-color accent #a5f3ff;\n"
+    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;\n"
     CSS = """
     #taches, #taches treeview, #taches headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
     #taches label { color: @ink; } #taches .resume { color: alpha(@ink,.7); padding: 6px 12px; }

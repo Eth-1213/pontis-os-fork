@@ -22,5 +22,5 @@ elif args == ["Pontis"]:
 elif args != ["--init"]:
     sys.exit(2)
 color = accent.read_text() if accent.exists() else ("#245cad" if light else "#a5f3ff")
-panel, ink = ("#eef2ff", "#151a33") if light else ("#191f3a", "#f4f5ff")
+panel, ink = ("#ffffff", "#000000") if light else ("#1d1d1e", "#ffffff")
 css.write_text(f"@define-color panel {panel};\n@define-color ink {ink};\n@define-color accent {color};\n")

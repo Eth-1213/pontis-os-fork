@@ -19,11 +19,11 @@ Layer.set_namespace(window, "pontis-widgets")
 css = Gtk.CssProvider()
 css.load_from_data(b"""
 #date { background: #a5f3ff; padding: 20px 30px; border-radius: 20px; }
-#date label { color: #121a36; font-size: 14px; font-weight: bold; }
+#date label { color: #000000; font-size: 14px; font-weight: bold; }
 #date #time { font-size: 56px; letter-spacing: -3px; }
-#music { background: #191f3a; border-radius: 18px; padding: 14px; }
-#music label { color: #eff3ff; font-weight: bold; }
-#music button { background: #b4c6ff; color: #171b33; border: none; border-radius: 24px; }
+#music { background: #1d1d1e; border-radius: 18px; padding: 14px; }
+#music label { color: #ffffff; font-weight: bold; }
+#music button { background: #ffffff; color: #000000; border: none; border-radius: 24px; }
 """)
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
