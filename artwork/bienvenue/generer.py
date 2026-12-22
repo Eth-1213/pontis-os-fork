@@ -80,7 +80,7 @@ def feuille_tex(w=300,h=280):
 def conditions(p, taille):
     TEX = feuille_tex()
     c = vide(); ImageDraw.Draw(c).ellipse((130, 425, 390, 452), fill=(30, 40, 90, 24))
-    P=[rotX(rotY(q,0.22),-0.5) for q in [(-135,0,-118),(135,0,-118),(135,0,118),(-135,0,118)]]
+    P=[rotX(rotY(q,0.22),-0.5) for q in [(-135,0,118),(135,0,118),(135,0,-118),(-135,0,-118)]]
     P=[(x,y-45,z) for x,y,z in P]
     plaquer(c,TEX,P)
     q=[proj(x) for x in P]
@@ -89,8 +89,9 @@ def conditions(p, taille):
         return (top[0]+(bot[0]-top[0])*v,top[1]+(bot[1]-top[1])*v)
     e=so(p/0.8)
     e=max(0.0,e)
-    u=0.68-0.20*e; v=0.62-0.22*e
-    x,y=bil(u,v); S=3; r=72; cx,cy=x-20,y-15
+    # la loupe vise le début des deux lignes du premier paragraphe (y = 62 à 89 sur la feuille)
+    u=0.62+(77/TEX.size[0]-0.62)*e; v=0.55+(75.5/TEX.size[1]-0.55)*e
+    cx,cy=bil(u,v); S=3; r=72
     # ombre portée sur la feuille
     sh=Image.new("RGBA",c.size,(0,0,0,0)); sd=ImageDraw.Draw(sh)
     sd.ellipse((cx-r+14,cy-r+22,cx+r+14,cy+r+22),fill=(30,40,90,55)); c.alpha_composite(sh.filter(ImageFilter.GaussianBlur(7)))
@@ -105,9 +106,7 @@ def conditions(p, taille):
     d.polygon([pt(a0-6*S,-w*.85),pt(a0+34*S,-w*.7),pt(a0+34*S,w*.7),pt(a0-6*S,w*.85)],fill=(150,158,180))
     d.polygon([pt(a0-6*S,-w*.85),pt(a0+34*S,-w*.7),pt(a0+34*S,-w*.25),pt(a0-6*S,-w*.35)],fill=(205,211,228))
     # verre : contenu agrandi de la feuille
-    tu=(cx-q[0][0])/(q[1][0]-q[0][0]); 
-    u_t=max(0,min(1,u+ (-20)/(q[1][0]-q[0][0]) )); v_t=v+(-15)/(q[3][1]-q[0][1])
-    ctx,cty=u_t*TEX.size[0],v_t*TEX.size[1]; half=r*0.5
+    ctx,cty=u*TEX.size[0],v*TEX.size[1]; half=r*0.5
     crop=TEX.crop((int(ctx-half),int(cty-half),int(ctx+half),int(cty+half)))
     crop=Image.alpha_composite(Image.new("RGBA",crop.size,(255,255,255,255)),crop).resize((2*R,2*R),Image.LANCZOS)
     glass=Image.new("RGBA",(2*R,2*R),(0,0,0,0)); glass.paste(crop,(0,0))
