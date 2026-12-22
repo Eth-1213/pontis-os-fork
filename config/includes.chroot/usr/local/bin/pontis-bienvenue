@@ -416,7 +416,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             objet = self.scene("p_langue", dessin, 206)
             d = self.colonne(10)
             d.pack_start(self.liste_choix(LANGUES, None, self.choisir_langue, 300, "p_langue"), True, True, 0)
-            d.pack_start(self.lie(self.etiquette("", "petit", False, 40), "langue_note"), False, False, 0)
             return self.deux_colonnes(objet, "langue_titre", d)
 
         def tourner_roue(self, code):
@@ -491,7 +490,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 zone.connect("draw", self.dessiner_avatar, i); bouton.add(zone)
                 bouton.connect("clicked", lambda w, n=i: (self.choisi.add("avatar"), self.choisir_avatar(n)))
                 grille.attach(bouton, i % 3, i // 3, 1, 1); self.avatars.append(bouton); self.zones_avatars.append(zone)
-            d.pack_start(self.lie(self.etiquette("", "petit", False, 40), "profil_note"), False, False, 0)
             self.avait_nom = False
             self.nom.connect("changed", self.nom_change)
             self.choisir_avatar(0)
@@ -636,7 +634,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         def p_apparence(self):
             objet = self.planche("p_apparence", "apparence")
             d = self.colonne(12)
-            d.pack_start(self.lie(self.etiquette("", "doux", False, 36), "style_intro"), False, False, 0)
             cartes = Gtk.Box(spacing=12); d.pack_start(cartes, False, False, 0)
             self.cartes = {}
             for cle_nom, sombre in (("clair", False), ("sombre", True)):
