@@ -308,7 +308,7 @@ def dessiner_jeton(cr, w, h, face, p=1.0, tour=1.0):
     cr.save(); cr.translate(0, cy + R * 1.22); cr.scale(1, .2); cr.translate(0, -(cy + R * 1.22))
     cr.set_source(ombre); cr.arc(cx, cy + R * 1.22, R * .8, 0, 2 * math.pi); cr.fill(); cr.restore()
     largeur, epaisseur = max(.05, abs(co)), R * .12
-    sens = 1 if math.sin(angle) >= 0 else -1
+    sens = -1 if math.sin(angle) > 1e-6 else 1      # au repos la tranche est à droite
 
     def ovale(dx, rayon):
         cr.save(); cr.translate(cx + dx, cy); cr.scale(largeur, 1); cr.arc(0, 0, rayon, 0, 2 * math.pi); cr.restore()
