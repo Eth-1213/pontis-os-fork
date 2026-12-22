@@ -7,7 +7,7 @@ repere=${PONTIS_REPERE:-/var/lib/pontis/demarrage-vu}
 ecrans=${PONTIS_ECRANS:-/dev/dri}
 
 vitesse=1                                   # environ 12 secondes
-[ -e "$repere" ] && vitesse=1.9             # environ 6 secondes
+[ -e "$repere" ] && vitesse=1.2             # environ 10 secondes
 # sans écran graphique ou sans moteur, on ne retarde pas le démarrage
 ls "$ecrans"/card* >/dev/null 2>&1 && [ -x "$moteur" ] || exit 0
 

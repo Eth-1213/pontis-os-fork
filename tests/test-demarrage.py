@@ -35,7 +35,7 @@ lancer = lambda: subprocess.run([I / "usr/local/bin/pontis-demarrage"], env=env,
 lancer(); assert not (d / "vitesses").exists()
 (d / "dri/card0").touch()
 lancer(); lancer()
-assert (d / "vitesses").read_text().split() == ["1", "1.9"]
+assert (d / "vitesses").read_text().split() == ["1", "1.2"]
 
 theme = I / "usr/share/plymouth/themes/pontis"
 assert 'Image("logo.png")' in (theme / "pontis.script").read_text() and (theme / "logo.png").is_file()

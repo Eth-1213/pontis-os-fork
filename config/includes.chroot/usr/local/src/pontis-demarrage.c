@@ -2,7 +2,7 @@
  * Notre propre moteur : l'image est calculée en direct et envoyée à l'écran par le noyau (KMS),
  * sans lecteur vidéo ni bibliothèque graphique. Création originale, GPL-3.0.
  *
- *   pontis-demarrage GRAINS [vitesse]                     joue sur l'écran (1 = longue, 1.9 = courte)
+ *   pontis-demarrage GRAINS [vitesse]                     joue sur l'écran (1 = longue, 1.2 = courte)
  *   pontis-demarrage GRAINS --image T L H SORTIE.ppm      calcule l'instant T, pour vérifier
  *
  * GRAINS vient de artwork/demarrage/generer.py. */
