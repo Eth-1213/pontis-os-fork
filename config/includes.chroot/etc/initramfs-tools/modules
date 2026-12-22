@@ -1,0 +1,2 @@
+# Affichage des machines virtuelles (UTM, QEMU) dès le début : sinon l écran dit « Display output is not active ».
+virtio_gpu
