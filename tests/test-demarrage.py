@@ -52,6 +52,9 @@ assert '"logo.png"' in (theme / "pontis.script").read_text() and (theme / "logo.
 assert all((theme / f"c{i}.png").is_file() for i in range(144))     # écran de chargement
 assert "Before=display-manager.service" in (I / "etc/systemd/system/pontis-demarrage.service").read_text()
 assert "! -name '*.bin'" in (R / "build.sh").read_text()      # la conversion des fins de ligne épargne les grains
+assert "--retain-splash" in (I / "etc/systemd/system/plymouth-quit.service.d/pontis.conf").read_text()
+assert "video_bochs" in (R / "build.sh").read_text()        # retiré du menu : pas d'erreur à l'écran
+
 # page de connexion : thème choisi, images de l'ouverture au complet et transparentes à la fin
 T = I / "usr/share/sddm/themes/pontis"
 assert "Current=pontis" in (I / "etc/sddm.conf.d/zz-pontis.conf").read_text()

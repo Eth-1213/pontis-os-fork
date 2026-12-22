@@ -50,6 +50,8 @@ efi_arch=x86_64; [[ "$arch" == arm64 ]] && efi_arch=aarch64
 bash "$SRC/tools/pontis-boot" config/includes.binary/boot/pontis/boot.efi "$efi_arch"
 install -Dm644 config/includes.binary/boot/pontis/boot.efi config/includes.chroot/boot/pontis/boot.efi
 sed -i '1i if [ "$grub_platform" = efi -a "$lockdown" != y -a -e /boot/pontis/boot.efi ]; then\n  insmod chain\n  chainloader /boot/pontis/boot.efi live\n  boot\n  clear\nfi' config/bootloaders/grub-pc/config.cfg
+# No errors on screen (some video drivers do not exist on ARM) and no jump to 800x600.
+sed -i '/^ *insmod \(efi_uga\|video_bochs\|video_cirrus\)$/d; s/^\( *\)insmod efi_gop$/\1insmod all_video/; s/^\( *\)set gfxmode=800x600$/\1set gfxmode=auto/' config/bootloaders/grub-pc/config.cfg
 # Coming from Windows, execute permissions and line endings can be lost.
 find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' ! -name '*.bin' ! -name '*.efi' ! -name '*.deb' -exec sed -i 's/\r$//' {} +
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/etc/grub.d/* config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
