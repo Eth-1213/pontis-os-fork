@@ -305,7 +305,7 @@ JETON_BIAIS = math.asin(.4)      # au repos le jeton est un peu de biais : sa tr
 
 
 def dessiner_jeton(cr, w, h, face, p=1.0, tour=1.0):
-    """Jeton épais qui fait un tour complet sur lui-même, l'avatar sur ses deux faces ;
+    """Jeton épais qui fait un tour complet sur lui-même, l'avatar devant et un dos vide ;
     `face(cr, x, y, r)` le dessine. `p` : ouverture de la page ; `tour` 0 → 1 : un tour (nouvel avatar)."""
     angle = ((1 - _borne(p)) ** 2 + (1 - doux(tour))) * 2 * math.pi + JETON_BIAIS
     co, si = math.cos(angle), math.sin(angle)
@@ -326,12 +326,15 @@ def dessiner_jeton(cr, w, h, face, p=1.0, tour=1.0):
         k = i / pas
         ovale(derriere + (devant - derriere) * k, R); cr.set_source_rgb(.07, .42 + .14 * k, .40 + .13 * k); cr.fill()
     ovale(devant, R); cr.set_source_rgb(*TURQUOISE); cr.fill()
-    visible = _borne((abs(co) - .12) / .3)                # de profil, l'avatar s'efface au lieu de s'écraser
-    if visible > 0:
-        cr.save(); ovale(devant, R * .86); cr.clip()
-        cr.translate(devant, cy); cr.scale(largeur, 1)
-        cr.push_group(); face(cr, 0, 0, R * .86); cr.pop_group_to_source(); cr.paint_with_alpha(visible)
-        cr.restore()
+    cr.save(); ovale(devant, R * .86); cr.clip()
+    if co < 0:                                            # le dos, sans rien dessus
+        cr.set_source_rgb(.35, .84, .78); cr.paint()
+    else:
+        visible = _borne((co - .12) / .3)                 # de profil, l'avatar s'efface au lieu de s'écraser
+        if visible > 0:
+            cr.translate(devant, cy); cr.scale(largeur, 1)
+            cr.push_group(); face(cr, 0, 0, R * .86); cr.pop_group_to_source(); cr.paint_with_alpha(visible)
+    cr.restore()
     ombrage = .30 * (1 - largeur)                         # la face s'assombrit en se détournant
     if ombrage > 0:
         ovale(devant, R); cr.set_source_rgba(0, .12, .12, ombrage); cr.fill()
