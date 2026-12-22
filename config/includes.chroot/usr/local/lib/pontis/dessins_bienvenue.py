@@ -301,30 +301,37 @@ def dessiner_silhouette(cr, x, y, r):
     cr.restore()
 
 
+JETON_BIAIS = math.asin(.4)      # au repos le jeton est un peu de biais : sa tranche se voit à gauche
+
+
 def dessiner_jeton(cr, w, h, face, p=1.0, tour=1.0):
-    """Jeton épais qui se retourne ; `face(cr, x, y, r)` dessine l'avatar. `tour` 0 → 1 : un tour complet."""
-    angle = (1 - doux(p)) * 2 * math.pi + doux(tour) * 2 * math.pi
-    co = math.cos(angle)
+    """Jeton épais qui fait un tour complet sur lui-même, l'avatar sur ses deux faces ;
+    `face(cr, x, y, r)` le dessine. `p` : ouverture de la page ; `tour` 0 → 1 : un tour (nouvel avatar)."""
+    angle = ((1 - _borne(p)) ** 2 + (1 - doux(tour))) * 2 * math.pi + JETON_BIAIS
+    co, si = math.cos(angle), math.sin(angle)
     cx, cy, R = w / 2, h / 2 - h * .03, min(w, h) * .38
     ombre = cairo.RadialGradient(cx, cy + R * 1.22, 0, cx, cy + R * 1.22, R * .8)
     ombre.add_color_stop_rgba(0, .1, .14, .35, .22); ombre.add_color_stop_rgba(1, .1, .14, .35, 0)
     cr.save(); cr.translate(0, cy + R * 1.22); cr.scale(1, .2); cr.translate(0, -(cy + R * 1.22))
     cr.set_source(ombre); cr.arc(cx, cy + R * 1.22, R * .8, 0, 2 * math.pi); cr.fill(); cr.restore()
-    largeur, epaisseur = max(.05, abs(co)), R * .12
-    # la tranche reste toujours à gauche (elle ne saute pas de côté en tournant), plus large vue de profil
-    decalage = -epaisseur * (1 + abs(math.sin(angle)))
+    largeur = max(.03, min(1.0, abs(co) / math.cos(JETON_BIAIS)))
+    demi = R * .15 * si                                   # décalage des deux faces : l'épaisseur
+    devant, derriere = (cx + demi, cx - demi) if co >= 0 else (cx - demi, cx + demi)
 
-    def ovale(dx, rayon):
-        cr.save(); cr.translate(cx + dx, cy); cr.scale(largeur, 1); cr.arc(0, 0, rayon, 0, 2 * math.pi); cr.restore()
+    def ovale(x, rayon):
+        cr.save(); cr.translate(x, cy); cr.scale(largeur, 1); cr.new_path(); cr.arc(0, 0, rayon, 0, 2 * math.pi); cr.restore()
 
-    pas = 16
-    for i in range(pas, 0, -1):                                   # la tranche
+    pas = 28
+    for i in range(pas):                                  # la tranche, de la face cachée vers la face visible
         k = i / pas
-        ovale(decalage * k, R); cr.set_source_rgb(.08, .45 + .12 * (1 - k), .43 + .11 * (1 - k)); cr.fill()
-    ovale(0, R); cr.set_source_rgb(*TURQUOISE); cr.fill()
-    cr.save(); cr.translate(cx, cy); cr.scale(largeur, 1)
-    if co >= 0:
-        face(cr, 0, 0, R * .86)
-    else:
-        cr.set_source_rgb(.35, .84, .78); cr.arc(0, 0, R * .86, 0, 2 * math.pi); cr.fill()
-    cr.restore()
+        ovale(derriere + (devant - derriere) * k, R); cr.set_source_rgb(.07, .42 + .14 * k, .40 + .13 * k); cr.fill()
+    ovale(devant, R); cr.set_source_rgb(*TURQUOISE); cr.fill()
+    visible = _borne((abs(co) - .12) / .3)                # de profil, l'avatar s'efface au lieu de s'écraser
+    if visible > 0:
+        cr.save(); ovale(devant, R * .86); cr.clip()
+        cr.translate(devant, cy); cr.scale(largeur, 1)
+        cr.push_group(); face(cr, 0, 0, R * .86); cr.pop_group_to_source(); cr.paint_with_alpha(visible)
+        cr.restore()
+    ombrage = .30 * (1 - largeur)                         # la face s'assombrit en se détournant
+    if ombrage > 0:
+        ovale(devant, R); cr.set_source_rgba(0, .12, .12, ombrage); cr.fill()
