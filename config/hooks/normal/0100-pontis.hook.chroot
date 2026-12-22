@@ -72,6 +72,8 @@ ajoutes=$(comm -13 "$avant" "$apres")
 rm -f "$avant" "$apres"
 test -x /usr/local/lib/pontis/moteur-demarrage
 systemctl enable pontis-demarrage.service
+# Pas de « Loading Linux… » à l'écran avant l'animation.
+sed -i 's/^quiet_boot="0"/quiet_boot="1"/' /etc/grub.d/10_linux
 update-initramfs -u -k all
 
 # Identité du système (fastfetch, « À propos », menu de démarrage).

@@ -40,6 +40,10 @@ find config/bootloaders -name 'splash*' -print | while read -r f; do
     *.png) rm -f "$f"; cp "$SRC/artwork/splash.png" "$f"; echo "Themed: $f" ;;
   esac
 done
+# No text menu: straight to the Pontis animation. Esc during the first second still shows it.
+printf '\nset timeout_style=hidden\nset timeout=1\n' >> config/bootloaders/grub-pc/config.cfg
+sed -i '/^insmod play$/d; /^play /d' config/bootloaders/grub-pc/config.cfg      # no beep
+sed -i 's/^timeout 0$/timeout 10/' config/bootloaders/isolinux/isolinux.cfg    # BIOS: 1 s, not forever
 # Coming from Windows, execute permissions and line endings can be lost.
 find config/hooks config/package-lists config/includes.chroot -type f ! -name '*.png' ! -name '*.bin' ! -name '*.deb' -exec sed -i 's/\r$//' {} +
 chmod 755 config/hooks/normal/*.chroot config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
