@@ -114,16 +114,21 @@ for position, p in [(1, k / 40) for k in range(41)] + [(k / 20, 1) for k in rang
     octets, pas = bytes(zone.get_data()), zone.get_stride()
     bords = octets[3:206 * 4:4] + octets[pas * 205 + 3:pas * 205 + 206 * 4:4] + octets[3::pas] + octets[205 * 4 + 3::pas]
     assert max(bords) < 12, (position, p, max(bords))
-# rien n'est coché d'avance, et ces pages attendent un choix
+# rien n'est coché d'avance en Langue et Région ; au Style, « Clair » l'est déjà
+(Path(os.environ["XDG_CONFIG_HOME"]) / "pontis" / "bienvenue-fait").unlink(missing_ok=True)
 neuve = b.interface(0, plein_ecran=False, animer=False)[0]
-for etape, choix in (("Langue", lambda: neuve.choisir_langue("fr")), ("Région", lambda: neuve.choisir_region("CH")),
-                     ("Apparence", lambda: neuve.choisir_theme(False))):
+for etape, choix in (("Langue", lambda: neuve.choisir_langue("fr")), ("Région", lambda: neuve.choisir_region("CH"))):
     neuve.montrer(b.ETAPES.index(etape)); assert not neuve.suite.get_sensitive(), etape
-    if etape != "Apparence":
-        assert neuve.listes[{"Langue": "p_langue", "Région": "p_region"}[etape]].get_selected_row() is None, etape
-    else:
-        assert not any(c.get_style_context().has_class("choisie") for c in list(neuve.cartes.values()) + list(neuve.boutons_accent.values()))
+    assert neuve.listes[{"Langue": "p_langue", "Région": "p_region"}[etape]].get_selected_row() is None, etape
     choix(); assert neuve.suite.get_sensitive(), etape
+demandes = []; vrai, b.style_theme = b.style_theme, lambda sombre, accent: demandes.append(sombre)
+neuve.montrer(b.ETAPES.index("Apparence")); assert neuve.suite.get_sensitive() and demandes == [False]
+assert neuve.cartes[False].get_style_context().has_class("choisie") and not neuve.cartes[True].get_style_context().has_class("choisie")
+assert "#171a2b" not in neuve.fournisseur.to_string().lower() and "rgb(23,26,43)" not in neuve.fournisseur.to_string()
+neuve.choisir_theme(True); assert demandes == [False, True]; css = neuve.fournisseur.to_string(); assert "rgb(23,26,43)" in css
+neuve.choisir_theme(False); assert "rgb(23,26,43)" not in neuve.fournisseur.to_string()
+assert not hasattr(neuve, "boutons_accent")
+b.style_theme = vrai
 assert not any(a.get_style_context().has_class("choisie") for a in neuve.avatars)
 # passer de la langue (ligne au focus) à la région ne sélectionne rien tout seul
 def tourner():

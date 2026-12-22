@@ -85,6 +85,7 @@ def dessiner_globe(cr, w, h, terres, vue, cible):
 SALUTATIONS = {"fr": "Bonjour", "en": "Hello", "de": "Hallo", "es": "Hola", "it": "Ciao", "pt": "Olá", "sv": "Hej",
                "ru": "Привет", "ja": "こんにちは", "zh": "你好", "ko": "안녕하세요", "ar": "مرحبا"}
 TEINTES = (TURQUOISE, NUIT, (.925, .44, .353))
+TEINTES_SOMBRE = (TURQUOISE, (.42, .46, .76), (.925, .44, .353))   # le bleu nuit ne se verrait pas
 
 
 def _trace_bulle(cr, mot, couleur, queue):
@@ -145,19 +146,20 @@ def place_langue(r):
     return (cote * 58 * (1 - .45 * v), -44 - 30 * v, .52 - .2 * v, .6 * max(0, 1 - 1.6 * v))
 
 
-def _bulle(cr, code, indice, x, y, echelle, opacite):
+def _bulle(cr, code, indice, x, y, echelle, opacite, teintes=TEINTES):
     if opacite <= .01 or echelle <= .02:
         return
     cr.save(); cr.translate(x, y); cr.scale(echelle, echelle)
     cr.push_group()
-    _trace_bulle(cr, SALUTATIONS.get(code, code), TEINTES[indice % 3], -1 if indice % 2 else 1)
+    _trace_bulle(cr, SALUTATIONS.get(code, code), teintes[indice % 3], -1 if indice % 2 else 1)
     cr.pop_group_to_source(); cr.paint_with_alpha(min(1, opacite)); cr.restore()
 
 
-def dessiner_langues(cr, w, h, codes, position, p=1.0):
+def dessiner_langues(cr, w, h, codes, position, p=1.0, sombre=False):
     """Orbite des langues : celle d'indice `position` (réel) est devant. `p` < 1 : ouverture, la bulle
     choisie apparaît au centre puis les deux voisines en jaillissent."""
     n = len(codes)
+    teintes = TEINTES_SOMBRE if sombre else TEINTES
     cr.save(); cr.translate(w / 2, h / 2); cr.scale(min(w, h) / 206, min(w, h) / 206)
     if p < 1:
         t, devant = p * OUVERTURE_LANGUES, int(round(position)) % n
@@ -168,11 +170,11 @@ def dessiner_langues(cr, w, h, codes, position, p=1.0):
             if u > 0:
                 k, i = _elan(u, 1.1), (devant + r) % n
                 _bulle(cr, codes[i], i, x * k, (bas - 12) + (y - bas + 12) * k,
-                       s * (.3 + .7 * _borne(u * 1.5)), a * _borne(u * 1.6))
+                       s * (.3 + .7 * _borne(u * 1.5)), a * _borne(u * 1.6), teintes)
         u = t / .55
         serre = 1 - .1 * math.sin(math.pi * _borne((t - .45) / .3))
         _bulle(cr, codes[devant], devant, 0, bas * _sortie((t - .45) / .5), taille * _elan(u, 1.6) * serre,
-               _borne(u * 3))
+               _borne(u * 3), teintes)
     else:
         visibles = []
         for i, code in enumerate(codes):
@@ -180,7 +182,7 @@ def dessiner_langues(cr, w, h, codes, position, p=1.0):
             if abs(r) < 2:
                 visibles.append((abs(r), r, i, code))
         for _, r, i, code in sorted(visibles, reverse=True):     # les plus éloignées d'abord
-            _bulle(cr, code, i, *place_langue(r))
+            _bulle(cr, code, i, *place_langue(r), teintes)
     cr.restore()
 
 
@@ -280,7 +282,7 @@ def dessiner_force(cr, w, h, niveau):
     k = min(w / 150, h / 112)
     cr.save(); cr.translate(w / 2, h / 2); cr.scale(k, k); cr.translate(0, 40)
     for i in range(4):
-        cr.set_source_rgb(*(WIFI_ETAGES[i] if i < niveau else (.82, .84, .88)))
+        cr.set_source_rgba(*(WIFI_ETAGES[i] + (1,) if i < niveau else (.55, .58, .68, .35)))
         _morceau_wifi(cr, i, 1.0, largeur=17)
     cr.restore()
 

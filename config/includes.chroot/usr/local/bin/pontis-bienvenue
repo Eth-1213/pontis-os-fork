@@ -18,8 +18,6 @@ from traductions_bienvenue import LANGUES
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 MARQUE = "bienvenue-fait"
-ACCENTS = [("Turquoise", "#2ec4b6"), ("Bleu", "#3b82f6"), ("Ambre", "#f59e0b"),
-           ("Violet", "#8b5cf6"), ("Rose", "#ec4899"), ("Vert", "#22c55e")]
 ETAPES = ["Bonjour", "Langue", "Région", "Wi-Fi", "Profil", "Conditions", "Apparence", "Prêt"]
 PAGES = ["p_bonjour", "p_langue", "p_region", "p_wifi", "p_profil", "p_conditions", "p_apparence", "p_pret"]
 AVATARS = [("#64748b", "E"), ("#22c55e", "🐼"), ("#f59e0b", "🦊"), ("#ec4899", "🐙"), ("#3b82f6", "🐳"), ("#8b5cf6", "🦄")]
@@ -179,7 +177,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.set_decorated(False)
             self.set_default_size(1280, 800)
             self.etape = 0
-            self.sombre = not (CONFIG / "light").exists()
+            # clair d'office ; sombre seulement si on rouvre l'assistant après l'avoir choisi
+            self.sombre = (CONFIG / "bienvenue-fait").exists() and not (CONFIG / "light").exists()
             self.accent = (CONFIG / "accent").read_text().strip() if (CONFIG / "accent").exists() else "#2ec4b6"
             self.reseau_choisi = None
             self.salut = 0
@@ -204,7 +203,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.region = locale_actuelle()[1]
             self.lies, self.lignes_region, self.etat_cle = [], [], None
             self.avatar = self.avatar_avant = 0
-            self.choisi = set()          # ce que la personne a choisi elle-même : rien n'est coché d'avance
+            self.choisi = {"theme"}      # choix de la personne ; seul le style (clair) est coché d'avance
             self.animer = animer
             self.page_jouee = None
             self.anims, self.lies_wifi, self.wifi_vu = {}, [], "repos"
@@ -299,6 +298,21 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             .verre .carte {{ padding: 6px; border-radius: 16px; }}
             .verre entry {{ padding: 6px 10px; }}
             button:disabled {{ opacity: .4; }}
+            """
+            if self.sombre:          # toute la carte suit le style choisi
+                css += f"""
+            .verre {{ background: #171a2b; }}
+            .verre label, row:selected label {{ color: #f4f5ff; }}
+            .verre .doux, .verre .corps {{ color: #b9bdd0; }}
+            .verre button {{ background: rgba(255,255,255,.10); }}
+            .verre button:hover {{ background: rgba(255,255,255,.18); }}
+            .verre button.principal {{ background: {acc}; }}
+            .verre button.principal label {{ color: #0b1020; }}
+            .verre button.choisie {{ background: alpha({acc}, .28); }}
+            .carte {{ background: rgba(255,255,255,.07); }}
+            .carte.choisie {{ background: alpha({acc}, .28); }}
+            entry {{ background: rgba(255,255,255,.08); color: #f4f5ff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }}
+            row:selected {{ background: alpha({acc}, .28); }}
             """
             if self.fournisseur is None:
                 self.fournisseur = Gtk.CssProvider()
@@ -409,10 +423,10 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             def dessin(cr, w, h, p):
                 if self.roue_intro:       # ouverture : la choisie apparaît, les voisines en jaillissent
                     self.roue = self.roue_cible
-                    dessins.dessiner_langues(cr, w, h, codes, self.roue, p)
+                    dessins.dessiner_langues(cr, w, h, codes, self.roue, p, self.sombre)
                 else:                     # choix d'une langue : l'orbite tourne jusqu'à elle
                     self.roue = self.roue_depart + (self.roue_cible - self.roue_depart) * dessins.doux(p)
-                    dessins.dessiner_langues(cr, w, h, codes, self.roue)
+                    dessins.dessiner_langues(cr, w, h, codes, self.roue, sombre=self.sombre)
             objet = self.scene("p_langue", dessin, 206)
             d = self.colonne(10)
             d.pack_start(self.liste_choix(LANGUES, None, self.choisir_langue, 300, "p_langue"), True, True, 0)
@@ -642,15 +656,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
                 v.pack_start(apercu, False, False, 0); v.pack_start(self.lie(Gtk.Label(), cle_nom), False, False, 0)
                 bouton.add(v); bouton.connect("clicked", lambda w, s=sombre: self.choisir_theme(s))
                 cartes.pack_start(bouton, False, False, 0); self.cartes[sombre] = bouton
-            d.pack_start(self.lie(self.etiquette("", "sujet", False, 36), "accent"), False, False, 0)
-            pastilles = Gtk.Box(spacing=6); d.pack_start(pastilles, False, False, 0)
-            self.boutons_accent = {}
-            for nom, code in ACCENTS:
-                p = Gtk.Button(); p.get_style_context().add_class("rond"); p.set_tooltip_text(nom)
-                zone = Gtk.DrawingArea(); zone.set_size_request(28, 28)
-                zone.connect("draw", self.dessiner_rond, code); p.add(zone)
-                p.connect("clicked", lambda w, c=code: self.choisir_accent(c))
-                pastilles.pack_start(p, False, False, 0); self.boutons_accent[code] = p
             self.marquer_choix()
             return self.deux_colonnes(objet, "style_titre", d)
 
@@ -728,31 +733,16 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             cr.set_source_rgba(*texte, 0.3); cr.rectangle(w - 62, h - 23, 50, 7); cr.fill()
             return False
 
-        def dessiner_rond(self, zone, cr, code):
-            rgba = Gdk.RGBA(); rgba.parse(code)
-            w, h = zone.get_allocated_width(), zone.get_allocated_height()
-            cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 1); cr.arc(w / 2, h / 2, min(w, h) / 2 - 1, 0, 2 * math.pi); cr.fill()
-            return False
-
-        # --- actions ---
         def choisir_theme(self, sombre):
             self.sombre = sombre
             self.a_choisi("theme")
             style_theme(sombre, self.accent)
-            self.marquer_choix()
-
-        def choisir_accent(self, code):
-            self.accent = code
-            self.choisi.add("accent")
-            style_theme(self.sombre, code)
             self.appliquer_css(); self.marquer_choix()
 
         def marquer_choix(self):
             for s, bouton in self.cartes.items():
                 (bouton.get_style_context().add_class if s == self.sombre and "theme" in self.choisi else bouton.get_style_context().remove_class)("choisie")
                 bouton.get_children()[0].get_children()[0].queue_draw()
-            for code, bouton in self.boutons_accent.items():
-                (bouton.get_style_context().add_class if code == self.accent and "accent" in self.choisi else bouton.get_style_context().remove_class)("choisie")
 
         def rechercher(self):
             def travail():
@@ -897,6 +887,8 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             if n != self.page_jouee:
                 self.page_jouee = n
                 self.jouer_page(PAGES[n])
+            if ETAPES[n] == "Apparence":
+                style_theme(self.sombre, self.accent)      # le style coché s'applique tout de suite
             if ETAPES[n] == "Profil":
                 self.set_focus(None)           # le texte indicatif du champ reste visible
             elif ETAPES[n] == "Apparence":
