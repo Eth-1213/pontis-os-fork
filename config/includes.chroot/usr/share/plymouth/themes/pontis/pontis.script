@@ -2,17 +2,48 @@
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
-image = Image("logo.png");
-echelle = Math.Min(Window.GetWidth() / 1920, Window.GetHeight() / 1200);
-image = image.Scale(image.GetWidth() * echelle, image.GetHeight() * echelle);
-logo = Sprite(image);
-logo.SetPosition(Window.GetWidth() / 2 - image.GetWidth() / 2, Window.GetHeight() / 2 - image.GetHeight() / 2, 1);
+# Au démarrage : les grains sortent du P puis tournent autour (artwork/demarrage/chargement.py).
+# À l'arrêt et au redémarrage : le P seul.
+milieu_x = Window.GetX() + Window.GetWidth() / 2;
+milieu_y = Window.GetY() + Window.GetHeight() / 2;
+echelle = Math.Min(Window.GetWidth() / 1280, Window.GetHeight() / 800);
+dessin = Sprite();
+
+fun montrer(nom, largeur, hauteur) {
+  image = Image(nom);
+  image = image.Scale(largeur * echelle, hauteur * echelle);
+  return image;
+}
+
+fun poser(image) {
+  dessin.SetImage(image);
+  dessin.SetPosition(milieu_x - image.GetWidth() / 2, milieu_y - image.GetHeight() / 2, 1);
+}
+
+if (Plymouth.GetMode() == "shutdown" || Plymouth.GetMode() == "reboot") {
+  poser(montrer("logo.png", 480, 480));
+} else {
+  poser(montrer("c0.png", 720, 400));
+  tic = 0;
+  affichee = 0;
+  images = [];
+  fun avancer() {
+    tic++;
+    n = Math.Int(tic * 3 / 5);          # 50 rafraîchissements et 30 images par seconde
+    if (n > 143) n = 72 + (n - 72) % 72;
+    if (n == affichee) return;
+    affichee = n;
+    if (!images[n]) images[n] = montrer("c" + n + ".png", 720, 400);
+    poser(images[n]);
+  }
+  Plymouth.SetRefreshFunction(avancer);
+}
 
 message = Sprite();
 fun mot_de_passe(invite, n) {
   etoiles = "";
   for (i = 0; i < n; i++) etoiles += "*";
   message.SetImage(Image.Text(invite + " " + etoiles, 1, 1, 1));
-  message.SetPosition(Window.GetWidth() / 2 - message.GetImage().GetWidth() / 2, Window.GetHeight() / 2 + 40, 2);
+  message.SetPosition(milieu_x - message.GetImage().GetWidth() / 2, milieu_y + 140, 2);
 }
 Plymouth.SetDisplayPasswordFunction(mot_de_passe);

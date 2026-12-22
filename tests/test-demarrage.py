@@ -48,7 +48,8 @@ else:
     print("démarrage : Pontis Boot non compilé (clang, lld ou gnu-efi absent)")
 
 theme = I / "usr/share/plymouth/themes/pontis"
-assert 'Image("logo.png")' in (theme / "pontis.script").read_text() and (theme / "logo.png").is_file()
+assert '"logo.png"' in (theme / "pontis.script").read_text() and (theme / "logo.png").is_file()
+assert all((theme / f"c{i}.png").is_file() for i in range(144))     # écran de chargement
 assert "Before=display-manager.service" in (I / "etc/systemd/system/pontis-demarrage.service").read_text()
 assert "! -name '*.bin'" in (R / "build.sh").read_text()      # la conversion des fins de ligne épargne les grains
 print("démarrage : ok")
