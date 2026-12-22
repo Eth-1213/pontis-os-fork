@@ -301,7 +301,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             """
             if self.sombre:          # toute la carte suit le style choisi
                 css += f"""
-            .verre {{ background: #000000; }}
+            .verre {{ background: #1d1d1e; }}
             .verre label, row:selected label {{ color: #ffffff; }}
             .verre .doux, .verre .corps {{ color: #bbbbbb; }}
             .verre button {{ background: rgba(255,255,255,.10); }}
@@ -723,7 +723,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
         # --- dessin des aperçus ---
         def dessiner_apercu(self, zone, cr, sombre):
             w, h = zone.get_allocated_width(), zone.get_allocated_height()
-            fond = (0, 0, 0) if sombre else (1, 1, 1)
+            fond = (29 / 255, 29 / 255, 30 / 255) if sombre else (1, 1, 1)
             texte = (1, 1, 1) if sombre else (0, 0, 0)
             cr.set_source_rgb(*fond); cr.rectangle(0, 0, w, h); cr.fill()
             cr.set_source_rgba(*texte, 0.22); cr.set_line_width(1); cr.rectangle(.5, .5, w - 1, h - 1); cr.stroke()

@@ -127,7 +127,7 @@ assert neuve.cartes[False].get_style_context().has_class("choisie") and not neuv
 def fond_carte():
     return neuve.fournisseur.to_string().split(".verre {")[-1].split("}")[0]
 assert "rgb(255,255,255)" in fond_carte()
-neuve.choisir_theme(True); assert demandes == [False, True] and "rgb(0,0,0)" in fond_carte()
+neuve.choisir_theme(True); assert demandes == [False, True] and "rgb(29,29,30)" in fond_carte()
 neuve.choisir_theme(False); assert "rgb(255,255,255)" in fond_carte()
 assert not hasattr(neuve, "boutons_accent")
 b.style_theme = vrai
