@@ -481,7 +481,6 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             for horloge in (self.tourne, self.pop):
                 horloge.connect("draw", lambda *a: False)
             d = self.colonne(12)
-            d.pack_start(self.lie(self.etiquette("", "doux", False, 36), "profil_intro"), False, False, 0)
             d.pack_start(self.nom, False, False, 0)
             grille = Gtk.Grid(column_spacing=10, row_spacing=10, halign=Gtk.Align.START)
             d.pack_start(grille, False, False, 0)
