@@ -68,3 +68,10 @@ assert "\n    readonly property real k:" in qml
 assert (T / "fond.png").is_file() and "background=fond.png" in (T / "theme.conf").read_text()
 
 print("démarrage : ok")
+
+# clavier du bureau = clavier du système ; session d'essai jamais verrouillée toute seule
+c = R / "config/includes.chroot"
+assert "XKB_DEFAULT_" in (c / "etc/profile.d/pontis-clavier.sh").read_text()
+assert "/run/live/medium" in (c / "usr/local/bin/pontis-parametres").read_text()
+assert '"--indicator-idle-visible"' in (c / "usr/local/bin/pontis-verrouiller").read_text()
+assert (c / "etc/calamares/branding/pontis/branding.desc").is_file()

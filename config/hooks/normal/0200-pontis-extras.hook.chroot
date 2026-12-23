@@ -51,7 +51,10 @@ python3 - <<'PY'
 import pathlib, re
 f = pathlib.Path("/etc/calamares/settings.conf")
 s = f.read_text()
-instances = """- id: logiciels
+instances = """- id: fin
+  module: shellprocess
+  config: pontis-sync.conf
+- id: logiciels
   module: netinstall
   config: pontis-logiciels.conf
 - id: reseau
@@ -80,8 +83,9 @@ s, n3 = re.subn(r"^(\s*)- sources-final\n",
                 s, count=1, flags=re.M)
 if __import__("platform").machine() == "aarch64":
     s = re.sub(r"^ *- shellprocess@nvidia\n", "", s, flags=re.M)
+s, n4 = re.subn(r"^(\s*)- umount\n", r"\1- shellprocess@fin\n\1- umount\n", s, count=1, flags=re.M)
 print(s)
-assert (n1, n2, n3) == (1, 1, 1), ("séquence Calamares inattendue", n1, n2, n3)
+assert (n1, n2, n3, n4) == (1, 1, 1, 1), ("séquence Calamares inattendue", n1, n2, n3, n4)
 f.write_text(s)
 p = pathlib.Path("/etc/calamares/modules/packages.conf")
 c = re.sub(r"^update_db:.*\n", "", p.read_text(), flags=re.M) + "\nupdate_db: true\n"

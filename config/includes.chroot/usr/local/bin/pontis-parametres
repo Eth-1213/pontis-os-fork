@@ -94,7 +94,8 @@ def appliquer():
     if shutil.which("swaybg"):
         subprocess.Popen(["swaybg", "-m", "fill", "-i", fond_actuel()], **spawn)
     minutes = lire(CONFIG / "veille", "10")
-    if shutil.which("swayidle") and minutes.isdigit() and int(minutes) > 0:
+    # session d'essai (clé, DVD) : pas de verrouillage tout seul, personne n'en connaît le mot de passe
+    if shutil.which("swayidle") and minutes.isdigit() and int(minutes) > 0 and not Path("/run/live/medium").exists():
         verrou = "pontis-verrouiller"
         subprocess.Popen(["swayidle", "-w", "timeout", str(int(minutes) * 60), verrou, "before-sleep", verrou], **spawn)
 

@@ -63,7 +63,8 @@ def arguments(theme, attendre=False, image=None):
              "--line-color", p, "--line-clear-color", p, "--line-ver-color", p, "--line-wrong-color", p,
              "--key-hl-color", i, "--bs-hl-color", "ff5d6c", "--separator-color", p,
              "--text-color", i, "--text-clear-color", i, "--text-ver-color", i, "--text-wrong-color", "ff5d6c",
-             "--indicator-radius", "90", "--indicator-thickness", "9"]
+             "--indicator-radius", "90", "--indicator-thickness", "9",
+             "--indicator-idle-visible"]   # sinon l'écran verrouillé est entièrement vide
     if image:
         args += ["-i", image, "-s", "fill"]
     return args

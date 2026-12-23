@@ -90,11 +90,17 @@ sed -e 's|^PRETTY_NAME=.*|PRETTY_NAME="Pontis OS '"$(cat /etc/pontis/version)"'"
     /usr/lib/os-release.debian > /usr/lib/os-release
 printf 'Pontis OS %s \\n \\l\n\n' "$(cat /etc/pontis/version)" > /etc/issue
 
-# Installateur au nom de Pontis OS
-marque=/etc/calamares/branding
-if [ -d "$marque/debian" ]; then
-  cp -a "$marque/debian" "$marque/pontis"
-  sed -i -e 's/^componentName:.*/componentName:  pontis/' \
-         -e 's/Debian GNU\/Linux/Pontis OS/g' "$marque/pontis/branding.desc"
-  sed -i 's/^branding:.*/branding: pontis/' /etc/calamares/settings.conf
-fi
+# Installateur aux couleurs de Pontis OS (etc/calamares/branding/pontis, à la place de l'habillage Debian)
+marque=/etc/calamares/branding/pontis
+test -f "$marque/branding.desc"
+sed -i "s/@VERSION@/$(cat /etc/pontis/version)/" "$marque/branding.desc"
+sed -i 's/^branding:.*/branding: pontis/' /etc/calamares/settings.conf
+grep -q '^branding: pontis' /etc/calamares/settings.conf
+sed -i 's/^\(\s*show\(Support\|KnownIssues\|ReleaseNotes\)Url:\).*/\1 false/' /etc/calamares/modules/welcome.conf
+# le lanceur dit ce qu'il fait, avec notre logo
+lanceur=/usr/share/applications/calamares-install-debian.desktop
+test -f "$lanceur"
+sed -i -e 's/^Name=.*/Name=Installer Pontis OS/' -e '/^Name\[/d' -e '/^Comment\[/d' -e '/^GenericName\[/d' \
+  -e 's/^GenericName=.*/GenericName=Installateur/' -e 's/^Comment=.*/Comment=Installer Pontis OS sur cet ordinateur/' \
+  -e "s|^Icon=.*|Icon=$marque/logo.png|" "$lanceur"
+rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop

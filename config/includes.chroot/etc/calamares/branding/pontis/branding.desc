@@ -1,0 +1,33 @@
+---
+componentName:   pontis
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 900px,620px
+windowPlacement: center
+strings:
+    productName:         Pontis OS
+    shortProductName:    Pontis OS
+    version:             "@VERSION@"
+    shortVersion:        "@VERSION@"
+    versionedName:       Pontis OS
+    shortVersionedName:  Pontis OS
+    # nom du dossier de démarrage : le GRUB signé de Debian ne lit sa configuration que là (démarrage sécurisé)
+    bootloaderEntryName: Debian
+    productUrl:          https://github.com/Gmo657/pontis-os
+    supportUrl:          https://github.com/Gmo657/pontis-os/issues
+    knownIssuesUrl:      https://github.com/Gmo657/pontis-os/issues
+    releaseNotesUrl:     https://github.com/Gmo657/pontis-os
+sidebar: widget
+navigation: widget
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "accueil.png"
+slideshow:               "show.qml"
+slideshowAPI: 2
+style:
+   SidebarBackground:        "#000000"
+   SidebarText:              "#FFFFFF"
+   SidebarTextCurrent:       "#000000"
+   SidebarBackgroundCurrent: "#2EC4B6"

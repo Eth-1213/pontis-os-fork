@@ -20,7 +20,7 @@ options=(
   --backports true --apt-recommends true
   --binary-images iso-hybrid --debian-installer none
   --iso-volume PONTIS
-  --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 plymouth.ignore-serial-consoles locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich"
+  --bootappend-live "boot=live components quiet splash loglevel=3 vt.global_cursor_default=0 plymouth.ignore-serial-consoles locales=fr_CH.UTF-8 keyboard-layouts=ch keyboard-variants=fr timezone=Europe/Zurich hostname=pontis"
 )
 # Fast local ARM builds for UTM. mksquashfs uses the available guest CPUs.
 if [[ "$arch" == arm64 ]]; then

@@ -1,0 +1,18 @@
+/* Blanc franc, noir, turquoise Pontis */
+#mainApp { background: #ffffff; color: #000000; }
+QWidget { color: #000000; }
+QDialog, QMessageBox { background: #ffffff; }
+QPushButton { background: #f0f0f0; border: none; border-radius: 8px; padding: 7px 20px; min-width: 70px; }
+QPushButton:hover { background: #e4e4e4; }
+QPushButton:default { background: #2ec4b6; }
+QPushButton:disabled { color: #a0a0a0; background: #f6f6f6; }
+QLineEdit, QComboBox { background: #ffffff; border: 1px solid #d0d0d0; border-radius: 8px; padding: 5px 8px; }
+QLineEdit:focus, QComboBox:focus { border: 2px solid #2ec4b6; }
+QComboBox QAbstractItemView, QListView, QTreeView { background: #ffffff; selection-background-color: #2ec4b6; selection-color: #000000; }
+QProgressBar { background: #eeeeee; border: none; border-radius: 7px; text-align: center; min-height: 14px; }
+QProgressBar::chunk { background: #2ec4b6; border-radius: 7px; }
+/* colonne de gauche : noire jusqu'en bas */
+#sidebarApp { background: #000000; }
+#sidebarApp QPushButton { background: #000000; color: #9a9a9a; }
+#sidebarApp QLabel { color: #ffffff; }
+#sidebarApp QAbstractItemView { background: #000000; border: none; }
