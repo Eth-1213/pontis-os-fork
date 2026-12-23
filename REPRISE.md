@@ -69,7 +69,13 @@ forme les boutons Installer / Redémarrer / Éteindre (choix n° 1 sur 5 ; image
 **Installateur** (vérification du 23.12.2026, installation complète sur disque virtuel) : habillage Pontis dans
 `etc/calamares/branding/pontis` (images : `python3.12 artwork/installateur/generer.py`), Zurich et fr_CH par
 défaut, démontage final par notre étape (`pontis-sync.conf`), pas par le module `umount` qui abandonne après 10 s
-(« Could not unmount the root » sur disque lent ; **pas encore vérifié par une installation complète**), clavier du
+(« Could not unmount the root » sur disque lent ; vérifié par une installation complète), clavier du
 bureau pris dans `/etc/default/keyboard` (`etc/profile.d/pontis-clavier.sh`), pas de verrouillage automatique
 en session d'essai. Reste connu : le dossier de démarrage EFI s'appelle toujours « Debian » (le GRUB signé
 pour le démarrage sécurisé l'exige).
+
+
+**Vérifié en machine virtuelle le 23-24.12.2026** (parcours complet) : page « Installer », installation jusqu'à
+« Installation terminée », connexion avec date en français, assistant sans bureau avant lui, prénom déjà rempli,
+date du bureau en français. Restent : icônes manquantes dans le menu (Android, Applications, Assistant, Mises à
+jour) ; dans QEMU l'affichage a une image de retard (redessins ajoutés dans la page Installer et l'assistant).

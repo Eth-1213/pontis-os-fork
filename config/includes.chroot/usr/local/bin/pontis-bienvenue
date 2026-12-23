@@ -927,6 +927,10 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             elif ETAPES[n] in ("Langue", "Région"):
                 GLib.idle_add(self.montrer_selection, PAGES[n])
             self.queue_draw()
+            # certains écrans (machine virtuelle) affichent avec une image de retard : la carte restait
+            # invisible jusqu'au prochain mouvement de souris. On redessine après le fondu.
+            for delai in (500, 1200, 2000):
+                GLib.timeout_add(delai, lambda: self.queue_draw())
 
         def montrer_selection(self, page):
             """Fait défiler la liste jusqu'au choix actuel."""
