@@ -65,11 +65,15 @@ class Page(Gtk.DrawingArea):
         maintenant = horloge.get_frame_time() / 1e6
         if self.debut is None:
             self.debut = maintenant
-        n = min(int((maintenant - self.debut) * IPS), len(self.film) - 1)
-        if n != self.n:
+        ecoule = (maintenant - self.debut) * IPS
+        n = min(int(ecoule), len(self.film) - 1)
+        # On redessine encore un peu après la dernière image : certains écrans (machine virtuelle)
+        # affichent avec une image de retard, elle restait cachée jusqu'au prochain mouvement de souris.
+        fini = ecoule > len(self.film) + 2 * IPS
+        if n != self.n or n == len(self.film) - 1:
             self.n = n
             self.queue_draw()
-        return not self.prete
+        return not fini
 
     def dessine(self, _zone, c):
         c.set_source_rgb(0, 0, 0)
@@ -109,6 +113,8 @@ class Page(Gtk.DrawingArea):
             if fenetre:
                 fenetre.set_cursor(Gdk.Cursor.new_from_name(self.get_display(), "pointer" if nom else "default"))
             self.queue_draw()
+            for delai in (150, 500):                        # même raison que dans battement
+                GLib.timeout_add(delai, lambda: self.queue_draw())
 
     def agir(self, nom):
         if not nom or not self.prete or self.occupe():
