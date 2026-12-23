@@ -8,6 +8,11 @@ pontis-notifications &
 pontis-energie &
 pontis-style --init
 pontis-parametres --appliquer
+# Démarrage sur clé : pas de bureau d'essai, seulement la page « Installer » (le bureau si elle échoue).
+if grep -qw boot=live /proc/cmdline; then
+    { pontis-installation || pontis-shell; } &
+    exit 0
+fi
 pontis-shell &
 pontis-widgets &
 pontis-bienvenue &

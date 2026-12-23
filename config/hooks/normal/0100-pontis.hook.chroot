@@ -58,6 +58,9 @@ dpkg --force-confold -i /var/lib/pontis-update/current.deb
 for outil in labwc swaybg; do command -v "$outil" >/dev/null; done
 for outil in shell style widgets quicksearch session; do test -x "/usr/local/bin/pontis-$outil"; done
 test ! -e /usr/bin/plasmashell
+test -x /usr/local/bin/pontis-installation
+test -f /usr/share/pontis/installation/b0.png
+test -x /usr/bin/calamares-install-debian
 gtk-update-icon-cache -f /usr/share/icons/Pontis || true
 plymouth-set-default-theme pontis
 # Notre moteur d'animation est compilé sur place, puis les outils de compilation ajoutés sont retirés.

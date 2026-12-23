@@ -63,6 +63,9 @@ Une brique à la fois. Fait : **Fichiers** ([pontis-fichiers](config/includes.ch
 
 Les tests pertinents incluent tests/test-pulsar.py en session labwc, tests/test-update.py avec PyQt6, tests/test-ouvrir.sh et tests/test-mac-builder.sh. Ce dernier simule l’ancien lanceur Docker. Aucun binaire Pontis.app ni ISO validée sur M4 n’est fourni ici.
 
+**Démarrage sur clé** : pas de bureau d'essai. `pontis-installation` reprend l'animation de Plymouth, la boule
+forme les boutons Installer / Redémarrer / Éteindre (choix n° 1 sur 5 ; images : `artwork/demarrage/boutons.py`).
+
 **Installateur** (vérification du 23.12.2026, installation complète sur disque virtuel) : habillage Pontis dans
 `etc/calamares/branding/pontis` (images : `python3.12 artwork/installateur/generer.py`), Zurich et fr_CH par
 défaut, démontage final par notre étape (`pontis-sync.conf`), pas par le module `umount` qui abandonne après 10 s

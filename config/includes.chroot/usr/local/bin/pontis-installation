@@ -1,0 +1,152 @@
+#!/usr/bin/python3
+"""Démarrage sur clé : pas de bureau d'essai. Le logo, puis des grains forment « Installer ».
+
+Reprend l'animation de démarrage là où Plymouth la laisse (images du thème), joue les images de
+artwork/demarrage/boutons.py, puis attend un clic. GPL-3.0."""
+import os, subprocess, sys
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+THEME = os.environ.get("PONTIS_THEME", "/usr/share/plymouth/themes/pontis")
+IMAGES = os.environ.get("PONTIS_IMAGES", "/usr/share/pontis/installation")
+IPS = 30
+# positions sur un écran de 1280×800, comme les images
+ATTENTE_CADRE, BOUTONS_CADRE = (280, 200), (280, 150)
+ZONES = {"installer": (500, 616, 780, 676), "redemarrer": (512, 718, 628, 754), "eteindre": (680, 718, 764, 754)}
+COMMANDES = {"installer": ["calamares-install-debian"],
+             "redemarrer": ["systemctl", "reboot"], "eteindre": ["systemctl", "poweroff"]}
+
+
+def films():
+    attente = [(os.path.join(THEME, f"c{i}.png"), ATTENTE_CADRE) for i in range(72, 144)]
+    n = 0
+    while os.path.exists(os.path.join(IMAGES, f"b{n}.png")):
+        n += 1
+    if not n:
+        raise SystemExit("pontis-installation : images introuvables")
+    return attente + [(os.path.join(IMAGES, f"b{i}.png"), BOUTONS_CADRE) for i in range(n)]
+
+
+class Page(Gtk.DrawingArea):
+    def __init__(self):
+        super().__init__()
+        self.film = films()
+        self.chargees = {}
+        self.debut = None
+        self.n = 0
+        self.survol = None
+        self.installateur = None
+        self.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.connect("draw", self.dessine)
+        self.connect("motion-notify-event", lambda _z, e: self.survoler(self.bouton(e.x, e.y)))
+        self.connect("button-press-event", lambda _z, e: e.button == 1 and self.agir(self.bouton(e.x, e.y)))
+        self.add_tick_callback(self.battement)
+
+    @property
+    def prete(self):
+        return self.n == len(self.film) - 1
+
+    def image(self, n):
+        chemin, place = self.film[n]
+        if chemin not in self.chargees:
+            self.chargees[chemin] = cairo.ImageSurface.create_from_png(chemin)
+        return self.chargees[chemin], place
+
+    def repere(self):
+        a = self.get_allocation()
+        k = min(a.width / 1280, a.height / 800)
+        return k, (a.width - 1280 * k) / 2, (a.height - 800 * k) / 2
+
+    def battement(self, _zone, horloge):
+        maintenant = horloge.get_frame_time() / 1e6
+        if self.debut is None:
+            self.debut = maintenant
+        n = min(int((maintenant - self.debut) * IPS), len(self.film) - 1)
+        if n != self.n:
+            self.n = n
+            self.queue_draw()
+        return not self.prete
+
+    def dessine(self, _zone, c):
+        c.set_source_rgb(0, 0, 0)
+        c.paint()
+        k, x, y = self.repere()
+        c.translate(x, y)
+        c.scale(k, k)
+        surface, place = self.image(self.n)
+        c.set_source_surface(surface, *place)
+        c.paint()
+        if self.prete and self.survol:                      # le bouton survolé s'éclaircit
+            x1, y1, x2, y2 = ZONES[self.survol]
+            r = (y2 - y1) / 2
+            c.new_sub_path()
+            c.arc(x2 - r, y1 + r, r, -1.5708, 1.5708)
+            c.arc(x1 + r, y1 + r, r, 1.5708, 4.7124)
+            c.close_path()
+            c.set_source_rgba(1, 1, 1, .16)
+            c.fill()
+        return True
+
+    def bouton(self, x, y):
+        if not self.prete or self.occupe():
+            return None
+        k, dx, dy = self.repere()
+        x, y = (x - dx) / k, (y - dy) / k
+        return next((nom for nom, (a, b, c, d) in ZONES.items() if a <= x <= c and b <= y <= d), None)
+
+    def occupe(self):
+        """Tant que l'installateur est ouvert, on n'éteint ni ne redémarre par mégarde."""
+        return self.installateur is not None and self.installateur.poll() is None
+
+    def survoler(self, nom):
+        if nom != self.survol:
+            self.survol = nom
+            fenetre = self.get_window()
+            if fenetre:
+                fenetre.set_cursor(Gdk.Cursor.new_from_name(self.get_display(), "pointer" if nom else "default"))
+            self.queue_draw()
+
+    def agir(self, nom):
+        if not nom or not self.prete or self.occupe():
+            return False
+        try:
+            processus = subprocess.Popen(COMMANDES[nom])
+        except OSError as erreur:
+            print(f"pontis-installation : {erreur}", file=sys.stderr)
+            return False
+        if nom == "installer":
+            self.installateur = processus
+        self.survoler(None)
+        return True
+
+
+def fenetre_de_fond(page):
+    fenetre = Gtk.Window(title="Installer Pontis OS")
+    fenetre.add(page)
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell as Layer
+        if not Layer.is_supported():
+            raise ValueError
+        Layer.init_for_window(fenetre)
+        Layer.set_layer(fenetre, Layer.Layer.BOTTOM)          # l'installateur s'ouvre par-dessus
+        for bord in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+            Layer.set_anchor(fenetre, bord, True)
+        Layer.set_exclusive_zone(fenetre, -1)
+        Layer.set_keyboard_mode(fenetre, Layer.KeyboardMode.ON_DEMAND)
+    except (ValueError, ImportError, AttributeError):
+        fenetre.set_decorated(False)
+        fenetre.fullscreen()
+    fenetre.connect("key-press-event",
+                    lambda _f, e: e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and page.agir("installer"))
+    fenetre.connect("destroy", Gtk.main_quit)
+    return fenetre
+
+
+if __name__ == "__main__":
+    fenetre_de_fond(Page()).show_all()
+    Gtk.main()
