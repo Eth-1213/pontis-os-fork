@@ -33,7 +33,7 @@ def photo():
 def devant():
     """Le pont sans son ciel (masque de artwork/pont/masque.png), voilé comme le fond : posé
     par-dessus l'horloge, elle passe derrière. Seul le haut de la photo peut la toucher."""
-    photo().save(THEME / "fond.jpg", quality=92)           # le fond de la page
+    photo().save(THEME / "fond.png", optimize=True)           # le fond de la page
     im = photo()
     im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), .30)
     masque = descendre(Image.open(C.RACINE / "artwork/pont/masque.png").convert("L"))   # le haut est du ciel : noir

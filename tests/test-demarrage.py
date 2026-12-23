@@ -65,6 +65,6 @@ assert (I / "usr/share/wallpapers/Pontis/pont.png").is_file()
 assert all((T / f).is_file() and f'"{f}"' in qml for f in ("flou.png", "devant.png"))
 # « page.k » doit appartenir à la page elle-même, sinon l'heure et le verre disparaissent
 assert "\n    readonly property real k:" in qml
-assert (T / "fond.jpg").is_file() and "background=fond.jpg" in (T / "theme.conf").read_text()
+assert (T / "fond.png").is_file() and "background=fond.png" in (T / "theme.conf").read_text()
 
 print("démarrage : ok")
