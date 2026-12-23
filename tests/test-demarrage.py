@@ -62,5 +62,6 @@ qml = (T / "Main.qml").read_text()
 assert "sddm.login(" in qml and "nombre: 30" in qml and "labwc" in qml
 assert all((T / f"ouverture/o{i}.png").is_file() for i in range(30))
 assert (I / "usr/share/wallpapers/Pontis/pont.png").is_file()
+assert (T / "flou.png").is_file() and '"flou.png"' in qml
 
 print("démarrage : ok")

@@ -94,6 +94,15 @@ def image(i):
     im.quantize(256, method=Image.Quantize.FASTOCTREE).save(THEME / "ouverture" / f"o{i}.png", optimize=True)
 
 
+def flou():
+    """La photo voilée puis floutée, pour le verre du champ de mot de passe."""
+    im = Image.open(FOND).convert("RGB")
+    im = im.resize((640, round(640*im.height/im.width)), Image.LANCZOS)
+    im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), .30)
+    im.filter(ImageFilter.GaussianBlur(7)).save(THEME / "flou.png", optimize=True)
+
+
 if __name__ == "__main__":
+    flou()
     with Pool() as p:
         p.map(image, range(int(DUREE*IPS)))

@@ -51,6 +51,7 @@ Rectangle {
     }
 
     Image {
+        id: fond
         anchors.fill: parent
         source: config.background
         fillMode: Image.PreserveAspectCrop
@@ -94,8 +95,36 @@ Rectangle {
             text: page.compte[1]; elide: Text.ElideRight
             color: "white"; font.pixelSize: 26; font.weight: Font.DemiBold
         }
-        Rectangle {
-            x: 500; y: 646; width: 280; height: 48; radius: 24; color: "#52ffffff"
+        Item {
+            x: 500; y: 646; width: 280; height: 48
+
+            /* verre dépoli : la même photo, floutée à l'avance, découpée à la forme du champ
+               (sans module d'effets ni carte graphique) */
+            Canvas {
+                id: verre
+                anchors.fill: parent
+                readonly property url flou: Qt.resolvedUrl("flou.png")
+                readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitWidth
+                onCadreChanged: requestPaint()
+                onImageLoaded: requestPaint()
+                Component.onCompleted: loadImage(flou)
+                onPaint: {
+                    var c = getContext("2d")
+                    c.clearRect(0, 0, width, height)
+                    if (!isImageLoaded(flou) || fond.implicitWidth <= 0) return
+                    var k = Math.max(page.width / fond.implicitWidth, page.height / fond.implicitHeight)
+                    var l = fond.implicitWidth * k, h = fond.implicitHeight * k
+                    var x = page.width / 2 + (500 - 640) * page.e, y = page.height / 2 + (646 - 400) * page.e
+                    c.save()
+                    c.beginPath()
+                    c.roundedRect(0, 0, width, height, height / 2, height / 2)
+                    c.clip()
+                    c.drawImage(flou, ((page.width - l) / 2 - x) / page.e, ((page.height - h) / 2 - y) / page.e, l / page.e, h / page.e)
+                    c.fillStyle = Qt.rgba(1, 1, 1, 0.24)
+                    c.fillRect(0, 0, width, height)
+                    c.restore()
+                }
+            }
             TextInput {
                 id: mdp
                 anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 50
