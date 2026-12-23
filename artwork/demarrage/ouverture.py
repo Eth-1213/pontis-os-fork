@@ -9,7 +9,7 @@ import chargement as C
 
 THEME = C.RACINE / "config/includes.chroot/usr/share/sddm/themes/pontis"
 FOND = C.RACINE / "config/includes.chroot/usr/share/wallpapers/Pontis/pont.png"
-W, H, DUREE, IPS = C.W, C.H, 2.6, 30
+W, H, DUREE, IPS = C.W, C.H, 2.0, 30
 T0 = 6.2                                        # phase de la traînée au début
 R = np.random.default_rng(31)
 sm, cx, cy = C.smooth, C.cx, C.cy

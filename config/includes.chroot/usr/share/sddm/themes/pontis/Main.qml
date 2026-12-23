@@ -130,7 +130,7 @@ Rectangle {
         id: ouverture
         anchors.fill: parent
         color: "transparent"
-        readonly property int nombre: 78
+        readonly property int nombre: 60
         property real avance: 0
         property int pretes: 0
         readonly property int vue: Math.floor(avance)
@@ -153,7 +153,7 @@ Rectangle {
         }
         NumberAnimation on avance {
             running: ouverture.pretes >= ouverture.nombre
-            from: 0; to: ouverture.nombre; duration: 2600
+            from: 0; to: ouverture.nombre; duration: 2000
         }
     }
 }

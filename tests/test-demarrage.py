@@ -59,8 +59,8 @@ assert "video_bochs" in (R / "build.sh").read_text()        # retiré du menu : 
 T = I / "usr/share/sddm/themes/pontis"
 assert "Current=pontis" in (I / "etc/sddm.conf.d/zz-pontis.conf").read_text()
 qml = (T / "Main.qml").read_text()
-assert "sddm.login(" in qml and "nombre: 78" in qml and "labwc" in qml
-assert all((T / f"ouverture/o{i}.png").is_file() for i in range(78))
+assert "sddm.login(" in qml and "nombre: 60" in qml and "labwc" in qml
+assert all((T / f"ouverture/o{i}.png").is_file() for i in range(60))
 assert (I / "usr/share/wallpapers/Pontis/pont.png").is_file()
 
 print("démarrage : ok")
