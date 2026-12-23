@@ -4,7 +4,7 @@
 La page de connexion (SDDM) enregistre son image au moment d'ouvrir la session : SDDM quitte son
 écran aussitôt, elle ne peut donc pas jouer l'animation elle-même. Ici on la repose par-dessus le
 bureau qui se charge, puis on la fait éclater. GPL-3.0."""
-import ctypes, os, pwd, stat, sys, time
+import ctypes, os, pwd, select, stat, sys, time
 
 IMAGE = os.environ.get("PONTIS_PAGE", "/tmp/pontis-connexion.png")
 MOTEUR = os.environ.get("PONTIS_GRAINS", "/usr/local/lib/pontis/grains.so")
@@ -32,6 +32,14 @@ def a_jouer():
 def main():
     if not a_jouer() or not os.path.exists(MOTEUR):
         return 0
+    # on rend la main à l'autostart dès que la page est posée : le reste du bureau se charge dessous,
+    # sans que le fond d'écran apparaisse avant elle
+    lecture, posee = os.pipe()
+    if os.fork():
+        os.close(posee)
+        select.select([lecture], [], [], 5)        # ou si l'enfant s'arrête, ou après 5 s
+        return 0
+    os.close(lecture)
     import cairo
     import gi
     gi.require_version("Gtk", "3.0")
@@ -69,7 +77,7 @@ def main():
         fenetre.set_decorated(False)
         fenetre.fullscreen()
 
-    temps = {"debut": None, "q": 0.0}
+    temps = {"debut": None, "q": 0.0, "annonce": False}
 
     def dessine(zone, contexte):
         q = temps["q"]
@@ -82,6 +90,9 @@ def main():
         contexte.scale(a.width / w, a.height / h)
         contexte.set_source_surface(vue if q > 0 else page)
         contexte.paint()
+        if posee is not None and not temps["annonce"]:
+            temps["annonce"] = True
+            GLib.idle_add(lambda: os.close(posee))
         return True
 
     def battement(zone, horloge):

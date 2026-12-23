@@ -30,6 +30,6 @@ qml = (I / "usr/share/sddm/themes/pontis/Main.qml").read_text()
 prog = (I / "usr/local/bin/pontis-deverrouillage").read_text()
 compile(prog, "pontis-deverrouillage", "exec")
 assert "/tmp/pontis-connexion.png" in qml and "/tmp/pontis-connexion.png" in prog
-assert "pontis-deverrouillage &" in (I / "etc/xdg/labwc/autostart").read_text()
+assert "\npontis-deverrouillage\n" in (I / "etc/xdg/labwc/autostart").read_text()
 assert "grains.so" in (R / "config/hooks/normal/0100-pontis.hook.chroot").read_text()
 print("déverrouillage : ok")

@@ -83,6 +83,10 @@ Rectangle {
         function onLoginFailed() { page.erreur = page.t[1]; mdp.text = ""; mdp.forceActiveFocus() }
     }
 
+    /* l'effet de profondeur : l'heure est posée dans le ciel, le pont passe devant. Les deux suivent la
+       photo (et non l'écran), pour que les tours cachent toujours les chiffres au même endroit */
+    readonly property real k: Math.max(width / 1920, height / 1280)
+
     Item {
         id: contenu
         anchors.fill: parent
@@ -95,10 +99,6 @@ Rectangle {
             verticalAlignment: Image.AlignTop          // l'horloge et le pont de devant se calent sur le haut
         }
         Rectangle { anchors.fill: parent; color: "black"; opacity: 0.30 }
-
-        /* l'effet de profondeur : l'heure est posée dans le ciel, le pont passe devant. Les deux suivent la
-           photo (et non l'écran), pour que les tours cachent toujours les chiffres au même endroit */
-        readonly property real k: Math.max(width / 1920, height / 1280)
 
         Canvas {                     // date et heure sont le verre : la photo floutée, découpée à la forme des lettres
             id: horloge
