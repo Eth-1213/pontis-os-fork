@@ -45,7 +45,7 @@ hook = (rac / "config/hooks/normal/0100-pontis.hook.chroot").read_text()
 assert all(l in hook for l in b.compte.LOCALES)
 env = d / "env" / "labwc"; env.mkdir(parents=True); (env / "environment").write_text("XKB_DEFAULT_LAYOUT=ch\nLANG=C\n")
 b.compte.ecrire_environnement(d / "env", "it_CH.UTF-8")
-assert (env / "environment").read_text() == "XKB_DEFAULT_LAYOUT=ch\nLANG=it_CH.UTF-8\nLANGUAGE=it_CH:it\n"
+assert (env / "environment").read_text() == "XKB_DEFAULT_LAYOUT=ch\nLANG=it_CH.UTF-8\nLANGUAGE=it_CH:it\nLC_TIME=it_CH.UTF-8\nLC_NUMERIC=it_CH.UTF-8\nLC_MONETARY=it_CH.UTF-8\nLC_PAPER=it_CH.UTF-8\nLC_MEASUREMENT=it_CH.UTF-8\n"
 print("OK bienvenue (logique)")
 os.environ["XDG_CONFIG_HOME"] = str(d / "x"); b.CONFIG = d / "x" / "pontis"
 fen, Gtk = b.interface(0, plein_ecran=False, animer=False)
@@ -164,5 +164,5 @@ fen.fermer(True)
 assert (d / "x" / "locale.conf").read_text() == "LANG=de_CH.UTF-8\n"
 import json; pr = json.loads((d / "x" / "pontis" / "profil.json").read_text()); assert pr == {"nom": "Ada Lovelace", "avatar": 2}
 assert appels == [("Ada Lovelace", d / "x" / "pontis" / "avatar.png")] and appels[0][1].stat().st_size > 1000
-assert (d / "x" / "labwc" / "environment").read_text() == "LANG=de_CH.UTF-8\nLANGUAGE=de_CH:de\n"
+assert (d / "x" / "labwc" / "environment").read_text() == "LANG=de_CH.UTF-8\nLANGUAGE=de_CH:de\nLC_TIME=de_CH.UTF-8\nLC_NUMERIC=de_CH.UTF-8\nLC_MONETARY=de_CH.UTF-8\nLC_PAPER=de_CH.UTF-8\nLC_MEASUREMENT=de_CH.UTF-8\n"
 print("OK bienvenue (interface)")

@@ -7,6 +7,7 @@
 """
 import os
 from pathlib import Path
+import pwd
 import subprocess
 import sys
 import threading
@@ -68,6 +69,15 @@ def nom_valide(texte):
     """Nom affiché : sans caractères de contrôle, espaces nettoyés, 64 caractères au plus."""
     propre = "".join(c for c in (texte or "") if c.isprintable()).strip()
     return " ".join(propre.split())[:64]
+
+
+def nom_du_compte():
+    """Nom complet du compte, donné à l'installation ; vide si inconnu."""
+    try:
+        compte_unix = pwd.getpwuid(os.getuid())
+    except KeyError:
+        return ""
+    return nom_valide(compte_unix.pw_gecos.split(",")[0]) if compte_unix.pw_uid >= 1000 else ""
 
 
 def ecrire_atomique(chemin, texte):
@@ -521,6 +531,7 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             self.avait_nom = False
             self.nom.connect("changed", self.nom_change)
             self.choisir_avatar(0)
+            self.nom.set_text(nom_du_compte())      # déjà demandé par l'installateur
             return self.deux_colonnes(objet, "profil_titre", d)
 
         def animer_jeton(self, horloge, duree):

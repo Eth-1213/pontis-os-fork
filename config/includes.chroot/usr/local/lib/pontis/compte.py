@@ -3,6 +3,9 @@ pour son propre compte) et langue de session (environnement de labwc)."""
 import os
 from pathlib import Path
 
+# La région choisie vaut aussi pour les dates, les nombres et la monnaie (sinon l'installateur les fige).
+FORMATS = ("LC_TIME", "LC_NUMERIC", "LC_MONETARY", "LC_PAPER", "LC_MEASUREMENT")
+
 # Langues générées dans l'image (voir config/hooks/normal/0100-pontis.hook.chroot).
 LOCALES = ("fr_CH fr_FR fr_BE fr_CA fr_LU en_US en_GB en_IE en_CA de_DE de_CH de_AT de_BE de_LU de_IT it_IT it_CH "
            "es_ES es_MX es_US pt_PT pt_BR sv_SE ru_RU ja_JP zh_CN ko_KR ar_EG").split()
@@ -24,9 +27,10 @@ def ecrire_environnement(config, locale):
     """~/.config/labwc/environment : lu par labwc à l'ouverture de session ; les autres lignes sont gardées."""
     chemin = Path(config) / "labwc" / "environment"
     lignes = chemin.read_text().splitlines() if chemin.exists() else []
-    lignes = [l for l in lignes if l.split("=")[0].strip() not in ("LANG", "LANGUAGE")]
+    lignes = [l for l in lignes if l.split("=")[0].strip() not in ("LANG", "LANGUAGE") + FORMATS]
     nom = locale.split(".")[0]
     lignes += [f"LANG={locale}", f"LANGUAGE={nom}:{nom.split('_')[0]}"]
+    lignes += [f"{cle}={locale}" for cle in FORMATS]
     chemin.parent.mkdir(parents=True, exist_ok=True)
     tmp = chemin.with_name("environment.tmp")
     tmp.write_text("\n".join(lignes) + "\n")
