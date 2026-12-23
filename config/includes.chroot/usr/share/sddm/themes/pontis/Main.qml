@@ -32,7 +32,7 @@ Rectangle {
         property real haut: 0
         property real rayon: 24
         readonly property url flou: Qt.resolvedUrl("flou.png")
-        readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitWidth
+        readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitHeight
         onCadreChanged: requestPaint()
         onImageLoaded: requestPaint()
         Component.onCompleted: loadImage(flou)
@@ -40,14 +40,13 @@ Rectangle {
             var c = getContext("2d")
             c.clearRect(0, 0, width, height)
             if (!isImageLoaded(flou) || fond.implicitWidth <= 0) return
-            var k = Math.max(page.width / fond.implicitWidth, page.height / fond.implicitHeight)
-            var l = fond.implicitWidth * k, h = fond.implicitHeight * k
+            var l = 1920 * page.k, h = fond.implicitHeight * page.k
             var x = page.width / 2 + (gauche - 640) * page.e, y = page.height / 2 + (haut - 400) * page.e
             c.save()
             c.beginPath()
             c.roundedRect(0, 0, width, height, rayon, rayon)
             c.clip()
-            c.drawImage(flou, ((page.width - l) / 2 - x) / page.e, ((page.height - h) / 2 - y) / page.e, l / page.e, h / page.e)
+            c.drawImage(flou, ((page.width - l) / 2 - x) / page.e, -y / page.e, l / page.e, h / page.e)
             c.fillStyle = Qt.rgba(1, 1, 1, 0.18)
             c.fillRect(0, 0, width, height)
             c.restore()
@@ -84,48 +83,55 @@ Rectangle {
         anchors.fill: parent
         source: config.background
         fillMode: Image.PreserveAspectCrop
+        verticalAlignment: Image.AlignTop          // l'horloge et le pont de devant se calent sur le haut
     }
     Rectangle { anchors.fill: parent; color: "black"; opacity: 0.30 }
+
+    /* l'effet de profondeur : l'heure est posée dans le ciel, le pont passe devant. Les deux suivent la
+       photo (et non l'écran), pour que les tours cachent toujours les chiffres au même endroit */
+    readonly property real k: Math.max(width / 1920, height / 1280)
+
+    Canvas {                     // date et heure sont le verre : la photo floutée, découpée à la forme des lettres
+        id: horloge
+        readonly property real s: page.k * 1.5                 // 1 en 1280x800
+        x: page.width / 2 - 350 * s; y: 0
+        width: 700 * s; height: 240 * s
+        readonly property url flou: Qt.resolvedUrl("flou.png")
+        readonly property string heure: Qt.formatTime(page.maintenant, "HH:mm")
+        readonly property string jour: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
+        readonly property string cadre: width + " " + fond.implicitHeight + " " + jour + heure
+        onCadreChanged: requestPaint()
+        onImageLoaded: requestPaint()
+        Component.onCompleted: loadImage(flou)
+        onPaint: {
+            var c = getContext("2d")
+            c.reset()
+            if (!isImageLoaded(flou)) return
+            var police = "px \"" + Qt.application.font.family + "\""
+            c.textAlign = "center"
+            c.fillStyle = "white"
+            c.font = "bold " + Math.round(28 * s) + police
+            c.fillText(jour, width / 2, 56 * s)
+            c.font = "bold " + Math.round(188 * s) + police
+            c.fillText(heure, width / 2, 214 * s)
+            c.globalCompositeOperation = "source-in"
+            c.drawImage(flou, (page.width - 1920 * page.k) / 2 - x, 0, 1920 * page.k, fond.implicitHeight * page.k)
+            c.globalCompositeOperation = "source-atop"
+            c.fillStyle = Qt.rgba(1, 1, 1, 0.66)
+            c.fillRect(0, 0, width, height)
+        }
+    }
+    Image {                      // le pont sans son ciel (artwork/demarrage/ouverture.py)
+        source: "devant.png"
+        width: 1920 * page.k; height: 515 * page.k
+        x: (page.width - width) / 2; y: 0
+    }
 
     Item {                              // sans fenêtre : dessiné en 1280x800 puis mis à l'échelle
         width: 1280
         height: 800
         anchors.centerIn: parent
         scale: page.e
-
-        Canvas {                     // date et heure sont le verre : la photo floutée, découpée à la forme des lettres
-            id: horloge
-            x: 340; y: 80
-            width: 600 * page.e; height: 220 * page.e          // à la taille réelle : des bords nets
-            scale: 1 / page.e; transformOrigin: Item.TopLeft
-            readonly property url flou: Qt.resolvedUrl("flou.png")
-            readonly property string heure: Qt.formatTime(page.maintenant, "HH:mm")
-            readonly property string jour: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
-            readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitWidth + " " + jour + heure
-            onCadreChanged: requestPaint()
-            onImageLoaded: requestPaint()
-            Component.onCompleted: loadImage(flou)
-            onPaint: {
-                var c = getContext("2d")
-                c.reset()
-                if (!isImageLoaded(flou) || fond.implicitWidth <= 0) return
-                var police = "px \"" + Qt.application.font.family + "\""
-                c.textAlign = "center"
-                c.fillStyle = "white"
-                c.font = "bold " + Math.round(28 * page.e) + police
-                c.fillText(jour, width / 2, 36 * page.e)
-                c.font = "bold " + Math.round(136 * page.e) + police
-                c.fillText(heure, width / 2, 176 * page.e)
-                c.globalCompositeOperation = "source-in"
-                var k = Math.max(page.width / fond.implicitWidth, page.height / fond.implicitHeight)
-                var l = fond.implicitWidth * k, h = fond.implicitHeight * k
-                var gx = page.width / 2 - 300 * page.e, gy = page.height / 2 - 320 * page.e
-                c.drawImage(flou, (page.width - l) / 2 - gx, (page.height - h) / 2 - gy, l, h)
-                c.globalCompositeOperation = "source-atop"
-                c.fillStyle = Qt.rgba(1, 1, 1, 0.6)
-                c.fillRect(0, 0, width, height)
-            }
-        }
 
         Rectangle {
             x: 596; y: 496; width: 88; height: 88; radius: 44; color: page.accent

@@ -15,20 +15,51 @@ R = np.random.default_rng(31)
 sm, cx, cy = C.smooth, C.cx, C.cy
 
 
+CIEL = 75     # ciel ajouté en haut : le pont descend, et l'heure reste lisible derrière les tours
+
+
+def descendre(im):
+    """Prolonge le ciel vers le haut (les premières lignes, en miroir) : la photo grandit d'autant."""
+    haut = Image.new(im.mode, (im.width, im.height + CIEL))
+    haut.paste(im.crop((0, 0, im.width, CIEL)).transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
+    haut.paste(im, (0, CIEL))
+    return haut
+
+
+def photo():
+    return descendre(Image.open(FOND).convert("RGB"))
+
+
+def devant():
+    """Le pont sans son ciel (masque de artwork/pont/masque.png), voilé comme le fond : posé
+    par-dessus l'horloge, elle passe derrière. Seul le haut de la photo peut la toucher."""
+    photo().save(THEME / "fond.jpg", quality=92)           # le fond de la page
+    im = photo()
+    im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), .30)
+    masque = descendre(Image.open(C.RACINE / "artwork/pont/masque.png").convert("L"))   # le haut est du ciel : noir
+    im.putalpha(masque.filter(ImageFilter.GaussianBlur(.6)))
+    im.crop((0, 0, im.width, 440 + CIEL)).save(THEME / "devant.png", optimize=True)
+
+
 def cible_couleurs():
     """La page, sans texte : les grains prennent ses couleurs en arrivant."""
-    im = Image.open(FOND).convert("RGB")
-    s = max(W/im.width, H/im.height)
+    im = photo()
+    s = max(W/1920, H/1280)
     im = im.resize((round(im.width*s), round(im.height*s)), Image.LANCZOS).crop((0, 0, W, H))
     im = Image.blend(im, Image.new("RGB", (W, H), (0, 0, 0)), .30)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((470, 160, 810, 256), 30, fill=(190, 195, 198))      # les chiffres en verre
+    d.rounded_rectangle((440, 84, 840, 214), 34, fill=(190, 195, 198))       # les chiffres en verre
+    av = Image.open(THEME / "devant.png")                                    # le pont, devant eux
+    av = av.resize((W, round(W*av.height/av.width)), Image.LANCZOS)
+    im.paste(av, (0, 0), av)
+    d = ImageDraw.Draw(im)
     d.ellipse((596, 496, 684, 584), fill=(46, 196, 182))
     d.rounded_rectangle((500, 646, 780, 694), 24, fill=(130, 140, 142))
     d.ellipse((738, 652, 774, 688), fill=(255, 255, 255))
     return np.array(im, np.float32)/255
 
 
+devant()
 PAGE = cible_couleurs()
 gx, gy = np.meshgrid(np.arange(280), np.arange(150))
 TX = ((gx + R.random(gx.shape))*W/280).ravel()
@@ -96,7 +127,7 @@ def image(i):
 
 def flou():
     """La photo voilée puis floutée, pour le verre du champ de mot de passe."""
-    im = Image.open(FOND).convert("RGB")
+    im = photo()
     im = im.resize((640, round(640*im.height/im.width)), Image.LANCZOS)
     im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), .30)
     im.filter(ImageFilter.GaussianBlur(7)).save(THEME / "flou.png", optimize=True)
