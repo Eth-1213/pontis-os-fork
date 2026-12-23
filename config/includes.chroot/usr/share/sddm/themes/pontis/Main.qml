@@ -71,130 +71,140 @@ Rectangle {
 
     function entrer() {
         erreur = ""
-        sddm.login(compte[0], mdp.text, seance)
+        /* SDDM quitte cet écran dès que le mot de passe est bon : on enregistre l'image de la page
+           avant, et la session la fait éclater en grains (usr/local/bin/pontis-deverrouillage) */
+        var nom = compte[0], mot = mdp.text, rang = seance
+        var ouvrir = function() { sddm.login(nom, mot, rang) }
+        if (!contenu.grabToImage(function(image) { image.saveToFile("/tmp/pontis-connexion.png"); ouvrir() }))
+            ouvrir()
     }
     Connections {
         target: sddm
         function onLoginFailed() { page.erreur = page.t[1]; mdp.text = ""; mdp.forceActiveFocus() }
     }
 
-    Image {
-        id: fond
+    Item {
+        id: contenu
         anchors.fill: parent
-        source: config.background
-        fillMode: Image.PreserveAspectCrop
-        verticalAlignment: Image.AlignTop          // l'horloge et le pont de devant se calent sur le haut
-    }
-    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.30 }
 
-    /* l'effet de profondeur : l'heure est posée dans le ciel, le pont passe devant. Les deux suivent la
-       photo (et non l'écran), pour que les tours cachent toujours les chiffres au même endroit */
-    readonly property real k: Math.max(width / 1920, height / 1280)
-
-    Canvas {                     // date et heure sont le verre : la photo floutée, découpée à la forme des lettres
-        id: horloge
-        readonly property real s: page.k * 1.5                 // 1 en 1280x800
-        x: page.width / 2 - 350 * s; y: 0
-        width: 700 * s; height: 240 * s
-        readonly property url flou: Qt.resolvedUrl("flou.png")
-        readonly property string heure: Qt.formatTime(page.maintenant, "HH:mm")
-        readonly property string jour: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
-        readonly property string cadre: width + " " + fond.implicitHeight + " " + jour + heure
-        onCadreChanged: requestPaint()
-        onImageLoaded: requestPaint()
-        Component.onCompleted: loadImage(flou)
-        onPaint: {
-            var c = getContext("2d")
-            c.reset()
-            if (!isImageLoaded(flou)) return
-            var police = "px \"" + Qt.application.font.family + "\""
-            c.textAlign = "center"
-            c.fillStyle = "white"
-            c.font = "bold " + Math.round(28 * s) + police
-            c.fillText(jour, width / 2, 56 * s)
-            c.font = "bold " + Math.round(188 * s) + police
-            c.fillText(heure, width / 2, 214 * s)
-            c.globalCompositeOperation = "source-in"
-            c.drawImage(flou, (page.width - 1920 * page.k) / 2 - x, 0, 1920 * page.k, fond.implicitHeight * page.k)
-            c.globalCompositeOperation = "source-atop"
-            c.fillStyle = Qt.rgba(1, 1, 1, 0.66)
-            c.fillRect(0, 0, width, height)
+        Image {
+            id: fond
+            anchors.fill: parent
+            source: config.background
+            fillMode: Image.PreserveAspectCrop
+            verticalAlignment: Image.AlignTop          // l'horloge et le pont de devant se calent sur le haut
         }
-    }
-    Image {                      // le pont sans son ciel (artwork/demarrage/ouverture.py)
-        source: "devant.png"
-        width: 1920 * page.k; height: 515 * page.k
-        x: (page.width - width) / 2; y: 0
-    }
+        Rectangle { anchors.fill: parent; color: "black"; opacity: 0.30 }
 
-    Item {                              // sans fenêtre : dessiné en 1280x800 puis mis à l'échelle
-        width: 1280
-        height: 800
-        anchors.centerIn: parent
-        scale: page.e
+        /* l'effet de profondeur : l'heure est posée dans le ciel, le pont passe devant. Les deux suivent la
+           photo (et non l'écran), pour que les tours cachent toujours les chiffres au même endroit */
+        readonly property real k: Math.max(width / 1920, height / 1280)
 
-        Rectangle {
-            x: 596; y: 496; width: 88; height: 88; radius: 44; color: page.accent
-            Text {
-                anchors.centerIn: parent
-                text: page.compte[1].charAt(0).toUpperCase()
-                color: "white"; font.pixelSize: 40; font.bold: true
-            }
-            MouseArea {                  // plusieurs comptes : toucher le rond passe au suivant
-                anchors.fill: parent
-                enabled: page.comptes.length > 1
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: { page.rang = (page.rang + 1) % page.comptes.length; mdp.text = ""; page.erreur = "" }
+        Canvas {                     // date et heure sont le verre : la photo floutée, découpée à la forme des lettres
+            id: horloge
+            readonly property real s: page.k * 1.5                 // 1 en 1280x800
+            x: page.width / 2 - 350 * s; y: 0
+            width: 700 * s; height: 240 * s
+            readonly property url flou: Qt.resolvedUrl("flou.png")
+            readonly property string heure: Qt.formatTime(page.maintenant, "HH:mm")
+            readonly property string jour: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
+            readonly property string cadre: width + " " + fond.implicitHeight + " " + jour + heure
+            onCadreChanged: requestPaint()
+            onImageLoaded: requestPaint()
+            Component.onCompleted: loadImage(flou)
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                if (!isImageLoaded(flou)) return
+                var police = "px \"" + Qt.application.font.family + "\""
+                c.textAlign = "center"
+                c.fillStyle = "white"
+                c.font = "bold " + Math.round(28 * s) + police
+                c.fillText(jour, width / 2, 56 * s)
+                c.font = "bold " + Math.round(188 * s) + police
+                c.fillText(heure, width / 2, 214 * s)
+                c.globalCompositeOperation = "source-in"
+                c.drawImage(flou, (page.width - 1920 * page.k) / 2 - x, 0, 1920 * page.k, fond.implicitHeight * page.k)
+                c.globalCompositeOperation = "source-atop"
+                c.fillStyle = Qt.rgba(1, 1, 1, 0.66)
+                c.fillRect(0, 0, width, height)
             }
         }
-        Text {
-            x: 340; y: 594; width: 600; height: 36
-            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-            text: page.compte[1]; elide: Text.ElideRight
-            color: "white"; font.pixelSize: 26; font.weight: Font.DemiBold
+        Image {                      // le pont sans son ciel (artwork/demarrage/ouverture.py)
+            source: "devant.png"
+            width: 1920 * page.k; height: 515 * page.k
+            x: (page.width - width) / 2; y: 0
         }
-        Item {
-            x: 500; y: 646; width: 280; height: 48
 
-            Verre { anchors.fill: parent; gauche: 500; haut: 646; rayon: height / 2 }
-            TextMetrics { id: majuscule; font.pixelSize: 17; text: "M" }
-            TextInput {
-                id: mdp
-                x: 24; width: parent.width - 74
-                y: Math.round(parent.height / 2 - baselineOffset - majuscule.tightBoundingRect.y - majuscule.tightBoundingRect.height / 2)
-                cursorDelegate: Rectangle { width: 1; color: "white"; visible: mdp.text !== "" }
-                echoMode: TextInput.Password
-                color: "white"; font.pixelSize: 17; clip: true; focus: true
-                onAccepted: page.entrer()
-                onTextEdited: page.erreur = ""
-            }
-            Text {
-                x: 24
-                y: Math.round(parent.height / 2 - baselineOffset - majuscule.tightBoundingRect.y - majuscule.tightBoundingRect.height / 2)
-                visible: mdp.text === ""
-                text: page.t[0]; color: "#ebebeb"; font.pixelSize: 17
-            }
-            Rectangle {                  // le chevron, dessiné : pas de symbole de police
-                x: 238; y: 6; width: 36; height: 36; radius: 18; color: "white"
-                Rectangle { x: 12.1; y: 13; width: 13.3; height: 3; radius: 1.5; color: "black"; rotation: 43; antialiasing: true }
-                Rectangle { x: 12.1; y: 20; width: 13.3; height: 3; radius: 1.5; color: "black"; rotation: -43; antialiasing: true }
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.entrer() }
-            }
-        }
-        Text {
-            x: 340; y: 704; width: 600
-            horizontalAlignment: Text.AlignHCenter
-            text: page.erreur !== "" ? page.erreur : (keyboard && keyboard.capsLock ? page.t[2] : "")
-            color: "white"; font.pixelSize: 15; font.weight: Font.DemiBold
-        }
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 752; spacing: 44
-            Repeater {
-                model: [[page.t[3], function() { sddm.reboot() }], [page.t[4], function() { sddm.powerOff() }]]
+        Item {                              // sans fenêtre : dessiné en 1280x800 puis mis à l'échelle
+            width: 1280
+            height: 800
+            anchors.centerIn: parent
+            scale: page.e
+
+            Rectangle {
+                x: 596; y: 496; width: 88; height: 88; radius: 44; color: page.accent
                 Text {
-                    text: modelData[0]; color: "white"; font.pixelSize: 16
-                    MouseArea { anchors.fill: parent; anchors.margins: -12; cursorShape: Qt.PointingHandCursor; onClicked: modelData[1]() }
+                    anchors.centerIn: parent
+                    text: page.compte[1].charAt(0).toUpperCase()
+                    color: "white"; font.pixelSize: 40; font.bold: true
+                }
+                MouseArea {                  // plusieurs comptes : toucher le rond passe au suivant
+                    anchors.fill: parent
+                    enabled: page.comptes.length > 1
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: { page.rang = (page.rang + 1) % page.comptes.length; mdp.text = ""; page.erreur = "" }
+                }
+            }
+            Text {
+                x: 340; y: 594; width: 600; height: 36
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                text: page.compte[1]; elide: Text.ElideRight
+                color: "white"; font.pixelSize: 26; font.weight: Font.DemiBold
+            }
+            Item {
+                x: 500; y: 646; width: 280; height: 48
+
+                Verre { anchors.fill: parent; gauche: 500; haut: 646; rayon: height / 2 }
+                TextMetrics { id: majuscule; font.pixelSize: 17; text: "M" }
+                TextInput {
+                    id: mdp
+                    x: 24; width: parent.width - 74
+                    y: Math.round(parent.height / 2 - baselineOffset - majuscule.tightBoundingRect.y - majuscule.tightBoundingRect.height / 2)
+                    cursorDelegate: Rectangle { width: 1; color: "white"; visible: mdp.text !== "" }
+                    echoMode: TextInput.Password
+                    color: "white"; font.pixelSize: 17; clip: true; focus: true
+                    onAccepted: page.entrer()
+                    onTextEdited: page.erreur = ""
+                }
+                Text {
+                    x: 24
+                    y: Math.round(parent.height / 2 - baselineOffset - majuscule.tightBoundingRect.y - majuscule.tightBoundingRect.height / 2)
+                    visible: mdp.text === ""
+                    text: page.t[0]; color: "#ebebeb"; font.pixelSize: 17
+                }
+                Rectangle {                  // le chevron, dessiné : pas de symbole de police
+                    x: 238; y: 6; width: 36; height: 36; radius: 18; color: "white"
+                    Rectangle { x: 12.1; y: 13; width: 13.3; height: 3; radius: 1.5; color: "black"; rotation: 43; antialiasing: true }
+                    Rectangle { x: 12.1; y: 20; width: 13.3; height: 3; radius: 1.5; color: "black"; rotation: -43; antialiasing: true }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.entrer() }
+                }
+            }
+            Text {
+                x: 340; y: 704; width: 600
+                horizontalAlignment: Text.AlignHCenter
+                text: page.erreur !== "" ? page.erreur : (keyboard && keyboard.capsLock ? page.t[2] : "")
+                color: "white"; font.pixelSize: 15; font.weight: Font.DemiBold
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 752; spacing: 44
+                Repeater {
+                    model: [[page.t[3], function() { sddm.reboot() }], [page.t[4], function() { sddm.powerOff() }]]
+                    Text {
+                        text: modelData[0]; color: "white"; font.pixelSize: 16
+                        MouseArea { anchors.fill: parent; anchors.margins: -12; cursorShape: Qt.PointingHandCursor; onClicked: modelData[1]() }
+                    }
                 }
             }
         }

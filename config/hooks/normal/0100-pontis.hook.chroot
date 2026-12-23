@@ -66,11 +66,14 @@ dpkg-query -W -f='${binary:Package}\n' | sort > "$avant"
 apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev
 mkdir -p /usr/local/lib/pontis
 gcc -O3 -ffast-math -o /usr/local/lib/pontis/moteur-demarrage /usr/local/src/pontis-demarrage.c -lm -lpthread
+# Les grains du déverrouillage (pontis-deverrouillage).
+gcc -O3 -ffast-math -shared -fPIC -o /usr/local/lib/pontis/grains.so /usr/local/src/pontis-grains.c -lm
 dpkg-query -W -f='${binary:Package}\n' | sort > "$apres"
 ajoutes=$(comm -13 "$avant" "$apres")
 [ -z "$ajoutes" ] || apt-get purge -y $ajoutes
 rm -f "$avant" "$apres"
 test -x /usr/local/lib/pontis/moteur-demarrage
+test -f /usr/local/lib/pontis/grains.so
 systemctl enable pontis-demarrage.service
 # Pas de « Loading Linux… » à l'écran avant l'animation.
 sed -i 's/^quiet_boot="0"/quiet_boot="1"/' /etc/grub.d/10_linux

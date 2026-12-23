@@ -1,0 +1,112 @@
+#!/usr/bin/python3
+"""Après la connexion, la page de connexion éclate en grains et le bureau apparaît derrière.
+
+La page de connexion (SDDM) enregistre son image au moment d'ouvrir la session : SDDM quitte son
+écran aussitôt, elle ne peut donc pas jouer l'animation elle-même. Ici on la repose par-dessus le
+bureau qui se charge, puis on la fait éclater. GPL-3.0."""
+import ctypes, os, pwd, stat, sys, time
+
+IMAGE = os.environ.get("PONTIS_PAGE", "/tmp/pontis-connexion.png")
+MOTEUR = os.environ.get("PONTIS_GRAINS", "/usr/local/lib/pontis/grains.so")
+ATTENTE, DUREE = 1.2, 1.8      # le temps que le bureau se mette en place dessous, puis l'éclatement
+
+
+def a_jouer():
+    """Seulement juste après la page de connexion : image récente, écrite par SDDM, une seule fois."""
+    try:
+        etat = os.lstat(IMAGE)
+        auteur = os.environ.get("PONTIS_AUTEUR") or "sddm"
+        if not stat.S_ISREG(etat.st_mode) or etat.st_uid != pwd.getpwnam(auteur).pw_uid:
+            return False
+        if time.time() - etat.st_mtime > 60:
+            return False
+        marque = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-deverrouillage")
+        if os.path.exists(marque) and os.path.getmtime(marque) >= etat.st_mtime:
+            return False
+        open(marque, "w").close()
+        return os.access(IMAGE, os.R_OK)
+    except (OSError, KeyError):
+        return False
+
+
+def main():
+    if not a_jouer() or not os.path.exists(MOTEUR):
+        return 0
+    import cairo
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+
+    photo = cairo.ImageSurface.create_from_png(IMAGE)
+    w, h = photo.get_width(), photo.get_height()
+    page = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    c = cairo.Context(page)
+    c.set_source_surface(photo)
+    c.paint()
+    page.flush()
+    vue = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    moteur = ctypes.CDLL(MOTEUR)
+    moteur.grains.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_float]
+    octets = lambda s: ctypes.addressof(ctypes.c_char.from_buffer(s.get_data()))
+    src, dst = octets(page), octets(vue)
+
+    fenetre = Gtk.Window()
+    fenetre.set_app_paintable(True)
+    visuel = fenetre.get_screen().get_rgba_visual()
+    if visuel:
+        fenetre.set_visual(visuel)
+    try:
+        gi.require_version("GtkLayerShell", "0.1")
+        from gi.repository import GtkLayerShell as Layer
+        if not Layer.is_supported():
+            raise ValueError
+        Layer.init_for_window(fenetre)
+        Layer.set_layer(fenetre, Layer.Layer.OVERLAY)
+        for bord in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+            Layer.set_anchor(fenetre, bord, True)
+        Layer.set_exclusive_zone(fenetre, -1)
+    except (ValueError, ImportError):
+        fenetre.set_decorated(False)
+        fenetre.fullscreen()
+
+    temps = {"debut": None, "q": 0.0}
+
+    def dessine(zone, contexte):
+        q = temps["q"]
+        if q > 0:
+            vue.flush()
+            moteur.grains(src, dst, w, h, q)
+            vue.mark_dirty()
+        a = zone.get_allocation()
+        contexte.set_operator(cairo.OPERATOR_SOURCE)
+        contexte.scale(a.width / w, a.height / h)
+        contexte.set_source_surface(vue if q > 0 else page)
+        contexte.paint()
+        return True
+
+    def battement(zone, horloge):
+        maintenant = horloge.get_frame_time() / 1e6
+        if temps["debut"] is None:
+            temps["debut"] = maintenant
+        q = (maintenant - temps["debut"] - ATTENTE) / DUREE
+        if q >= 1:
+            Gtk.main_quit()
+            return False
+        if q > 0:
+            temps["q"] = q
+            zone.queue_draw()
+        return True
+
+    zone = Gtk.DrawingArea()
+    zone.connect("draw", dessine)
+    zone.add_tick_callback(battement)
+    fenetre.add(zone)
+    fenetre.show_all()
+    fenetre.input_shape_combine_region(cairo.Region())       # les clics vont au bureau
+    GLib.timeout_add_seconds(10, Gtk.main_quit)              # garde-fou : ne jamais rester affiché
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
