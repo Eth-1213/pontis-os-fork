@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """Barre et dock Pulsar. Les fenêtres restent gérées par le compositeur Wayland."""
+import os
 from pathlib import Path
 import gi
 
@@ -150,5 +151,17 @@ for window in screen.get_windows():
     opened(screen, window)
 top.show_all()
 bottom.show_all()
+
+
+def bureau_pret(widget, _contexte):          # la barre et le dock sont dessinés : pontis-deverrouillage l'attend
+    widget.disconnect(signal_pret)
+    try:
+        open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-bureau-pret"), "w").close()
+    except OSError:
+        pass
+    return False
+
+
+signal_pret = bottom.connect_after("draw", bureau_pret)
 refresh()
 Gtk.main()

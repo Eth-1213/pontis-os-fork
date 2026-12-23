@@ -8,7 +8,9 @@ import ctypes, os, pwd, select, stat, sys, time
 
 IMAGE = os.environ.get("PONTIS_PAGE", "/tmp/pontis-connexion.png")
 MOTEUR = os.environ.get("PONTIS_GRAINS", "/usr/local/lib/pontis/grains.so")
-ATTENTE, DUREE = 1.2, 1.8      # le temps que le bureau se mette en place dessous, puis l'éclatement
+ATTENTE, DUREE = 1.0, 1.8      # un instant une fois le bureau affiché dessous, puis l'éclatement
+PRET = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-bureau-pret")   # écrit par pontis-shell
+PATIENCE = 15                  # sans ce signal, on éclate quand même après ce nombre de secondes
 
 
 def a_jouer():
@@ -34,6 +36,10 @@ def main():
         return 0
     # on rend la main à l'autostart dès que la page est posée : le reste du bureau se charge dessous,
     # sans que le fond d'écran apparaisse avant elle
+    try:
+        os.remove(PRET)                              # un reste d'une session précédente
+    except OSError:
+        pass
     lecture, posee = os.pipe()
     if os.fork():
         os.close(posee)
@@ -77,7 +83,7 @@ def main():
         fenetre.set_decorated(False)
         fenetre.fullscreen()
 
-    temps = {"debut": None, "q": 0.0, "annonce": False}
+    temps = {"pose": None, "debut": None, "q": 0.0, "annonce": False}
 
     def dessine(zone, contexte):
         q = temps["q"]
@@ -97,7 +103,11 @@ def main():
 
     def battement(zone, horloge):
         maintenant = horloge.get_frame_time() / 1e6
-        if temps["debut"] is None:
+        if temps["pose"] is None:
+            temps["pose"] = maintenant
+        if temps["debut"] is None:                   # la page reste tant que le bureau n'est pas là
+            if not os.path.exists(PRET) and maintenant - temps["pose"] < PATIENCE:
+                return True
             temps["debut"] = maintenant
         q = (maintenant - temps["debut"] - ATTENTE) / DUREE
         if q >= 1:
@@ -114,7 +124,7 @@ def main():
     fenetre.add(zone)
     fenetre.show_all()
     fenetre.input_shape_combine_region(cairo.Region())       # les clics vont au bureau
-    GLib.timeout_add_seconds(10, Gtk.main_quit)              # garde-fou : ne jamais rester affiché
+    GLib.timeout_add_seconds(PATIENCE + 15, Gtk.main_quit)              # garde-fou : ne jamais rester affiché
     Gtk.main()
     return 0
 

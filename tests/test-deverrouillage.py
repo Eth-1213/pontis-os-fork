@@ -32,4 +32,6 @@ compile(prog, "pontis-deverrouillage", "exec")
 assert "/tmp/pontis-connexion.png" in qml and "/tmp/pontis-connexion.png" in prog
 assert "\npontis-deverrouillage\n" in (I / "etc/xdg/labwc/autostart").read_text()
 assert "grains.so" in (R / "config/hooks/normal/0100-pontis.hook.chroot").read_text()
+shell = (I / "usr/local/bin/pontis-shell").read_text()
+assert "pontis-bureau-pret" in shell and "pontis-bureau-pret" in prog, "l'explosion attend le bureau"
 print("déverrouillage : ok")
