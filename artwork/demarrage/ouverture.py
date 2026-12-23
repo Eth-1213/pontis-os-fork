@@ -20,11 +20,12 @@ def cible_couleurs():
     im = Image.open(FOND).convert("RGB")
     s = max(W/im.width, H/im.height)
     im = im.resize((round(im.width*s), round(im.height*s)), Image.LANCZOS).crop((0, 0, W, H))
-    im = Image.blend(im, Image.new("RGB", (W, H), (0, 0, 0)), .28)
+    im = Image.blend(im, Image.new("RGB", (W, H), (0, 0, 0)), .30)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((440, 190, 840, 620), 30, fill=(255, 255, 255))
-    d.ellipse((580, 230, 700, 350), fill=(46, 196, 182))
-    d.rounded_rectangle((490, 520, 790, 574), 27, fill=(46, 196, 182))
+    d.rounded_rectangle((470, 130, 810, 250), 40, fill=(235, 235, 235))       # l'heure
+    d.ellipse((596, 496, 684, 584), fill=(46, 196, 182))
+    d.rounded_rectangle((500, 646, 780, 694), 24, fill=(130, 140, 142))
+    d.ellipse((738, 652, 774, 688), fill=(255, 255, 255))
     return np.array(im, np.float32)/255
 
 

@@ -1,4 +1,4 @@
-/* Page de connexion Pontis (SDDM). GPL-3.0. */
+/* Page de connexion Pontis (SDDM) : l'heure, le compte et le mot de passe posés sur le pont. GPL-3.0. */
 import QtQuick
 
 Rectangle {
@@ -11,11 +11,11 @@ Rectangle {
     readonly property real e: Math.min(width / 1280, height / 800)
     readonly property string langue: Qt.locale().name.substring(0, 2)
     readonly property var textes: ({
-        fr: ["Mot de passe", "Ouvrir la session", "Mot de passe incorrect", "Majuscules verrouillées", "Redémarrer", "Éteindre"],
-        de: ["Passwort", "Anmelden", "Falsches Passwort", "Feststelltaste aktiv", "Neu starten", "Ausschalten"],
-        it: ["Password", "Accedi", "Password errata", "Blocco maiuscole attivo", "Riavvia", "Spegni"],
-        es: ["Contraseña", "Iniciar sesión", "Contraseña incorrecta", "Bloq Mayús activado", "Reiniciar", "Apagar"],
-        en: ["Password", "Log in", "Wrong password", "Caps Lock is on", "Restart", "Shut down"]
+        fr: ["Mot de passe", "Mot de passe incorrect", "Majuscules verrouillées", "Redémarrer", "Éteindre"],
+        de: ["Passwort", "Falsches Passwort", "Feststelltaste aktiv", "Neu starten", "Ausschalten"],
+        it: ["Password", "Password errata", "Blocco maiuscole attivo", "Riavvia", "Spegni"],
+        es: ["Contraseña", "Contraseña incorrecta", "Bloq Mayús activado", "Reiniciar", "Apagar"],
+        en: ["Password", "Wrong password", "Caps Lock is on", "Restart", "Shut down"]
     })
     readonly property var t: textes[langue] || textes.en
 
@@ -38,13 +38,16 @@ Rectangle {
         delegate: QtObject { Component.onCompleted: if (String(model.file).indexOf("labwc") >= 0) page.seance = index }
     }
 
+    property date maintenant: new Date()
+    Timer { interval: 1000; running: true; repeat: true; onTriggered: page.maintenant = new Date() }
+
     function entrer() {
         erreur = ""
         sddm.login(compte[0], mdp.text, seance)
     }
     Connections {
         target: sddm
-        function onLoginFailed() { page.erreur = page.t[2]; mdp.text = ""; mdp.forceActiveFocus() }
+        function onLoginFailed() { page.erreur = page.t[1]; mdp.text = ""; mdp.forceActiveFocus() }
     }
 
     Image {
@@ -52,71 +55,80 @@ Rectangle {
         source: config.background
         fillMode: Image.PreserveAspectCrop
     }
-    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.28 }
+    Rectangle { anchors.fill: parent; color: "black"; opacity: 0.30 }
 
-    Item {                              // la carte, dessinée en 1280x800 puis mise à l'échelle
+    Item {                              // sans fenêtre : dessiné en 1280x800 puis mis à l'échelle
         width: 1280
         height: 800
         anchors.centerIn: parent
         scale: page.e
 
-        Rectangle {
-            x: 440; y: 190; width: 400; height: 430; radius: 30; color: "white"
+        Text {
+            x: 0; y: 94; width: 1280; horizontalAlignment: Text.AlignHCenter
+            text: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
+            color: "white"; font.pixelSize: 24; font.weight: Font.Medium
+        }
+        Text {
+            x: 0; y: 122; width: 1280; horizontalAlignment: Text.AlignHCenter
+            text: Qt.formatTime(page.maintenant, "HH:mm")
+            color: "white"; font.pixelSize: 128; font.bold: true
+        }
 
-            Rectangle {
-                x: 140; y: 40; width: 120; height: 120; radius: 60; color: page.accent
-                Text {
-                    anchors.centerIn: parent
-                    text: page.compte[1].charAt(0).toUpperCase()
-                    color: "white"; font.pixelSize: 56; font.bold: true
-                }
-                MouseArea {              // plusieurs comptes : toucher le rond passe au suivant
-                    anchors.fill: parent
-                    enabled: page.comptes.length > 1
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: { page.rang = (page.rang + 1) % page.comptes.length; mdp.text = ""; page.erreur = "" }
-                }
+        Rectangle {
+            x: 596; y: 496; width: 88; height: 88; radius: 44; color: page.accent
+            Text {
+                anchors.centerIn: parent
+                text: page.compte[1].charAt(0).toUpperCase()
+                color: "white"; font.pixelSize: 40; font.bold: true
+            }
+            MouseArea {                  // plusieurs comptes : toucher le rond passe au suivant
+                anchors.fill: parent
+                enabled: page.comptes.length > 1
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: { page.rang = (page.rang + 1) % page.comptes.length; mdp.text = ""; page.erreur = "" }
+            }
+        }
+        Text {
+            x: 340; y: 594; width: 600; height: 36
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            text: page.compte[1]; elide: Text.ElideRight
+            color: "white"; font.pixelSize: 26; font.weight: Font.DemiBold
+        }
+        Rectangle {
+            x: 500; y: 646; width: 280; height: 48; radius: 24; color: "#52ffffff"
+            TextInput {
+                id: mdp
+                anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 50
+                verticalAlignment: TextInput.AlignVCenter
+                echoMode: TextInput.Password
+                color: "white"; font.pixelSize: 17; clip: true; focus: true
+                onAccepted: page.entrer()
+                onTextEdited: page.erreur = ""
             }
             Text {
-                x: 20; y: 180; width: 360; height: 40
-                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                text: page.compte[1]; elide: Text.ElideRight
-                color: "black"; font.pixelSize: 30; font.bold: true
+                x: 24; anchors.verticalCenter: parent.verticalCenter
+                visible: mdp.text === ""
+                text: page.t[0]; color: "#ebebeb"; font.pixelSize: 17
             }
-            Rectangle {
-                x: 50; y: 250; width: 300; height: 54; radius: 27; color: "#eeeeee"
-                TextInput {
-                    id: mdp
-                    anchors.fill: parent; anchors.leftMargin: 28; anchors.rightMargin: 28
-                    verticalAlignment: TextInput.AlignVCenter
-                    echoMode: TextInput.Password
-                    color: "black"; font.pixelSize: 18; clip: true; focus: true
-                    onAccepted: page.entrer()
-                    onTextEdited: page.erreur = ""
-                }
-                Text {
-                    x: 28; anchors.verticalCenter: parent.verticalCenter
-                    visible: mdp.text === ""
-                    text: page.t[0]; color: "#828282"; font.pixelSize: 18
-                }
-            }
-            Rectangle {
-                x: 50; y: 330; width: 300; height: 54; radius: 27; color: page.accent
-                Text { anchors.centerIn: parent; text: page.t[1]; color: "black"; font.pixelSize: 18; font.bold: true }
+            Rectangle {                  // la flèche, dessinée : pas de symbole de police
+                x: 238; y: 6; width: 36; height: 36; radius: 18; color: "white"
+                Rectangle { x: 10; y: 16.5; width: 16; height: 3; radius: 1.5; color: "black" }
+                Rectangle { x: 17.5; y: 13; width: 10; height: 3; radius: 1.5; color: "black"; rotation: 45 }
+                Rectangle { x: 17.5; y: 20; width: 10; height: 3; radius: 1.5; color: "black"; rotation: -45 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.entrer() }
             }
-            Text {
-                x: 20; y: 394; width: 360
-                horizontalAlignment: Text.AlignHCenter
-                text: page.erreur !== "" ? page.erreur : (keyboard.capsLock ? page.t[3] : "")
-                color: "#c0392b"; font.pixelSize: 15
-            }
+        }
+        Text {
+            x: 340; y: 704; width: 600
+            horizontalAlignment: Text.AlignHCenter
+            text: page.erreur !== "" ? page.erreur : (keyboard && keyboard.capsLock ? page.t[2] : "")
+            color: "white"; font.pixelSize: 15; font.weight: Font.DemiBold
         }
         Row {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 744; spacing: 44
+            y: 752; spacing: 44
             Repeater {
-                model: [[page.t[4], function() { sddm.reboot() }], [page.t[5], function() { sddm.powerOff() }]]
+                model: [[page.t[3], function() { sddm.reboot() }], [page.t[4], function() { sddm.powerOff() }]]
                 Text {
                     text: modelData[0]; color: "white"; font.pixelSize: 16
                     MouseArea { anchors.fill: parent; anchors.margins: -12; cursorShape: Qt.PointingHandCursor; onClicked: modelData[1]() }
