@@ -65,7 +65,8 @@ Les tests pertinents incluent tests/test-pulsar.py en session labwc, tests/test-
 
 **Installateur** (vérification du 23.12.2026, installation complète sur disque virtuel) : habillage Pontis dans
 `etc/calamares/branding/pontis` (images : `python3.12 artwork/installateur/generer.py`), Zurich et fr_CH par
-défaut, `sync` avant le démontage final (sinon « Could not unmount the root » sur disque lent), clavier du
+défaut, démontage final par notre étape (`pontis-sync.conf`), pas par le module `umount` qui abandonne après 10 s
+(« Could not unmount the root » sur disque lent ; **pas encore vérifié par une installation complète**), clavier du
 bureau pris dans `/etc/default/keyboard` (`etc/profile.d/pontis-clavier.sh`), pas de verrouillage automatique
 en session d'essai. Reste connu : le dossier de démarrage EFI s'appelle toujours « Debian » (le GRUB signé
 pour le démarrage sécurisé l'exige).
