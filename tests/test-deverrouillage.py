@@ -35,3 +35,6 @@ assert "grains.so" in (R / "config/hooks/normal/0100-pontis.hook.chroot").read_t
 shell = (I / "usr/local/bin/pontis-shell").read_text()
 assert "pontis-bureau-pret" in shell and "pontis-bureau-pret" in prog, "l'explosion attend le bureau"
 print("déverrouillage : ok")
+
+# la connexion ne dépend pas de la photo, ne part pas deux fois, et la photo cache la longueur
+assert "secours.restart()" in qml and "if (occupe) return" in qml and 'mdp.text = "00000000"' in qml

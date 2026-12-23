@@ -10,6 +10,7 @@ IMAGE = os.environ.get("PONTIS_PAGE", "/tmp/pontis-connexion.png")
 MOTEUR = os.environ.get("PONTIS_GRAINS", "/usr/local/lib/pontis/grains.so")
 ATTENTE, DUREE = 1.0, 1.8      # un instant une fois le bureau affiché dessous, puis l'éclatement
 PRET = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-bureau-pret")   # écrit par pontis-shell
+HAUTEUR_MAX = 900
 PATIENCE = 15                  # sans ce signal, on éclate quand même après ce nombre de secondes
 
 
@@ -52,9 +53,12 @@ def main():
     from gi.repository import GLib, Gtk
 
     photo = cairo.ImageSurface.create_from_png(IMAGE)
-    w, h = photo.get_width(), photo.get_height()
+    # sur un grand écran, on calcule les grains sur une image réduite : sinon l'animation saccade
+    reduction = min(1.0, HAUTEUR_MAX / photo.get_height())
+    w, h = round(photo.get_width() * reduction), round(photo.get_height() * reduction)
     page = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
     c = cairo.Context(page)
+    c.scale(reduction, reduction)
     c.set_source_surface(photo)
     c.paint()
     page.flush()

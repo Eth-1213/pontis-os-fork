@@ -69,18 +69,36 @@ Rectangle {
     property date maintenant: new Date()
     Timer { interval: 1000; running: true; repeat: true; onTriggered: page.maintenant = new Date() }
 
+    /* SDDM quitte cet écran dès que le mot de passe est bon : on enregistre l'image de la page avant,
+       et la session la fait éclater en grains (usr/local/bin/pontis-deverrouillage). La connexion ne
+       doit jamais dépendre de cette image : sans réponse au bout de 2 s, on ouvre quand même */
+    property var demande: null           // connexion préparée, pas encore envoyée
+    property bool occupe: false          // envoyée ou sur le point de l'être : on n'en lance pas deux
+    function ouvrir() {
+        if (!demande) return
+        var d = demande
+        demande = null
+        secours.stop()
+        reponse.restart()
+        sddm.login(d.nom, d.mot, d.seance)
+    }
+    Timer { id: secours; interval: 2000; onTriggered: page.ouvrir() }
+    Timer { id: reponse; interval: 15000; onTriggered: { page.occupe = false; mdp.text = "" } }
+
     function entrer() {
+        if (occupe) return
+        occupe = true
         erreur = ""
-        /* SDDM quitte cet écran dès que le mot de passe est bon : on enregistre l'image de la page
-           avant, et la session la fait éclater en grains (usr/local/bin/pontis-deverrouillage) */
-        var nom = compte[0], mot = mdp.text, rang = seance
-        var ouvrir = function() { sddm.login(nom, mot, rang) }
-        if (!contenu.grabToImage(function(image) { image.saveToFile("/tmp/pontis-connexion.png"); ouvrir() }))
+        demande = { nom: compte[0], mot: mdp.text, seance: seance }
+        /* dans l'image enregistrée, toujours huit points : la longueur du mot de passe n'y paraît pas */
+        mdp.text = "00000000"
+        secours.restart()
+        if (!contenu.grabToImage(function(image) { image.saveToFile("/tmp/pontis-connexion.png"); page.ouvrir() }))
             ouvrir()
     }
     Connections {
         target: sddm
-        function onLoginFailed() { page.erreur = page.t[1]; mdp.text = ""; mdp.forceActiveFocus() }
+        function onLoginFailed() { reponse.stop(); page.occupe = false; page.erreur = page.t[1]; mdp.text = ""; mdp.forceActiveFocus() }
     }
 
     /* l'effet de profondeur : l'heure est posée dans le ciel, le pont passe devant. Les deux suivent la
@@ -102,7 +120,7 @@ Rectangle {
 
         Canvas {                     // date et heure sont le verre : la photo floutée, découpée à la forme des lettres
             id: horloge
-            readonly property real s: page.k * 1.5                 // 1 en 1280x800
+            readonly property real s: Math.min(page.k * 1.5, page.width / 700)   // 1 en 1280x800 ; bornée en écran étroit
             x: page.width / 2 - 350 * s; y: 0
             width: 700 * s; height: 240 * s
             readonly property url flou: Qt.resolvedUrl("flou.png")
@@ -171,10 +189,11 @@ Rectangle {
                     id: mdp
                     x: 24; width: parent.width - 74
                     y: Math.round(parent.height / 2 - baselineOffset - majuscule.tightBoundingRect.y - majuscule.tightBoundingRect.height / 2)
-                    cursorDelegate: Rectangle { width: 1; color: "white"; visible: mdp.text !== "" }
+                    cursorDelegate: Rectangle { width: 1; color: "white"; visible: mdp.text !== "" && !page.occupe }
                     echoMode: TextInput.Password
                     color: "white"; font.pixelSize: 17; clip: true; focus: true
                     onAccepted: page.entrer()
+                    readOnly: page.occupe
                     onTextEdited: page.erreur = ""
                 }
                 Text {

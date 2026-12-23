@@ -43,6 +43,11 @@ void grains(const uint32_t *page, uint32_t *sortie, int w, int h, float q) {
                 float v = (q - depart) / (.46f + .08f * hasard(n, 2));
                 v = v < 0 ? 0 : v > 1 ? 1 : v;
                 if ((v > 0) != passe) continue;
+                if (v == 0) {                       /* pas encore parti : ses pixels, tels quels */
+                    for (int y = gy; y < gy + C && y < h; y++)
+                        for (int x = gx; x < gx + C && x < w; x++) sortie[(long)y * w + x] = page[(long)y * w + x];
+                    continue;
+                }
                 float e = doux(v), ux = dx / r, uy = dy / r;
                 float force = (70 + 150 * hasard(n, 3)) * (.6f + .6f * bruit) * s;
                 float tourne = (.5f + .5f * hasard(n, 4)) * 60 * s;
