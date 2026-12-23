@@ -174,11 +174,10 @@ Rectangle {
                 visible: mdp.text === ""
                 text: page.t[0]; color: "#ebebeb"; font.pixelSize: 17
             }
-            Rectangle {                  // la flèche, dessinée : pas de symbole de police
+            Rectangle {                  // le chevron, dessiné : pas de symbole de police
                 x: 238; y: 6; width: 36; height: 36; radius: 18; color: "white"
-                Rectangle { x: 10; y: 16.5; width: 16; height: 3; radius: 1.5; color: "black" }
-                Rectangle { x: 17.5; y: 13; width: 10; height: 3; radius: 1.5; color: "black"; rotation: 45 }
-                Rectangle { x: 17.5; y: 20; width: 10; height: 3; radius: 1.5; color: "black"; rotation: -45 }
+                Rectangle { x: 12.1; y: 13; width: 13.3; height: 3; radius: 1.5; color: "black"; rotation: 43; antialiasing: true }
+                Rectangle { x: 12.1; y: 20; width: 13.3; height: 3; radius: 1.5; color: "black"; rotation: -43; antialiasing: true }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.entrer() }
             }
         }
