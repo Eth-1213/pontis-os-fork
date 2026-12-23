@@ -153,8 +153,20 @@ top.show_all()
 bottom.show_all()
 
 
+def assistant_attendu():
+    """Première ouverture d'un système installé : c'est l'assistant de bienvenue qu'on dévoile."""
+    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    try:
+        direct = "boot=live" in open("/proc/cmdline").read()
+    except OSError:
+        direct = False
+    return not direct and not os.path.exists(os.path.join(config, "pontis", "bienvenue-fait"))
+
+
 def bureau_pret(widget, _contexte):          # la barre et le dock sont dessinés : pontis-deverrouillage l'attend
     widget.disconnect(signal_pret)
+    if assistant_attendu():
+        return False
     try:
         open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-bureau-pret"), "w").close()
     except OSError:

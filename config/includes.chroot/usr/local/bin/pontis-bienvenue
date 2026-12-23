@@ -983,6 +983,16 @@ def interface(etape_initiale=0, plein_ecran=True, animer=True):
             Gtk.main_quit()
 
     fenetre = Fenetre()
+
+    def pret(widget, _contexte):     # pontis-deverrouillage attend ce signal pour dévoiler l'assistant
+        widget.disconnect(signal_pret)
+        try:
+            open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-bureau-pret"), "w").close()
+        except OSError:
+            pass
+        return False
+
+    signal_pret = fenetre.connect_after("draw", pret)
     fenetre.show_all()
     fenetre.retour.set_visible(fenetre.etape > 0); fenetre.points.set_visible(fenetre.etape > 0)
     return fenetre, Gtk
