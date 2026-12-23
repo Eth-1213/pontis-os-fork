@@ -93,16 +93,38 @@ Rectangle {
         anchors.centerIn: parent
         scale: page.e
 
-        Verre { x: 440; y: 72; width: 400; height: 214; gauche: x; haut: y; rayon: 44 }
-        Text {
-            x: 0; y: 94; width: 1280; horizontalAlignment: Text.AlignHCenter
-            text: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
-            color: "white"; font.pixelSize: 24; font.weight: Font.Medium
-        }
-        Text {
-            x: 0; y: 122; width: 1280; horizontalAlignment: Text.AlignHCenter
-            text: Qt.formatTime(page.maintenant, "HH:mm")
-            color: "white"; font.pixelSize: 128; font.bold: true
+        Canvas {                     // date et heure sont le verre : la photo floutée, découpée à la forme des lettres
+            id: horloge
+            x: 340; y: 80
+            width: 600 * page.e; height: 220 * page.e          // à la taille réelle : des bords nets
+            scale: 1 / page.e; transformOrigin: Item.TopLeft
+            readonly property url flou: Qt.resolvedUrl("flou.png")
+            readonly property string heure: Qt.formatTime(page.maintenant, "HH:mm")
+            readonly property string jour: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
+            readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitWidth + " " + jour + heure
+            onCadreChanged: requestPaint()
+            onImageLoaded: requestPaint()
+            Component.onCompleted: loadImage(flou)
+            onPaint: {
+                var c = getContext("2d")
+                c.reset()
+                if (!isImageLoaded(flou) || fond.implicitWidth <= 0) return
+                var police = "px \"" + Qt.application.font.family + "\""
+                c.textAlign = "center"
+                c.fillStyle = "white"
+                c.font = "bold " + Math.round(28 * page.e) + police
+                c.fillText(jour, width / 2, 36 * page.e)
+                c.font = "bold " + Math.round(136 * page.e) + police
+                c.fillText(heure, width / 2, 176 * page.e)
+                c.globalCompositeOperation = "source-in"
+                var k = Math.max(page.width / fond.implicitWidth, page.height / fond.implicitHeight)
+                var l = fond.implicitWidth * k, h = fond.implicitHeight * k
+                var gx = page.width / 2 - 300 * page.e, gy = page.height / 2 - 320 * page.e
+                c.drawImage(flou, (page.width - l) / 2 - gx, (page.height - h) / 2 - gy, l, h)
+                c.globalCompositeOperation = "source-atop"
+                c.fillStyle = Qt.rgba(1, 1, 1, 0.6)
+                c.fillRect(0, 0, width, height)
+            }
         }
 
         Rectangle {
@@ -129,10 +151,11 @@ Rectangle {
             x: 500; y: 646; width: 280; height: 48
 
             Verre { anchors.fill: parent; gauche: 500; haut: 646; rayon: height / 2 }
+            TextMetrics { id: majuscule; font.pixelSize: 17; text: "M" }
             TextInput {
                 id: mdp
-                anchors.fill: parent; anchors.leftMargin: 48; anchors.rightMargin: 48   // égales : centré
-                verticalAlignment: TextInput.AlignVCenter; horizontalAlignment: TextInput.AlignHCenter
+                x: 24; width: parent.width - 74
+                y: Math.round(parent.height / 2 - baselineOffset - majuscule.tightBoundingRect.y - majuscule.tightBoundingRect.height / 2)
                 cursorDelegate: Rectangle { width: 1; color: "white"; visible: mdp.text !== "" }
                 echoMode: TextInput.Password
                 color: "white"; font.pixelSize: 17; clip: true; focus: true
@@ -140,7 +163,8 @@ Rectangle {
                 onTextEdited: page.erreur = ""
             }
             Text {
-                anchors.centerIn: parent
+                x: 24
+                y: Math.round(parent.height / 2 - baselineOffset - majuscule.tightBoundingRect.y - majuscule.tightBoundingRect.height / 2)
                 visible: mdp.text === ""
                 text: page.t[0]; color: "#ebebeb"; font.pixelSize: 17
             }
