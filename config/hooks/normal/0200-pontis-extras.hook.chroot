@@ -83,7 +83,7 @@ s, n3 = re.subn(r"^(\s*)- sources-final\n",
                 s, count=1, flags=re.M)
 if __import__("platform").machine() == "aarch64":
     s = re.sub(r"^ *- shellprocess@nvidia\n", "", s, flags=re.M)
-s, n4 = re.subn(r"^(\s*)- umount\n", r"\1- shellprocess@fin\n\1- umount\n", s, count=1, flags=re.M)
+s, n4 = re.subn(r"^(\s*)- umount\n", r"\1- shellprocess@fin\n", s, count=1, flags=re.M)   # notre démontage remplace le sien
 print(s)
 assert (n1, n2, n3, n4) == (1, 1, 1, 1), ("séquence Calamares inattendue", n1, n2, n3, n4)
 f.write_text(s)
