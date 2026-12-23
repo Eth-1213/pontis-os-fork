@@ -9,7 +9,7 @@ import chargement as C
 
 THEME = C.RACINE / "config/includes.chroot/usr/share/sddm/themes/pontis"
 FOND = C.RACINE / "config/includes.chroot/usr/share/wallpapers/Pontis/pont.png"
-W, H, DUREE, IPS = C.W, C.H, 2.0, 30
+W, H, DUREE, IPS = C.W, C.H, 1.0, 30
 T0 = 6.2                                        # phase de la traînée au début
 R = np.random.default_rng(31)
 sm, cx, cy = C.smooth, C.cx, C.cy
@@ -36,11 +36,11 @@ NG = TX.size
 rr, sw = R.random(NG), R.random(NG)
 loin = lambda x, y: np.clip(np.hypot(x-cx, y-cy)/760, 0, 1)
 D = loin(TX, TY)
-DEP = .03 + .40*D + .05*rr                      # départ de chaque grain, puis durée de son vol
-VOL = .20 + .22*D
+DEP = .20*D + .14*R.random(NG)                  # départ de chaque grain, puis durée de son vol
+VOL = .46 + .14*D + .05*R.random(NG)            # vols longs qui se chevauchent : un seul grand mouvement
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 bruit = np.array(Image.fromarray((R.random((20, 32))*255).astype(np.uint8)).resize((W, H), Image.BICUBIC), np.float32)/255
-QUAND = np.clip(.255 + .62*loin(xx, yy) + .04*(bruit-.5), 0, .9).astype(np.float32)
+QUAND = np.clip(.34 + .5*loin(xx, yy) + .008*(bruit-.5), 0, .9).astype(np.float32)
 
 
 def tete(u):
@@ -50,8 +50,8 @@ def tete(u):
     return cx + x*c - y*s, cy + x*s + y*c + 8
 
 
-HX, HY = tete(DEP)
-SX, SY = HX + R.normal(0, 7, NG), HY + R.normal(0, 7, NG)
+HX, HY = tete(.05)                              # un seul point de départ : pas de trait dans le jet
+SX, SY = HX + R.normal(0, 12, NG), HY + R.normal(0, 12, NG)
 TEINTE = C.col + (C.hot - C.col)*(sw > .86)[:, None]
 ARRIVEE = np.clip(PAGE[np.minimum(TY, H-1).astype(int), np.minimum(TX, W-1).astype(int)]*1.25 + .06, 0, 1)
 
@@ -61,27 +61,28 @@ def grains(u):
     for retard, poids in ((0, 1.0), (.005, .6), (.01, .35)):
         q = u - retard
         v = np.clip((q-DEP)/VOL, 0, 1)
-        f = .85*v + .15*sm(v)
+        f = v*v*(3 - 2*v)                       # part doucement, arrive doucement
         d = np.hypot(SX-cx, SY-cy) + 1e-3
-        tour = np.sin(np.pi*f)*(10 + sw*30)
+        tour = np.sin(np.pi*f)*(6 + sw*18)
         X = SX*(1-f) + TX*f - (SY-cy)/d*tour
         Y = SY*(1-f) + TY*f + (SX-cx)/d*tour
-        vie = sm((q-DEP)/.06)*(1 - sm((q-DEP-VOL)/.1))
+        vie = sm((q-DEP)/.2)*(1 - sm((q-DEP-VOL)/.1))
         sel = vie > .01
         m = sm((f-.62)/.38)[:, None]
-        c = (TEINTE*(1-m) + ARRIVEE*m)*(vie*poids*(.3 + .5*rr))[:, None]
+        c = (TEINTE*(1-m) + ARRIVEE*m)*(vie*poids*(.22 + .38*rr))[:, None]
         for dx, dy, w in ((0, 0, 1), (1, 0, .6), (0, 1, .6), (1, 1, .35)):
             C.splat(buf, X[sel]+dx, Y[sel]+dy, c[sel]*w)
     couche = np.clip(np.moveaxis(buf.reshape(3, H, W), 0, 2), 0, 1).astype(np.float32)
     halo = Image.fromarray((couche*255).astype(np.uint8)).resize((320, 200), Image.BOX)
     halo = np.array(halo.filter(ImageFilter.GaussianBlur(3)).resize((W, H), Image.BILINEAR), np.float32)/255
-    return np.clip(couche + halo*.9*(1 - sm((u-.8)/.2)), 0, 1)
+    return np.clip(couche + halo*.55*(1 - sm((u-.8)/.2)), 0, 1)
 
 
 def image(i):
     u = i/(DUREE*IPS)
-    comete = C.frame(T0 + u*DUREE, sm(u/.4), 1 - sm((u-.42)/.2), 1 - sm((u-.08)/.3)).astype(np.float32)/255
-    dev = sm((u-QUAND+.015)/.13)[..., None]
+    # la traînée s'éteint vite : sa tête se fond dans le jet, sans dessiner de trait
+    comete = C.frame(T0 + u*DUREE, 0, 1 - sm(u/.45), 1 - sm(u/.55)).astype(np.float32)/255
+    dev = sm((u-QUAND+.14)/.34)[..., None]
     g, fin = grains(u), sm((u-.93)/.07)
     # image finale = couleur + page * passage
     couleur = (1-fin)*(comete*(1-dev)*(1-g) + g)
