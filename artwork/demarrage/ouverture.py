@@ -22,7 +22,8 @@ def cible_couleurs():
     im = im.resize((round(im.width*s), round(im.height*s)), Image.LANCZOS).crop((0, 0, W, H))
     im = Image.blend(im, Image.new("RGB", (W, H), (0, 0, 0)), .30)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((470, 130, 810, 250), 40, fill=(235, 235, 235))       # l'heure
+    d.rounded_rectangle((440, 72, 840, 286), 44, fill=(118, 128, 130))       # le verre de l'heure
+    d.rounded_rectangle((470, 130, 810, 250), 40, fill=(235, 235, 235))       # les chiffres
     d.ellipse((596, 496, 684, 584), fill=(46, 196, 182))
     d.rounded_rectangle((500, 646, 780, 694), 24, fill=(130, 140, 142))
     d.ellipse((738, 652, 774, 688), fill=(255, 255, 255))

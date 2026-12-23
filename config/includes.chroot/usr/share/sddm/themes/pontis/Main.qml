@@ -25,6 +25,35 @@ Rectangle {
     property string erreur: ""
     readonly property var compte: comptes[Math.min(rang, comptes.length - 1)] || ["", ""]
 
+    /* verre dépoli : la même photo, floutée à l'avance, découpée à la forme voulue
+       (sans module d'effets ni carte graphique). gauche, haut : place dans le dessin 1280x800 */
+    component Verre: Canvas {
+        property real gauche: 0
+        property real haut: 0
+        property real rayon: 24
+        readonly property url flou: Qt.resolvedUrl("flou.png")
+        readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitWidth
+        onCadreChanged: requestPaint()
+        onImageLoaded: requestPaint()
+        Component.onCompleted: loadImage(flou)
+        onPaint: {
+            var c = getContext("2d")
+            c.clearRect(0, 0, width, height)
+            if (!isImageLoaded(flou) || fond.implicitWidth <= 0) return
+            var k = Math.max(page.width / fond.implicitWidth, page.height / fond.implicitHeight)
+            var l = fond.implicitWidth * k, h = fond.implicitHeight * k
+            var x = page.width / 2 + (gauche - 640) * page.e, y = page.height / 2 + (haut - 400) * page.e
+            c.save()
+            c.beginPath()
+            c.roundedRect(0, 0, width, height, rayon, rayon)
+            c.clip()
+            c.drawImage(flou, ((page.width - l) / 2 - x) / page.e, ((page.height - h) / 2 - y) / page.e, l / page.e, h / page.e)
+            c.fillStyle = Qt.rgba(1, 1, 1, 0.18)
+            c.fillRect(0, 0, width, height)
+            c.restore()
+        }
+    }
+
     Instantiator {
         model: userModel
         delegate: QtObject { Component.onCompleted: {
@@ -64,6 +93,7 @@ Rectangle {
         anchors.centerIn: parent
         scale: page.e
 
+        Verre { x: 440; y: 72; width: 400; height: 214; gauche: x; haut: y; rayon: 44 }
         Text {
             x: 0; y: 94; width: 1280; horizontalAlignment: Text.AlignHCenter
             text: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
@@ -98,44 +128,19 @@ Rectangle {
         Item {
             x: 500; y: 646; width: 280; height: 48
 
-            /* verre dépoli : la même photo, floutée à l'avance, découpée à la forme du champ
-               (sans module d'effets ni carte graphique) */
-            Canvas {
-                id: verre
-                anchors.fill: parent
-                readonly property url flou: Qt.resolvedUrl("flou.png")
-                readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitWidth
-                onCadreChanged: requestPaint()
-                onImageLoaded: requestPaint()
-                Component.onCompleted: loadImage(flou)
-                onPaint: {
-                    var c = getContext("2d")
-                    c.clearRect(0, 0, width, height)
-                    if (!isImageLoaded(flou) || fond.implicitWidth <= 0) return
-                    var k = Math.max(page.width / fond.implicitWidth, page.height / fond.implicitHeight)
-                    var l = fond.implicitWidth * k, h = fond.implicitHeight * k
-                    var x = page.width / 2 + (500 - 640) * page.e, y = page.height / 2 + (646 - 400) * page.e
-                    c.save()
-                    c.beginPath()
-                    c.roundedRect(0, 0, width, height, height / 2, height / 2)
-                    c.clip()
-                    c.drawImage(flou, ((page.width - l) / 2 - x) / page.e, ((page.height - h) / 2 - y) / page.e, l / page.e, h / page.e)
-                    c.fillStyle = Qt.rgba(1, 1, 1, 0.24)
-                    c.fillRect(0, 0, width, height)
-                    c.restore()
-                }
-            }
+            Verre { anchors.fill: parent; gauche: 500; haut: 646; rayon: height / 2 }
             TextInput {
                 id: mdp
-                anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 50
-                verticalAlignment: TextInput.AlignVCenter
+                anchors.fill: parent; anchors.leftMargin: 48; anchors.rightMargin: 48   // égales : centré
+                verticalAlignment: TextInput.AlignVCenter; horizontalAlignment: TextInput.AlignHCenter
+                cursorDelegate: Rectangle { width: 1; color: "white"; visible: mdp.text !== "" }
                 echoMode: TextInput.Password
                 color: "white"; font.pixelSize: 17; clip: true; focus: true
                 onAccepted: page.entrer()
                 onTextEdited: page.erreur = ""
             }
             Text {
-                x: 24; anchors.verticalCenter: parent.verticalCenter
+                anchors.centerIn: parent
                 visible: mdp.text === ""
                 text: page.t[0]; color: "#ebebeb"; font.pixelSize: 17
             }
