@@ -4,3 +4,4 @@ Name=Android (Pontis)
 Exec=/usr/local/bin/pontis-installer --android
 Icon=pontis-android
 Categories=System;
+NoDisplay=true
