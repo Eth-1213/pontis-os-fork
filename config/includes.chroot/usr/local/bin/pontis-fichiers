@@ -744,7 +744,6 @@ class Fichiers(Gtk.ApplicationWindow):
         partage = Path.home() / "Pontis-Partage"
         if partage.is_dir():
             self.ajouter_lieu(str(partage), "Pontis-Partage", "square_arrow_up")
-        self.ajouter_lieu("corbeille", self.t["corbeille"], "trash")
         self.barre.show_all()
         self.marquer_lieu()
 
@@ -1471,8 +1470,6 @@ class Fichiers(Gtk.ApplicationWindow):
         ligne = self.ligne_sous(x, y)
         if ligne:
             cle, _widget, point = ligne
-            if cle == "corbeille":
-                return "corbeille", None, point, cle, self.t["corbeille"]
             if cle in ("apps", "recents"):
                 return "interdit", None, point, None, ""
             action, dest = self.juger(cle, copie)
@@ -1557,9 +1554,7 @@ class Fichiers(Gtk.ApplicationWindow):
         def terminer():
             self.glisse = None
             sources = g["sources"]
-            if action == "corbeille":
-                self.supprimer(sources)
-            elif action == "favori":
+            if action == "favori":
                 self.ajouter_favoris(sources)
             elif action in ("deplacer", "copier") and dest:
                 self.transferer(sources, dest, action == "deplacer", self.lieux.get(cle))

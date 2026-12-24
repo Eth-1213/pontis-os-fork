@@ -98,6 +98,7 @@ reste obligatoire après chaque changement du moteur.
 - Le flou du verre est celui du fond d'écran seulement, pas des fenêtres placées derrière.
 - **Fichiers refait** (24/12/2026) : barre latérale flottante, vues icônes/liste/colonnes/galerie, recherche, sélection au rectangle arrondi, glisser-déposer animé (dossier, corbeille, clé USB, favoris), 12 langues (`traductions_fichiers.py`, à faire relire), icônes dans `usr/local/share/pontis/fichiers/` (voir LICENCES.txt). Testé par tests/test-fichiers.py et dans labwc sans écran ; pas encore essayé avec une vraie souris ni une vraie clé USB.
 - **Corbeille dans le dock** (24/12/2026) : à droite après un trait, vide ou pleine ; le couvercle s'ouvre et les papiers montent (`lib/pontis/dock_corbeille.py`, images faites par `tools/icones/corbeille.js`). Clic : ouvre Fichiers sur la corbeille ; clic droit : Ouvrir, Vider (avec confirmation). Un glisser qui sort de Fichiers devient un glisser du système (dock, autres applications). Testé par tests/test-corbeille.py à la souris simulée sous X ; le glisser sous Wayland n'a pas encore été essayé.
+- La corbeille n'est plus dans la barre de côté de Fichiers (comme sur Mac) : on l'ouvre et on y glisse par le dock. La fenêtre de la corbeille a un bouton « Vider ».
 - Corrigé au passage : le calque du glisser bloquait tous les clics sur les fichiers (les images construites avant cette correction ont ce défaut).
 - Reste : traduire l'intérieur des autres apps (encore en français), refaire le reste des Paramètres dans ce style, vrai Store.
 

@@ -133,14 +133,8 @@ toile.mouvement(None, Ev(*cible)); assert fen.glisse["verdict"][0] == "deplacer"
 toile.relache(None, Ev(*cible)); attendre()
 assert (racine / "a" / "un.txt").exists() and (racine / "a" / "deux.txt").exists() and not fen.glisse
 
-# la corbeille (celle de l'essai, sur le même disque)
-attendre()
-x, y = fen.lieux["corbeille"].translate_coordinates(fen.calque_total, 20, 8)
-victime = str(racine / "a (2)")
-try:
-    assert glisser_sur([victime], x, y) == "corbeille" and not Path(victime).exists()
-except OSError as e:
-    print("corbeille indisponible ici :", e)
+# la corbeille n'est plus dans la barre de côté : elle est dans le dock
+assert "corbeille" not in fen.lieux
 assert any(e[0] for e in fen.entrees_tri() if e)
 
 
