@@ -190,6 +190,9 @@ class Installateur(Gtk.Window):
         self.images = {}
         self.textes = []
 
+        reglages = Gtk.Settings.get_default()                 # pages blanches : pas de thème sombre,
+        reglages.set_property("gtk-theme-name", "Adwaita")    # sinon le choix du clavier s'écrit en blanc
+        reglages.set_property("gtk-application-prefer-dark-theme", False)
         ecran = Gdk.Screen.get_default()
         moniteur = ecran.get_display().get_primary_monitor() or ecran.get_display().get_monitor(0)
         geo = moniteur.get_geometry()
