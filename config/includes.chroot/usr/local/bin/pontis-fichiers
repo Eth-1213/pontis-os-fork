@@ -588,7 +588,7 @@ class Fichiers(Gtk.ApplicationWindow):
         return False
 
     # -- construction
-    def bouton(self, icone, aide, action, taille=17):
+    def bouton(self, icone, aide, action, taille=18):
         b = Gtk.Button(tooltip_text=self.t.get(aide, aide), can_focus=False)
         b.add(Gtk.Image.new_from_surface(
             dessin.symbole(icone, self.couleurs["ink"], taille, self.get_scale_factor())))
@@ -619,7 +619,16 @@ class Fichiers(Gtk.ApplicationWindow):
         for vue, icone in zip(VUES, ("square_grid_2x2", "list_bullet", "rectangle_split_3x1", "slideshow")):
             self.boutons_vue[vue] = self.bouton(icone, "vue_" + vue, lambda _b, v=vue: self.changer_vue(v))
         barre.pack_start(self.groupe(*self.boutons_vue.values()), False, False, 0)
-        barre.pack_start(self.groupe(self.bouton("square_grid_3x2", "trier_par", self.menu_tri)), False, False, 0)
+        tri = self.bouton("square_grid_3x2", "trier_par", self.menu_tri)
+        image = tri.get_child()
+        tri.remove(image)
+        dedans = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        dedans.pack_start(image, False, False, 0)
+        dedans.pack_start(Gtk.Image.new_from_surface(dessin.symbole(
+            "chevron_down", self.couleurs["ink"], 10, self.get_scale_factor())), False, False, 0)
+        tri.add(dedans)
+        tri.get_style_context().add_class("large")
+        barre.pack_start(self.groupe(tri), False, False, 0)
         barre.pack_start(self.groupe(self.bouton("square_arrow_up", "partager", self.menu_partage),
                                      self.bouton("ellipsis", "plus", self.menu_plus)), False, False, 0)
         self.champ = Gtk.SearchEntry(placeholder_text=self.t["rechercher"], width_chars=16, no_show_all=True)
@@ -671,7 +680,7 @@ class Fichiers(Gtk.ApplicationWindow):
         ligne = Gtk.EventBox()
         boite = Gtk.Box(spacing=10)
         image = Gtk.Image.new_from_surface(
-            dessin.symbole(icone, self.couleurs["accent"], 17, self.get_scale_factor()))
+            dessin.symbole(icone, self.couleurs["accent"], 18, self.get_scale_factor()))
         boite.pack_start(image, False, False, 0)
         boite.pack_start(Gtk.Label(label=nom, xalign=0, ellipsize=3), True, True, 0)
         dedans = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -1626,10 +1635,11 @@ CSS = """
 #fichiers progressbar trough, #fichiers progressbar progress { min-height: 3px; border: none; border-radius: 3px; }
 #fichiers progressbar trough { background: alpha(@ink,.12); margin: 4px 0 0 28px; }
 #fichiers progressbar progress { background: @accent; }
-#fichiers .outils { padding: 12px 12px 8px 14px; }
+#fichiers .outils { padding: 15px 14px 9px 14px; }
 #fichiers .titre { font-size: 16px; font-weight: 700; }
 #fichiers .groupe { background-color: alpha(@ink,.04); border: 1px solid alpha(@ink,.11); border-radius: 19px;
-                    padding: 2px 3px; }
+                    padding: 3px; }
+#fichiers button.large { padding: 0 9px; }
 #fichiers button { background: none; border: none; box-shadow: none; text-shadow: none; outline: none; color: @ink;
                    border-radius: 16px; min-height: 30px; min-width: 30px; padding: 0; }
 #fichiers button:hover, #fichiers button.on { background-color: alpha(@ink,.1); }

@@ -24,15 +24,42 @@ def nuance(couleur, clarte):
     return "#" + "".join(f"{round((c + (cible - c) * abs(clarte)) * 255):02x}" for c in rvb(couleur))
 
 
-def surface_svg(svg, largeur, hauteur, echelle=1):
+def pixbuf_svg(svg, largeur, hauteur):
     charge = GdkPixbuf.PixbufLoader.new_with_type("svg")
-    charge.set_size(round(largeur * echelle), round(hauteur * echelle))
+    charge.set_size(round(largeur), round(hauteur))
     charge.write(svg.encode())
     charge.close()
-    return Gdk.cairo_surface_create_from_pixbuf(charge.get_pixbuf(), echelle, None)
+    return charge.get_pixbuf()
+
+
+def surface_svg(svg, largeur, hauteur, echelle=1):
+    image = pixbuf_svg(svg, largeur * echelle, hauteur * echelle)
+    return Gdk.cairo_surface_create_from_pixbuf(image, echelle, None)
+
+
+def _centrage(nom):
+    """Décalage (en fraction de la case) entre le milieu du dessin et le milieu de sa case."""
+    cle = ("c", nom)
+    if cle not in _cache:
+        tete, reste = _lire_svg(nom, "#000000")
+        image = pixbuf_svg(f'{tete} width="112" height="112">{reste}', 112, 112)
+        points, pas, n = image.get_pixels(), image.get_rowstride(), image.get_n_channels()
+        pleins = [(x, y) for y in range(112) for x in range(112) if points[y * pas + x * n + 3] > 40]
+        xs, ys = [p[0] for p in pleins], [p[1] for p in pleins]
+        _cache[cle] = ((min(xs) + max(xs) + 1) / 224 - .5, (min(ys) + max(ys) + 1) / 224 - .5)
+    return _cache[cle]
 
 
 def _symbole_svg(nom, couleur):
+    """Le symbole, sa case recalée pour que le dessin soit exactement au milieu."""
+    tete, reste = _lire_svg(nom, couleur)
+    dx, dy = _centrage(nom)
+    x, y, l, h = map(float, re.search(r'viewBox="([^"]*)"', tete).group(1).split())
+    tete = re.sub(r'viewBox="[^"]*"', f'viewBox="{x + dx * l:.3f} {y + dy * h:.3f} {l:g} {h:g}"', tete)
+    return tete, reste
+
+
+def _lire_svg(nom, couleur):
     texte = (ICONES / f"{nom}.svg").read_text()
     texte = texte[texte.index("<svg"):]
     tete, reste = texte.split(">", 1)
@@ -46,6 +73,7 @@ def _symbole_svg(nom, couleur):
 
 
 def symbole(nom, couleur, taille=18, echelle=1):
+    """Taille paire conseillée : une taille impaire décale le dessin d’un demi-point."""
     cle = ("s", nom, couleur, taille, echelle)
     if cle not in _cache:
         tete, reste = _symbole_svg(nom, couleur)
