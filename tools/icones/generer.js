@@ -2,6 +2,7 @@
 // Usage (depuis ce dossier, avec Playwright) : node generer.js
 // Les couleurs doivent rester les mêmes que dans usr/local/lib/pontis/couleurs.py.
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
+const { corbeille, IMAGES } = require('./corbeille');
 const SORTIE = path.join(__dirname, '../../config/includes.chroot/usr/share/icons/Pontis/variantes');
 const TAILLE = 192;
 // teinte, saturation, facteur de luminosité (null : couleurs d'origine)
@@ -25,7 +26,7 @@ function habiller(t, sombre, couleur) {
       .replace(/stop-color="#13a597" stop-opacity="0\.92"/g, 'stop-color="#13a597" stop-opacity="0.96"')
       .replace(/(960\.0 512\.0Z"[^>]*stroke="#fff[f]*"[^>]*?)\/>/g, '$1 opacity=".16"/>');
   }
-  return t.replace(/#(7ef0e2|2fc9ba|13a597|0d7f78|128b82|0c6f68|04443f)/g, h => teinte(h, couleur));
+  return t.replace(/#(7ef0e2|2fc9ba|13a597|0d7f78|128b82|0c6f68|04443f|1fb3a5)/g, h => teinte(h, couleur));
 }
 
 (async () => {
@@ -39,6 +40,11 @@ function habiller(t, sombre, couleur) {
         .replace('drop-shadow(0 5px 7px #0003)', 'drop-shadow(0 3px 4px #0003)');
       await page.setContent(`<body style="margin:0;background:transparent;line-height:0;overflow:hidden">${svg}</body>`);
       await page.screenshot({ path: path.join(dossier, 'pontis-' + f.replace('.svg', '.png')), omitBackground: true });
+    }
+    for (const [suite, [ouv, monte]] of Object.entries(IMAGES)) {
+      const svg = habiller(corbeille(sombre, ouv, monte), false, c).replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`);
+      await page.setContent(`<body style="margin:0;background:transparent;line-height:0;overflow:hidden">${svg}</body>`);
+      await page.screenshot({ path: path.join(dossier, `pontis-corbeille${suite}.png`), omitBackground: true });
     }
   }
   await nav.close();

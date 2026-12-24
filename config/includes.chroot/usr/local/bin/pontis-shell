@@ -15,6 +15,7 @@ import unicodedata
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 from traductions_bureau import textes
 from apps import CACHEES
+import traductions_fichiers
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 PLACES = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "pontis-dock"
@@ -104,7 +105,10 @@ def interface():
     from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell as Layer, Pango
     from gi.repository import Libxfce4windowing as Windows
     Bord = Layer.Edge
+    import dock_corbeille
     txt = textes()
+    txt_fichiers = traductions_fichiers.textes()
+    corbeille = dock_corbeille.Corbeille(Gtk.Settings.get_default().get_property("gtk-enable-animations"))
 
     def rond(cr, x, y, l, h, r):
         cr.new_sub_path()
@@ -547,8 +551,8 @@ def interface():
                     inconnues.append(f)
             epingles = [c for c in EPINGLES if c in self.infos]
             autres = [c for c in groupes if c not in epingles]
-            nombre = 1 + len(epingles) + len(autres) + len(inconnues)
-            taille = max(28, min(60, (self.largeur - 80) // nombre - 7))
+            nombre = 2 + len(epingles) + len(autres) + len(inconnues)     # Applications et la corbeille en plus
+            taille = max(28, min(60, (self.largeur - 100) // nombre - 7))
             etat = (nombre, taille, self.clair, [(c, len(groupes.get(c, []))) for c in epingles + autres], inconnues)
             enfant = self.bas.get_child()
             if enfant and getattr(self, "etat_dock", None) == etat and self.sur_dock == (self.image_dock(), self.echelle):
@@ -583,6 +587,10 @@ def interface():
                 # pas par f.get_icon() : elle fait planter le bureau quand la fenêtre vient de s'ouvrir
                 noms = [n for c in f.get_class_ids() for n in (c, c.lower())]
                 ajouter(self.icone(Gio.ThemedIcon.new_from_names(noms), taille), f.get_name() or "Application", lambda _b, f=f: self.cliquer(None, [f]), True)
+            trait = Gtk.Box(name="trait-dock", valign=Gtk.Align.CENTER, margin_start=4, margin_end=4, margin_bottom=5)
+            trait.set_size_request(1, round(taille * .7))
+            boite.add(trait)
+            boite.add(self.bouton_corbeille(taille))
             self.bas.add(boite)
             boite.show_all()
             self.places = [("*", None, images["*"])] + [(c, groupes.get(c, []), images[c]) for c in epingles + autres]
@@ -593,6 +601,33 @@ def interface():
             self.bas.show()
             # les fenêtres agrandies s'arrêtent un peu au-dessus du dock
             Layer.set_exclusive_zone(self.bas, boite.get_preferred_height()[1] + 8)
+
+        def bouton_corbeille(self, taille):
+            b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            b.add(corbeille.creer(taille))
+            point = Gtk.Box(halign=Gtk.Align.CENTER)
+            point.set_size_request(5, 5)
+            point.get_style_context().add_class("ferme")
+            b.add(point)
+
+            def ouvrir(*options):
+                try:
+                    Gio.Subprocess.new(["pontis-fichiers", *options], Gio.SubprocessFlags.NONE)
+                except GLib.Error as erreur:
+                    print(erreur.message, file=sys.stderr)
+            bouton = self.bouton(b, lambda _b: ouvrir("--corbeille"), txt_fichiers["corbeille"])
+
+            def clic_droit(w, ev):
+                if ev.button != 3:
+                    return False
+                lignes = [(txt_fichiers["ouvrir"], lambda: ouvrir("--corbeille"), "")]
+                if corbeille.mouvement.pleine:
+                    lignes.append((txt_fichiers["vider"], lambda: ouvrir("--vider"), ""))
+                self.ouvrir_menu(w, lignes)
+                return True
+            bouton.connect("button-press-event", clic_droit)
+            corbeille.cible(bouton)
+            return bouton
 
         def noter_places(self, boite):
             """Donne à l'animation des fenêtres (pontis-fenetres.c) la place et l'image de chaque icône."""
@@ -854,6 +889,7 @@ CSS = """
 #titre { font-weight: bold; padding: 0 9px; }
 #horloge { font-weight: bold; padding: 0 9px 0 8px; }
 #boite-dock { padding: 8px 12px 6px 12px; }
+#trait-dock { background: alpha(@ink, .3); }
 #dock button { padding: 0; }
 #dock button:hover image { opacity: .82; }
 #dock button:active image { opacity: .6; }

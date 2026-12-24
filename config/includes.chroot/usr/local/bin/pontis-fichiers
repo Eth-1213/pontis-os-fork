@@ -14,6 +14,7 @@ import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 
+import cairo
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -490,6 +491,10 @@ class Toile(Gtk.DrawingArea):
     def mouvement(self, _w, ev):
         fen = self.fen
         if fen.glisse:
+            x, y = self.translate_coordinates(fen, ev.x, ev.y)
+            if not (0 <= x < fen.get_allocated_width() and 0 <= y < fen.get_allocated_height()):
+                fen.sortir(ev)          # hors de la fenêtre : le dock ou une autre application peut le recevoir
+                return True
             fen.glisser(*self.translate_coordinates(fen.calque_total, ev.x, ev.y), ev.state)
             return True
         if not self.presse:
@@ -566,10 +571,12 @@ class Fichiers(Gtk.ApplicationWindow):
         droite.pack_start(defilement, True, True, 0)
 
         self.calque_total = Gtk.DrawingArea()      # fichiers qui suivent la souris
+        self.calque_total.set_has_window(False)    # sans fenêtre à lui, il laisse passer les clics
         self.total.add_overlay(self.calque_total)
         self.total.set_overlay_pass_through(self.calque_total, True)
         self.calque_total.connect("draw", self.dessiner_calque)
 
+        self.brancher_systeme()
         self.volumes = Gio.VolumeMonitor.get()
         for signal in ("mount-added", "mount-removed"):
             self.volumes.connect(signal, lambda *_: self.remplir_barre())
@@ -1445,6 +1452,98 @@ class Fichiers(Gtk.ApplicationWindow):
         else:
             terminer()
 
+    # -- glisser hors de la fenêtre
+    def brancher_systeme(self):
+        cibles = [Gtk.TargetEntry.new("text/uri-list", 0, 0)]
+        self.cibles = Gtk.TargetList.new(cibles)
+        self.toile.connect("drag-begin", self.debut_systeme)
+        self.toile.connect("drag-data-get", self.donner_systeme)
+        self.toile.connect("drag-end", lambda *_: self.fin_systeme())
+        self.total.drag_dest_set(0, cibles, Gdk.DragAction.MOVE | Gdk.DragAction.COPY)
+        self.total.connect("drag-motion", self.retour_systeme)
+        self.total.connect("drag-leave", lambda *_: self.quitter_systeme())
+        self.total.connect("drag-drop", self.lacher_systeme)
+
+    def sortir(self, ev):
+        """Passe le glisser au système. Les fichiers restent grisés ici jusqu'à la fin."""
+        g = self.glisse
+        if g["phase"] != "tenu" or g.get("systeme"):
+            return
+        g["systeme"] = True
+        self.quitter_systeme()
+        self.toile.drag_begin_with_coordinates(self.cibles, Gdk.DragAction.MOVE | Gdk.DragAction.COPY, 1, ev, -1, -1)
+
+    def debut_systeme(self, _w, contexte):
+        """L'image qui suit la souris : la pile de fichiers, comme dans la fenêtre."""
+        g = self.glisse
+        if not g:
+            return
+        objets, echelle = g["objets"][:3], self.get_scale_factor()
+        cote = 96
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, cote * echelle, cote * echelle)
+        surface.set_device_scale(echelle, echelle)
+        cr = cairo.Context(surface)
+        for k in reversed(range(len(objets))):
+            image, _x, _y, base = objets[k]
+            ex = image.get_device_scale()[0]
+            cr.save()
+            cr.translate(cote / 2 + k * 8, cote / 2 + k * 7)
+            cr.rotate(math.radians(k * 5))
+            cr.scale(base * .74, base * .74)
+            cr.set_source_surface(image, -image.get_width() / ex / 2, -image.get_height() / ex / 2)
+            cr.paint_with_alpha(.93)
+            cr.restore()
+        surface.set_device_offset(-cote / 2 * echelle, -cote / 2 * echelle)
+        Gtk.drag_set_icon_surface(contexte, surface)
+
+    def donner_systeme(self, _w, _contexte, donnees, _info, _instant):
+        if self.glisse:
+            donnees.set_uris([Gio.File.new_for_path(c).get_uri() for c in self.glisse["sources"] if c.startswith("/")])
+
+    def retour_systeme(self, _w, contexte, x, y, instant):
+        """Le glisser revient dans la fenêtre : les mêmes cibles qu'avant s'allument."""
+        g = self.glisse
+        if not (g and g.get("systeme") and g["phase"] == "tenu"):
+            return False
+        copie = contexte.get_suggested_action() == Gdk.DragAction.COPY
+        cx, cy = self.total.translate_coordinates(self.calque_total, x, y)
+        g["etat"] = Gdk.ModifierType.CONTROL_MASK if copie else Gdk.ModifierType(0)
+        g["souris"] = (cx, cy)
+        self.glisser(cx, cy, g["etat"])
+        permis = (g["verdict"] or (None,))[0] not in (None, "interdit")
+        Gdk.drag_status(contexte, contexte.get_suggested_action() if permis else Gdk.DragAction(0), instant)
+        return True
+
+    def quitter_systeme(self):
+        g = self.glisse
+        if g and g.get("systeme") and g["phase"] == "tenu":
+            g["verdict"], g["cible"], g["depuis"] = None, None, {}
+            for ligne in self.lieux.values():
+                ligne.get_style_context().remove_class("vise")
+            self.toile.queue_draw()
+            self.calque_total.queue_draw()
+
+    def lacher_systeme(self, _w, contexte, x, y, instant):
+        g = self.glisse
+        if not (g and g.get("systeme") and g["phase"] == "tenu"):
+            return False
+        cx, cy = self.total.translate_coordinates(self.calque_total, x, y)
+        g["systeme"] = False            # la suite est la même que pour un lâcher ordinaire
+        g["trace"].append((maintenant(), cx, cy))
+        self.lacher(cx, cy, g.get("etat", Gdk.ModifierType(0)))
+        Gtk.drag_finish(contexte, True, False, instant)
+        return True
+
+    def fin_systeme(self):
+        g = self.glisse
+        if g and g.get("systeme"):      # lâché ailleurs
+            self.glisse = None
+            self.toile.presse = None
+            self.quitter_systeme()
+            self.recharger(True)
+            self.toile.queue_draw()
+            self.calque_total.queue_draw()
+
     def annuler_glisser(self):
         if self.glisse:
             self.glisse = None
@@ -1508,7 +1607,8 @@ class Fichiers(Gtk.ApplicationWindow):
         if not g:
             return
         t = maintenant()
-        for k in reversed(range(len(g["objets"]))):
+        # hors de la fenêtre et au retour, c'est le système qui porte l'image
+        for k in reversed(range(0 if g.get("systeme") else len(g["objets"]))):
             x, y, taille, angle, alpha = self.pose(k, t)
             if alpha > 0:
                 dessin.peindre(cr, g["objets"][k][0], x, y, taille, alpha, angle, ombre=2)
@@ -1682,6 +1782,9 @@ def charger_style(ecran):
 def principal(argv):
     charger_style(Gdk.Screen.get_default())
     arg = argv[1] if len(argv) > 1 else str(Path.home())
+    option = arg if arg in ("--corbeille", "--vider") else None     # depuis la corbeille du dock
+    if option:
+        arg = str(Path.home())
     if arg.startswith("file://"):
         arg = Gio.File.new_for_uri(arg).get_path() or str(Path.home())
     dossier = Path(arg).expanduser()
@@ -1690,7 +1793,13 @@ def principal(argv):
     if not dossier.is_dir():
         dossier = Path.home()
     app = Gtk.Application(application_id="org.pontis.Fichiers", flags=Gio.ApplicationFlags.NON_UNIQUE)
-    app.connect("activate", lambda a: Fichiers(a, dossier))
+    def ouvrir_fenetre(a):
+        fen = Fichiers(a, dossier)
+        if option:
+            fen.aller(None, lieu="corbeille")
+        if option == "--vider" and fen.elements:
+            GLib.idle_add(lambda: fen.effacer([e.chemin for e in fen.elements]))
+    app.connect("activate", ouvrir_fenetre)
     return app.run([argv[0]])
 
 

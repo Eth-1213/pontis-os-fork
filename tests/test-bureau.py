@@ -17,13 +17,14 @@ import couleurs
 import traductions_bienvenue
 import traductions_bureau
 
-# couleurs : chacune a ses douze icônes, claires et sombres
+# couleurs : chacune a ses douze icônes et la corbeille du dock, claires et sombres
 noms = sorted(p.stem for p in (R / "tools/icones").glob("*.svg"))
 assert len(noms) == 12, noms
 for mode in ("clair", "sombre"):
     for famille, *_reste, valeur in couleurs.COULEURS:
         d = C / f"usr/share/icons/Pontis/variantes/{mode}-{famille}"
-        assert sorted(p.stem for p in d.iterdir()) == ["pontis-" + n for n in noms], d
+        corbeille = ["corbeille" + s for s in ("", "-pleine", "-a1", "-a2", "-a3", "-a4", "-a5", "-a6", "-p1", "-p2", "-p3")]
+        assert sorted(p.stem for p in d.iterdir()) == sorted("pontis-" + n for n in noms + corbeille), d
         assert couleurs.famille(valeur.upper()) == famille
 assert [couleurs.famille(c) for c in ("#3b82f6", "#f59e0b", "#8b5cf6", "#808080")] == ["bleu", "jaune", "violet", "graphite"] \
     or couleurs.famille("#f59e0b") == "orange"
