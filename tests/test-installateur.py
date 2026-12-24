@@ -248,9 +248,42 @@ assert f.phase == "questions" and f.colonne.get_opacity() == 1 and f.colonne.get
 capture(f, "0-ouvert")
 f.destroy()
 
+# à côté de Windows : la barre, puis la confirmation
+dw = {"chemin": "/dev/vda", "taille": 512 * G, "modele": "", "externe": False,
+      "windows": {**w, "octets": 512 * G, "maximum_pontis": 420 * G}}
+f = ui.Installateur(disques=[dw])
+f.show_all()
+f.montrer("disque")
+assert f.mode == "cote" and 210 * G < f.taille < 220 * G and f.suite.get_sensitive()
+f.montrer("compte")                                        # revenir en arrière ne choisit pas d'effacer
+f.montrer("partage")
+assert f.mode == "cote"
+capture(f, "9-partage")
+f.regler(1)
+assert f.taille == moteur.PART_MIN
+f.regler(10 ** 15)
+assert f.taille == 420 * G
+f.regler(215 * G)
+f.nom, f.passe = "Alex", "secret"
+assert f.choix()["mode"] == "cote" and f.choix()["taille"] == 215 * G
+moteur.verifier(f.choix(), [dw])
+f.montrer("confirmer")
+capture(f, "10-confirmer-cote")
+f.choisir_mode("entier")
+assert f.choix()["mode"] == "entier" and "taille" not in f.choix()
+f.destroy()
+f = ui.Installateur(disques=[{**dw, "windows": {**w, "etat": "ferme"}}])
+f.show_all()
+f.montrer("disque")
+assert not f.suite.get_sensitive()                        # rien n'est effacé sans qu'on le demande
+capture(f, "11-ferme")
+f.choisir_mode("entier")
+assert f.suite.get_sensitive()
+f.destroy()
+
 f = essai("/dev/vda", "en")
 envoye = json.loads((dossier / "choix.json").read_text())
-assert envoye == {"disque": "/dev/vda", "langue": "en", "clavier": ["ch", "fr"], "nom": "Alex",
+assert envoye == {"mode": "entier", "disque": "/dev/vda", "langue": "en", "clavier": ["ch", "fr"], "nom": "Alex",
                   "identifiant": "alex", "mot_de_passe": "secret"}
 tourner(5)
 assert f.phase == "fin", (f.phase, f.affiche, f.pourcent)

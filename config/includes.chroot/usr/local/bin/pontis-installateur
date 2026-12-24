@@ -40,7 +40,12 @@ CLAVIERS = [(("ch", "fr"), {"en": "Swiss French", "fr": "Suisse romand", "de": "
             (("it", ""), {"en": "Italian", "fr": "Italien", "de": "Italienisch", "it": "Italiano"})]
 
 T = {
-    "en": dict(bonjour="Hello", bonjour_d="Choose your language.", clavier="Keyboard", continuer="Continue",
+    "en": dict(garder="Keep Windows", garder_d="Drag to share the disk.", tout="Erase everything",
+               tout_d="Windows and all files are deleted.", analyse="Looking at your disks…",
+               bitlocker="Turn off BitLocker in Windows first.", ferme="Shut down Windows completely first (no fast startup).",
+               plein="Windows is too full: free some space first.", cote="Install next to Windows?",
+               cote_d="Back up your important files first.", installer="Install",
+               bonjour="Hello", bonjour_d="Choose your language.", clavier="Keyboard", continuer="Continue",
                retour="Back", ou="Where to install?", ou_d="The disk you choose will be completely erased.",
                interne="Internal disk", externe="External disk", aucun="No disk of at least 12 GB was found.",
                compte="Your account", compte_d="This name and password will open your computer.",
@@ -51,7 +56,12 @@ T = {
                installation="Installing Pontis OS", installe="Pontis OS is installed",
                retirer="Remove the USB key, then restart.", redemarrer="Restart",
                echec="Installation failed", eteindre="Shut down", journal="Details: /var/log/pontis-installation.log"),
-    "fr": dict(bonjour="Bonjour", bonjour_d="Choisissez votre langue.", clavier="Clavier", continuer="Continuer",
+    "fr": dict(garder="Garder Windows", garder_d="Glissez pour partager le disque.", tout="Tout effacer",
+               tout_d="Windows et tous les fichiers sont supprimés.", analyse="Lecture de vos disques…",
+               bitlocker="Désactivez d’abord BitLocker dans Windows.", ferme="Éteignez d’abord complètement Windows (sans démarrage rapide).",
+               plein="Windows est trop plein : libérez de la place.", cote="Installer à côté de Windows ?",
+               cote_d="Sauvegardez d’abord vos fichiers importants.", installer="Installer",
+               bonjour="Bonjour", bonjour_d="Choisissez votre langue.", clavier="Clavier", continuer="Continuer",
                retour="Retour", ou="Où installer ?", ou_d="Le disque choisi sera entièrement effacé.",
                interne="Disque interne", externe="Disque externe", aucun="Aucun disque d’au moins 12 Go.",
                compte="Votre compte", compte_d="Ce nom et ce mot de passe ouvriront l’ordinateur.",
@@ -62,7 +72,12 @@ T = {
                installation="Installation de Pontis OS", installe="Pontis OS est installé",
                retirer="Retirez la clé USB, puis redémarrez.", redemarrer="Redémarrer",
                echec="L’installation a échoué", eteindre="Éteindre", journal="Détails : /var/log/pontis-installation.log"),
-    "de": dict(bonjour="Hallo", bonjour_d="Wähle deine Sprache.", clavier="Tastatur", continuer="Weiter",
+    "de": dict(garder="Windows behalten", garder_d="Ziehen, um den Datenträger zu teilen.", tout="Alles löschen",
+               tout_d="Windows und alle Dateien werden gelöscht.", analyse="Datenträger werden gelesen…",
+               bitlocker="Zuerst BitLocker in Windows ausschalten.", ferme="Zuerst Windows vollständig herunterfahren (ohne Schnellstart).",
+               plein="Windows ist zu voll: zuerst Platz schaffen.", cote="Neben Windows installieren?",
+               cote_d="Sichere zuerst deine wichtigen Dateien.", installer="Installieren",
+               bonjour="Hallo", bonjour_d="Wähle deine Sprache.", clavier="Tastatur", continuer="Weiter",
                retour="Zurück", ou="Wohin installieren?", ou_d="Der gewählte Datenträger wird vollständig gelöscht.",
                interne="Interne Festplatte", externe="Externe Festplatte", aucun="Kein Datenträger mit mindestens 12 GB.",
                compte="Dein Konto", compte_d="Mit diesem Namen und Passwort öffnest du den Computer.",
@@ -73,7 +88,12 @@ T = {
                installation="Pontis OS wird installiert", installe="Pontis OS ist installiert",
                retirer="Entferne den USB-Stick und starte neu.", redemarrer="Neu starten",
                echec="Installation fehlgeschlagen", eteindre="Ausschalten", journal="Details: /var/log/pontis-installation.log"),
-    "it": dict(bonjour="Ciao", bonjour_d="Scegli la tua lingua.", clavier="Tastiera", continuer="Continua",
+    "it": dict(garder="Mantieni Windows", garder_d="Trascina per dividere il disco.", tout="Cancella tutto",
+               tout_d="Windows e tutti i file vengono eliminati.", analyse="Lettura dei dischi…",
+               bitlocker="Disattiva prima BitLocker in Windows.", ferme="Arresta prima completamente Windows (senza avvio rapido).",
+               plein="Windows è troppo pieno: libera spazio.", cote="Installare accanto a Windows?",
+               cote_d="Salva prima i file importanti.", installer="Installa",
+               bonjour="Ciao", bonjour_d="Scegli la tua lingua.", clavier="Tastiera", continuer="Continua",
                retour="Indietro", ou="Dove installare?", ou_d="Il disco scelto sarà cancellato completamente.",
                interne="Disco interno", externe="Disco esterno", aucun="Nessun disco di almeno 12 GB.",
                compte="Il tuo account", compte_d="Questo nome e questa password apriranno il computer.",
@@ -93,6 +113,8 @@ label {{ color: #000000; font-family: Inter, "Noto Sans", sans-serif; font-size:
 label.titre {{ font-size: {t40}px; font-weight: bold; }}
 label.doux {{ color: #666666; }}
 label.erreur {{ color: #c0392b; }}
+.carte {{ background: #f4f4f4; border: {b2}px solid transparent; border-radius: {r18}px; }}
+.carte.choisi {{ border-color: #2ec4b6; }}
 button {{ background: #f4f4f4; background-image: none; border: {b2}px solid transparent; border-radius: {r18}px;
           box-shadow: none; text-shadow: none; padding: 0 {m24}px; }}
 button.choisi {{ border-color: #2ec4b6; }}
@@ -152,7 +174,12 @@ class Installateur(Gtk.Window):
         super().__init__(title="Pontis OS")
         self.moteur = charger_moteur()
         essai = os.environ.get("PONTIS_DISQUES")
+        self.analyse_finie = True
         self.disques = disques if disques is not None else json.loads(essai) if essai else self.moteur.disques()
+        if disques is None and not essai:
+            self.analyse_finie = False                       # Windows se cherche en root, à part
+            threading.Thread(target=self.analyser, daemon=True).start()
+        self.mode, self.taille = "", 0            # "" : rien de choisi ; « tout effacer » se demande
         self.langue, self.disque, self.clavier = "en", None, CLAVIERS[0][0]
         self.nom, self.passe, self.passe2 = "", "", ""
         self.page = "langue"
@@ -307,13 +334,40 @@ class Installateur(Gtk.Window):
         self.clavier = clavier
         appliquer_clavier(*clavier)
 
+    def analyser(self):
+        """Dans un fil à part : y a-t-il un Windows à garder ?"""
+        try:
+            sortie = subprocess.run(["sudo", "-n", MOTEUR, "--analyser"], capture_output=True, text=True,
+                                    timeout=180, check=True).stdout
+            liste = json.loads(sortie)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            liste = None
+        GLib.idle_add(self.analyse_faite, liste)
+
+    def analyse_faite(self, liste):
+        if liste is not None:
+            self.disques = liste
+        self.analyse_finie = True
+        if self.page == "disque":
+            self.montrer("disque")
+
+    def disque_choisi(self):
+        return next((d for d in self.disques if d["chemin"] == self.disque), None)
+
     def nom_disque(self, d):
         return self.t("externe" if d["externe"] else "interne")
 
     def page_disque(self):
-        self.entete(1, "ou", "ou_d")
+        self.entete(1, "ou", "ou_d" if self.analyse_finie else "analyse")
+        if not self.analyse_finie:
+            self.pied(self.t("retour"), lambda: self.montrer("langue"), self.t("continuer"), lambda: None, False)
+            return
         if not any(d["chemin"] == self.disque for d in self.disques):
             self.disque = self.disques[0]["chemin"] if len(self.disques) == 1 else None
+            self.mode = ""
+        if len(self.disques) == 1 and self.disques[0].get("windows"):
+            self.colonne.foreach(lambda enfant: enfant.destroy())
+            return self.page_partage()
         for i, d in enumerate(self.disques[:4]):
             nom = self.nom_disque(d) + (f" · {d['modele']}" if d["modele"] else "")
             self.colonne.pack_start(self.ligne(nom, taille_disque(d["taille"]), d["chemin"] == self.disque,
@@ -321,12 +375,129 @@ class Installateur(Gtk.Window):
                                                36 if i == 0 else 14, 80), False, False, 0)
         if not self.disques:
             self.colonne.pack_start(self.etiquette(self.t("aucun"), "erreur", 36), False, False, 0)
-        self.pied(self.t("retour"), lambda: self.montrer("langue"), self.t("continuer"),
-                  lambda: self.montrer("compte"), self.disque is not None)
+        self.pied(self.t("retour"), lambda: self.montrer("langue"), self.t("continuer"), self.apres_disque,
+                  self.disque is not None)
+
+    def apres_disque(self):
+        self.montrer("partage" if self.disque_choisi().get("windows") else "compte")
 
     def choisir_disque(self, chemin):
+        if chemin != self.disque:
+            self.mode = ""
         self.disque = chemin
         self.montrer("disque")
+
+    # ---------- à côté de Windows ----------
+    def page_partage(self):
+        d = self.disque_choisi()
+        w = d["windows"]
+        possible = w["etat"] == "ok"
+        if possible and not self.moteur.PART_MIN <= self.taille <= w["maximum_pontis"]:
+            self.taille = max(self.moteur.PART_MIN, min(w["maximum_pontis"], int(w["octets"] * .42)))
+        if self.mode != "entier":
+            self.mode = "cote" if possible else ""           # avec un Windows, on le garde par défaut
+        self.colonne.pack_start(self.points(1), False, False, 0)
+        self.colonne.pack_start(self.etiquette(self.t("ou"), "titre", 28), False, False, 0)
+        self.colonne.pack_start(self.etiquette(f"{self.nom_disque(d)}, {taille_disque(d['taille'])}.", "doux", 10),
+                                False, False, 0)
+        garder = self.carte("garder", self.t("garder_d") if possible else self.t(w["etat"]), "cote", 32, possible)
+        if possible:
+            self.barre = Gtk.DrawingArea()
+            self.barre.set_size_request(self.px(468), self.px(68))
+            self.barre.set_margin_top(self.px(12))
+            self.barre.set_can_focus(True)
+            self.barre.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK
+                                  | Gdk.EventMask.KEY_PRESS_MASK)
+            self.barre.connect("draw", self.dessiner_barre)
+            self.barre.connect("button-press-event", self.glisser)
+            self.barre.connect("motion-notify-event", self.glisser)
+            self.barre.connect("key-press-event", self.fleches)
+            garder.get_child().pack_start(self.barre, False, False, 0)
+        self.colonne.pack_start(garder, False, False, 0)
+        self.colonne.pack_start(self.carte("tout", self.t("tout_d"), "entier", 14, True), False, False, 0)
+        retour = "disque" if len(self.disques) > 1 else "langue"
+        self.pied(self.t("retour"), lambda: self.montrer(retour), self.t("continuer"),
+                  lambda: self.montrer("compte"), bool(self.mode))
+
+    def carte(self, titre, detail, mode, haut, active):
+        cadre = Gtk.EventBox()
+        cadre.get_style_context().add_class("carte")
+        if self.mode == mode:
+            cadre.get_style_context().add_class("choisi")
+        cadre.set_margin_top(self.px(haut))
+        boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for cote in ("top", "bottom"):
+            getattr(boite, f"set_margin_{cote}")(self.px(18))
+        for cote in ("start", "end"):
+            getattr(boite, f"set_margin_{cote}")(self.px(24))
+        entete = self.etiquette("")
+        entete.set_markup(f"<b>{GLib.markup_escape_text(self.t(titre))}</b>")
+        boite.pack_start(entete, False, False, 0)
+        boite.pack_start(self.etiquette(detail, "doux", 4), False, False, 0)
+        cadre.add(boite)
+        cadre.set_above_child(False)
+        if active:
+            cadre.connect("button-press-event", lambda *_: self.choisir_mode(mode))
+        return cadre
+
+    def choisir_mode(self, mode):
+        if self.mode != mode:
+            self.mode = mode
+            self.montrer(self.page)
+        return True
+
+    def dessiner_barre(self, zone, c):
+        w = self.disque_choisi()["windows"]
+        large, haut = zone.get_allocated_width(), self.px(56)
+        x = large * (1 - self.taille / w["octets"])
+        y = self.px(6)
+        for debut, fin, couleur in ((0, x, (.86, .86, .86)), (x, large, TURQUOISE)):
+            c.save()
+            c.rectangle(debut, y, fin - debut, haut)
+            c.clip()
+            r = self.px(14)
+            c.new_sub_path()
+            for cx, cy, a in ((large - r, y + r, -1), (large - r, y + haut - r, 0), (r, y + haut - r, 1), (r, y + r, 2)):
+                c.arc(cx, cy, r, a * 1.5708, (a + 1) * 1.5708)
+            c.close_path()
+            c.set_source_rgb(*couleur)
+            c.fill()
+            c.restore()
+        for nom, octets, gauche in (("Windows", w["octets"] - self.taille, self.px(16)), ("Pontis", self.taille, x + self.px(20))):
+            for texte, taille, gras, dy in ((nom, 15, True, 9), (taille_disque(octets), 13, False, 31)):
+                mise = PangoCairo.create_layout(c)
+                police = Pango.FontDescription("Inter")
+                police.set_absolute_size(self.px(taille) * Pango.SCALE)
+                police.set_weight(Pango.Weight.BOLD if gras else Pango.Weight.NORMAL)
+                mise.set_font_description(police)
+                mise.set_text(texte, -1)
+                c.move_to(gauche, y + self.px(dy))
+                c.set_source_rgb(0, 0, 0)
+                PangoCairo.show_layout(c, mise)
+        c.set_source_rgb(1, 1, 1)                                  # la poignée
+        pilule_droite(c, x - self.px(6), 0, self.px(12), self.px(68))
+        c.fill()
+        c.set_source_rgb(0, 0, 0)
+        pilule_droite(c, x - self.px(4), self.px(2), self.px(8), self.px(64))
+        c.fill()
+
+    def regler(self, octets):
+        w = self.disque_choisi()["windows"]
+        self.taille = int(max(self.moteur.PART_MIN, min(w["maximum_pontis"], octets)))
+        self.barre.queue_draw()
+
+    def glisser(self, zone, e):
+        zone.grab_focus()
+        w = self.disque_choisi()["windows"]
+        self.regler(w["octets"] * (1 - e.x / zone.get_allocated_width()))
+        return self.choisir_mode("cote") if self.mode != "cote" else True
+
+    def fleches(self, _zone, e):
+        pas = {Gdk.KEY_Left: 1, Gdk.KEY_Right: -1}.get(e.keyval)
+        if pas is None:
+            return False
+        self.regler(self.taille + pas * 5 * 10 ** 9)
+        return True
 
     def champ(self, indice, valeur, secret, haut):
         e = Gtk.Entry()
@@ -348,7 +519,8 @@ class Installateur(Gtk.Window):
             self.colonne.pack_start(c, False, False, 0)
         self.avis = self.etiquette("", "erreur", 10)
         self.colonne.pack_start(self.avis, False, False, 0)
-        self.pied(self.t("retour"), lambda: self.montrer("disque"), self.t("continuer"),
+        avant = "partage" if self.disque_choisi().get("windows") else "disque"
+        self.pied(self.t("retour"), lambda: self.montrer(avant), self.t("continuer"),
                   lambda: self.montrer("confirmer"), False)
         self.verifier_compte()
         GLib.idle_add(lambda: self.champs[0].grab_focus())
@@ -367,18 +539,23 @@ class Installateur(Gtk.Window):
         self.suite.set_sensitive(nom_bon and len(self.passe) >= 4 and self.passe == self.passe2)
 
     def page_confirmer(self):
-        d = next(d for d in self.disques if d["chemin"] == self.disque)
+        d = self.disque_choisi()
+        cote = self.mode == "cote"
         self.colonne.pack_start(self.points(2), False, False, 0)
-        self.colonne.pack_start(self.etiquette(self.t("effacer"), "titre", 28), False, False, 0)
+        self.colonne.pack_start(self.etiquette(self.t("cote" if cote else "effacer"), "titre", 28), False, False, 0)
         detail = self.etiquette("", "doux", 10)
-        detail.set_markup(f"<b>{GLib.markup_escape_text(self.nom_disque(d))}, {taille_disque(d['taille'])}.</b> "
-                          f"{GLib.markup_escape_text(self.t('effacer_d'))}")
+        if cote:
+            debut = f"Windows {taille_disque(d['windows']['octets'] - self.taille)}, Pontis {taille_disque(self.taille)}."
+        else:
+            debut = f"{self.nom_disque(d)}, {taille_disque(d['taille'])}."
+        detail.set_markup(f"<b>{GLib.markup_escape_text(debut)}</b> "
+                          f"{GLib.markup_escape_text(self.t('cote_d' if cote else 'effacer_d'))}")
         self.colonne.pack_start(detail, False, False, 0)
         for i, (cle, valeur) in enumerate((("langue", dict(LANGUES)[self.langue]), ("compte", self.nom.strip()))):
             ligne = self.ligne(self.t(cle), valeur, False, None, 32 if i == 0 else 14)
             ligne.set_can_focus(False)
             self.colonne.pack_start(ligne, False, False, 0)
-        self.pied(self.t("retour"), lambda: self.montrer("compte"), self.t("lancer"), self.lancer)
+        self.pied(self.t("retour"), lambda: self.montrer("compte"), self.t("installer" if cote else "lancer"), self.lancer)
 
     # ---------- l'ouverture ----------
     def ouvrir(self):
@@ -404,7 +581,10 @@ class Installateur(Gtk.Window):
 
     # ---------- l'installation ----------
     def choix(self):
-        return {"disque": self.disque, "langue": self.langue, "clavier": list(self.clavier),
+        # sans Windows, il n'y a qu'une façon ; avec, c'est le choix de la personne et rien d'autre
+        mode = self.mode or ("" if self.disque_choisi().get("windows") else "entier")
+        cote = {"taille": self.taille} if mode == "cote" else {}
+        return {**cote, "mode": mode, "disque": self.disque, "langue": self.langue, "clavier": list(self.clavier),
                 "nom": self.nom.strip(), "identifiant": identifiant(self.nom, self.moteur.NOMS_RESERVES),
                 "mot_de_passe": self.passe}
 
@@ -593,6 +773,15 @@ def bords(surface):
     lignes = [y for y in range(h) if max(donnees[y * pas + 3:y * pas + l * 4:4]) > 128]
     colonnes = [x for x in range(l) if max(donnees[x * 4 + 3:h * pas:pas]) > 128]
     return colonnes[0], lignes[0], colonnes[-1] + 1, lignes[-1] + 1
+
+
+def pilule_droite(c, x, y, large, haut):
+    """Une pilule verticale (la poignée de la barre)."""
+    r = large / 2
+    c.new_sub_path()
+    c.arc(x + r, y + r, r, 3.1416, 6.2832)
+    c.arc(x + r, y + haut - r, r, 0, 3.1416)
+    c.close_path()
 
 
 def pilule(c, boite):
