@@ -1,5 +1,7 @@
 #!/usr/bin/python3
-"""Installe Pontis OS sur un disque entier (lancé en root par pontis-installateur). GPL-3.0.
+"""Installe Pontis OS, sur un disque entier ou à côté de Windows (lancé en root par pontis-installateur). GPL-3.0.
+
+« --analyser » écrit en JSON les disques possibles et, pour chacun, ce qu'on peut faire de son Windows.
 
 Lit les choix en JSON sur l'entrée standard (le mot de passe ne passe ni par la ligne de commande
 ni par un fichier), écrit « ETAPE <pourcentage> <nom> » au fur et à mesure, puis « TERMINE » ou
@@ -11,6 +13,11 @@ MEDIUM = os.environ.get("PONTIS_MEDIUM", "/run/live/medium")
 SQUASHFS = MEDIUM + "/live/filesystem.squashfs"
 JOURNAL = os.environ.get("PONTIS_JOURNAL", "/var/log/pontis-installation.log")
 TAILLE_MIN = 12 * 1000 ** 3
+PART_MIN = 20 * 1000 ** 3                   # à côté de Windows : la place minimale pour Pontis
+MARGE_WINDOWS = 10 * 1000 ** 3              # l'air qu'on laisse à Windows au-dessus de ses fichiers
+MIO = 1024 ** 2
+GUID_EFI = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+GUID_DONNEES = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
 # langue de l'installateur -> (langue du système, formats des dates et des nombres)
 LANGUES = {"en": ("en_US.UTF-8", "en_GB.UTF-8"), "fr": ("fr_CH.UTF-8", "fr_CH.UTF-8"),
            "de": ("de_CH.UTF-8", "de_CH.UTF-8"), "it": ("it_CH.UTF-8", "it_CH.UTF-8")}
@@ -54,6 +61,64 @@ def disques(appareils=None):
     return liste
 
 
+def _sonder(chemin):
+    """État d'un volume Windows et taille en dessous de laquelle ses fichiers ne rentrent plus."""
+    if subprocess.run(["ntfs-3g.probe", "--readwrite", chemin], capture_output=True).returncode:
+        return "ferme", 0                       # hibernation, démarrage rapide ou disque à vérifier
+    info = subprocess.run(["ntfsresize", "--info", "--no-progress-bar", chemin], capture_output=True, text=True)
+    trouve = re.search(r"You might resize at (\d+) bytes", info.stdout)
+    return ("ok", int(trouve.group(1))) if info.returncode == 0 and trouve else ("ferme", 0)
+
+
+def _a_windows(efi):
+    """La partition de démarrage contient-elle Windows ?"""
+    with tempfile.TemporaryDirectory(prefix="pontis-efi-") as point:
+        if subprocess.run(["mount", "-o", "ro", efi, point], capture_output=True).returncode:
+            return False
+        try:
+            return any(f.name.lower() == "bootmgfw.efi" for f in Path(point).glob("*/*/*/*.efi")) \
+                or Path(point, "EFI/Microsoft/Boot/bootmgfw.efi").exists()
+        finally:
+            subprocess.run(["umount", point], capture_output=True)
+
+
+def windows_sur(table, sonder=_sonder, a_windows=_a_windows):
+    """Le Windows d'un disque, décrit par lsblk, ou None. « etat » : ok, bitlocker, ferme ou plein."""
+    parts = table.get("children") or []
+    if (table.get("pttype") or "").lower() != "gpt":
+        return None
+    efi = [p for p in parts if (p.get("parttype") or "").lower() == GUID_EFI]
+    donnees = [p for p in parts if (p.get("parttype") or "").lower() == GUID_DONNEES
+               and (p.get("fstype") or "").lower() in ("ntfs", "bitlocker")]
+    if not efi or not donnees or not a_windows(efi[0]["path"]):
+        return None
+    w = max(donnees, key=lambda p: int(p["size"]))
+    secteur = int(table.get("log-sec") or 512)
+    info = {"partition": w["path"], "numero": int(w["partn"]), "efi": efi[0]["path"], "secteur": secteur,
+            "debut": int(w["start"]) * 512 // secteur, "octets": int(w["size"]),
+            "numeros": sorted(int(p["partn"]) for p in parts), "minimum": 0, "maximum_pontis": 0}
+    if w["fstype"].lower() == "bitlocker":
+        return {**info, "etat": "bitlocker"}
+    etat, mini = sonder(w["path"])
+    if etat != "ok":
+        return {**info, "etat": etat}
+    info["minimum"] = mini + MARGE_WINDOWS
+    info["maximum_pontis"] = max(0, info["octets"] - info["minimum"])
+    return {**info, "etat": "ok" if info["maximum_pontis"] >= PART_MIN else "plein"}
+
+
+def analyser(efi):
+    liste = disques()
+    if efi:
+        sortie = subprocess.run(["lsblk", "-J", "-b", "-o",
+                                 "NAME,PATH,SIZE,TYPE,FSTYPE,PARTTYPE,PTTYPE,PARTN,START,LOG-SEC"],
+                                capture_output=True, text=True, check=True).stdout
+        tables = {d["path"]: d for d in json.loads(sortie)["blockdevices"]}
+        for d in liste:
+            d["windows"] = windows_sur(tables.get(d["chemin"], {}))
+    return liste
+
+
 def partition(disque, numero):
     return f"{disque}{'p' if disque[-1].isdigit() else ''}{numero}"
 
@@ -62,6 +127,15 @@ def partition(disque, numero):
 def verifier(choix, disponibles):
     if choix.get("disque") not in [d["chemin"] for d in disponibles]:
         raise Erreur("disque non disponible")
+    mode = choix.get("mode", "entier")
+    if mode not in ("entier", "cote"):
+        raise Erreur("mode inconnu")
+    if mode == "cote":
+        w = next(d for d in disponibles if d["chemin"] == choix["disque"]).get("windows")
+        if not w or w["etat"] != "ok":
+            raise Erreur("Windows ne peut pas être réduit")
+        if not isinstance(choix.get("taille"), int) or not PART_MIN <= choix["taille"] <= w["maximum_pontis"]:
+            raise Erreur("taille refusée")
     nom = choix.get("identifiant", "")
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", nom) or nom in NOMS_RESERVES:
         raise Erreur("nom de compte refusé")
@@ -161,6 +235,30 @@ def configurer(cible, choix, uuid_racine, uuid_efi):
                grub.read_text().replace("#GRUB_DISABLE_OS_PROBER=false", "GRUB_DISABLE_OS_PROBER=false"))
 
 
+MENU_WINDOWS = '''#!/bin/sh
+# Windows est à côté : Pontis Boot propose le choix. Avec le démarrage sécurisé, c'est ce menu.
+cat <<'FIN'
+if [ "$lockdown" = y ]; then
+  set timeout_style=menu
+  set timeout=8
+fi
+menuentry "Windows" {
+  search --no-floppy --file --set=root /EFI/Microsoft/Boot/bootmgfw.efi
+  chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+}
+FIN
+'''
+
+
+def a_cote_de_windows(cible):
+    ecrire(cible, "etc/grub.d/40_pontis_windows", MENU_WINDOWS, 0o755)
+    ecrire(cible, "etc/adjtime", "0.0 0 0.0\n0\nLOCAL\n")        # Windows garde l'heure locale dans l'horloge
+    grub = Path(cible) / "etc/default/grub"
+    if grub.exists():                                             # pas de deuxième entrée « Windows »
+        texte = re.sub(r"^GRUB_DISABLE_OS_PROBER=.*$", "GRUB_DISABLE_OS_PROBER=true", grub.read_text(), flags=re.M)
+        ecrire(cible, "etc/default/grub", texte)
+
+
 def creer_compte(lancer, cible, choix):
     dans = ("chroot", cible)
     groupes = Path(cible, "etc/group")
@@ -171,7 +269,27 @@ def creer_compte(lancer, cible, choix):
     lancer(*dans, "passwd", "-l", "root")
 
 
-def installer(choix, lancer, efi, architecture, cible):
+def reduire_windows(disque, w, taille, lancer):
+    """Réduit Windows et crée la partition de Pontis dans la place libérée. Rien n'est effacé.
+    Renvoie la nouvelle partition."""
+    secteur, debut = w["secteur"], w["debut"]
+    ancien = w["octets"] // secteur                              # en secteurs
+    nouveau = (w["octets"] - taille) // MIO * MIO                 # en octets, aligné
+    if nouveau < w["minimum"]:
+        raise Erreur("Windows n'aurait plus assez de place")
+    lancer("sfdisk", "--dump", disque)                            # l'ancienne table reste dans le journal
+    lancer("ntfsresize", "--no-action", "--no-progress-bar", "--size", str(nouveau), w["partition"])
+    lancer("ntfsresize", "--no-progress-bar", "--size", str(nouveau), w["partition"], entree="y\n")
+    lancer("sfdisk", "--no-reread", "-N", str(w["numero"]), disque, entree=f",{nouveau // secteur}\n")
+    numero = next(n for n in range(1, 129) if n not in w["numeros"])
+    lancer("sgdisk", "-n", f"{numero}:{debut + nouveau // secteur}:{debut + ancien - 1}",
+           "-t", f"{numero}:8300", "-c", f"{numero}:Pontis", disque)
+    lancer("partprobe", disque, facultatif=True)
+    lancer("udevadm", "settle")
+    return partition(disque, numero)
+
+
+def installer(choix, lancer, efi, architecture, cible, windows=None):
     disque = choix["disque"]
     dans = ("chroot", cible)
     apt = (*dans, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y")
@@ -187,24 +305,33 @@ def installer(choix, lancer, efi, architecture, cible):
         for p in lancer.lire("lsblk", "-ln", "-o", "PATH", disque).splitlines()[1:]:
             lancer("swapoff", p, facultatif=True)
             lancer("umount", p, facultatif=True)
-        lancer("wipefs", "-a", "-f", disque)
-        lancer("sgdisk", "--zap-all", disque)
-        if efi:
-            lancer("sgdisk", "-n", "1:0:+512M", "-t", "1:ef00", "-c", "1:EFI",
-                   "-n", "2:0:0", "-t", "2:8300", "-c", "2:Pontis", disque)
+        if choix.get("mode") == "cote":
+            if not (efi and windows):
+                raise Erreur("installation à côté de Windows impossible sur cette machine")
+            etape(2, "reduction")
+            racine = reduire_windows(disque, windows, choix["taille"], lancer)
+            demarrage = windows["efi"]                            # la partition de Windows, jamais formatée
         else:
-            lancer("sgdisk", "-n", "1:0:+1M", "-t", "1:ef02",
-                   "-n", "2:0:0", "-t", "2:8300", "-c", "2:Pontis", disque)
-        lancer("partprobe", disque, facultatif=True)
-        lancer("udevadm", "settle")
-        if efi:
-            lancer("mkfs.vfat", "-F", "32", "-n", "EFI", partition(disque, 1))
-        lancer("mkfs.ext4", "-F", "-q", "-L", "Pontis", partition(disque, 2))
+            windows = None
+            racine, demarrage = partition(disque, 2), partition(disque, 1) if efi else None
+            lancer("wipefs", "-a", "-f", disque)
+            lancer("sgdisk", "--zap-all", disque)
+            if efi:
+                lancer("sgdisk", "-n", "1:0:+512M", "-t", "1:ef00", "-c", "1:EFI",
+                       "-n", "2:0:0", "-t", "2:8300", "-c", "2:Pontis", disque)
+            else:
+                lancer("sgdisk", "-n", "1:0:+1M", "-t", "1:ef02",
+                       "-n", "2:0:0", "-t", "2:8300", "-c", "2:Pontis", disque)
+            lancer("partprobe", disque, facultatif=True)
+            lancer("udevadm", "settle")
+            if efi:
+                lancer("mkfs.vfat", "-F", "32", "-n", "EFI", demarrage)
+        lancer("mkfs.ext4", "-F", "-q", "-L", "Pontis", racine)
         lancer("udevadm", "settle")
 
-        monter(partition(disque, 2), cible)
+        monter(racine, cible)
         if efi:
-            monter(partition(disque, 1), cible + "/boot/efi")
+            monter(demarrage, cible + "/boot/efi")
         etape(5, "copie")
         lancer.copier(cible, 5, 75)
 
@@ -217,8 +344,10 @@ def installer(choix, lancer, efi, architecture, cible):
         monter("--bind", "/run/udev", cible + "/run/udev")
         if efi and os.path.isdir("/sys/firmware/efi/efivars"):
             monter("-t", "efivarfs", "efivarfs", cible + "/sys/firmware/efi/efivars")
-        uuid = lambda n: lancer.lire("blkid", "-s", "UUID", "-o", "value", partition(disque, n))
-        configurer(cible, choix, uuid(2), uuid(1) if efi else None)
+        uuid = lambda p: lancer.lire("blkid", "-s", "UUID", "-o", "value", p)
+        configurer(cible, choix, uuid(racine), uuid(demarrage) if efi else None)
+        if windows:
+            a_cote_de_windows(cible)
         ecrire(cible, "etc/machine-id", "")
         lancer(*dans, "systemd-machine-id-setup")
         lancer(*dans, "locale-gen", facultatif=True)
@@ -249,13 +378,14 @@ def installer(choix, lancer, efi, architecture, cible):
                     "--uefi-secure-boot", "--recheck")
             # l'entrée habituelle, puis le chemin de secours (certaines machines oublient l'entrée)
             inscrit = lancer(*grub, "--bootloader-id=debian", facultatif=True)
-            secours = lancer(*grub, "--removable", "--no-nvram", facultatif=True)
+            # à côté de Windows, on ne touche pas au chemin de secours : il est peut-être à lui
+            secours = False if windows else lancer(*grub, "--removable", "--no-nvram", facultatif=True)
             if not (inscrit or secours):
                 raise Erreur("le chargeur de démarrage n'a pas pu être installé")
         else:
             lancer(*dans, "grub-install", "--target=i386-pc", disque)
         lancer(*dans, "update-grub")
-        lancer("hwclock", "--systohc", "--utc", facultatif=True)
+        lancer("hwclock", "--systohc", "--localtime" if windows else "--utc", facultatif=True)
 
         etape(96, "ecriture")
         lancer("sync")
@@ -274,16 +404,22 @@ def main():
         return 1
     os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     os.environ["LC_ALL"] = "C.UTF-8"
+    if sys.argv[1:] == ["--analyser"]:
+        print(json.dumps(analyser(os.path.isdir("/sys/firmware/efi"))))
+        return 0
     with open(JOURNAL, "a") as journal:
         try:
             choix = json.loads(sys.stdin.readline())
             if not os.path.exists(SQUASHFS):
                 raise Erreur("image du système introuvable : démarrez sur la clé d'installation")
-            verifier(choix, disques())
+            efi = os.path.isdir("/sys/firmware/efi")
+            disponibles = analyser(efi) if choix.get("mode") == "cote" else disques()
+            verifier(choix, disponibles)
             lancer = Systeme(journal)
             architecture = lancer.lire("dpkg", "--print-architecture")
             cible = tempfile.mkdtemp(prefix="pontis-cible-", dir="/tmp")
-            installer(choix, lancer, os.path.isdir("/sys/firmware/efi"), architecture, cible)
+            windows = next(d for d in disponibles if d["chemin"] == choix["disque"]).get("windows")
+            installer(choix, lancer, efi, architecture, cible, windows)
         except Exception as erreur:                      # tout échec doit arriver jusqu'à l'écran
             journal.write(f"ERREUR {erreur!r}\n")
             print(f"ERREUR {erreur}", flush=True)

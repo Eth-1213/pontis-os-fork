@@ -14,5 +14,6 @@ clang --target="$arch-unknown-windows" -O3 -ffast-math -fno-math-errno -ffreesta
   -mno-stack-arg-probe -Wall -Wno-unused-function -Wno-macro-redefined "${options[@]}" \
   -isystem /usr/include/efi -isystem "/usr/include/efi/$arch" \
   -DGRAINS="\"$src/usr/local/share/pontis/demarrage/grains.bin\"" \
+  -DCHOIX="\"$src/usr/local/share/pontis/demarrage/choix.bin\"" \
   -nostdlib -fuse-ld=lld -Wl,-entry:efi_main -Wl,-subsystem:efi_application \
   -o "$1" "$src/usr/local/src/pontis-boot.c"

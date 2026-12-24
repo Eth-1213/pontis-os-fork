@@ -109,6 +109,61 @@ for rate in ("useradd", "grub-install"):
         pass
     assert f"umount {cible}" in faux.commandes, faux.commandes
 
+# ---------- à côté de Windows ----------
+EFI, DONNEES = moteur.GUID_EFI, moteur.GUID_DONNEES
+table = {"path": "/dev/nvme0n1", "pttype": "gpt", "log-sec": 512, "children": [
+    {"path": "/dev/nvme0n1p1", "parttype": EFI, "fstype": "vfat", "partn": 1, "start": 2048, "size": 104857600},
+    {"path": "/dev/nvme0n1p3", "parttype": DONNEES, "fstype": "ntfs", "partn": 3, "start": 239616, "size": 500 * G},
+    {"path": "/dev/nvme0n1p4", "parttype": "de94bba4", "fstype": "ntfs", "partn": 4, "start": 999, "size": 700 * 10**6}]}
+oui = lambda _p: True
+w = moteur.windows_sur(table, lambda _p: ("ok", 80 * G), oui)
+assert w["etat"] == "ok" and w["partition"] == "/dev/nvme0n1p3" and w["maximum_pontis"] == 410 * G, w
+assert moteur.windows_sur(table, lambda _p: ("ferme", 0), oui)["etat"] == "ferme"
+assert moteur.windows_sur(table, lambda _p: ("ok", 480 * G), oui)["etat"] == "plein"
+assert moteur.windows_sur(table, lambda _p: ("ok", 0), lambda _p: False) is None
+assert moteur.windows_sur({**table, "pttype": "dos"}, lambda _p: ("ok", 0), oui) is None
+chiffre = json.loads(json.dumps(table))
+chiffre["children"][1]["fstype"] = "BitLocker"
+assert moteur.windows_sur(chiffre, None, oui)["etat"] == "bitlocker"
+
+double = {**bon, "mode": "cote", "taille": 200 * G}
+avec = [{**trouves[0], "windows": w}]
+moteur.verifier(double, avec)
+for faux_choix, liste in (({**double, "taille": 10 * G}, avec), ({**double, "taille": 450 * G}, avec),
+                          ({**double, "taille": "200"}, avec), (double, [{**trouves[0], "windows": None}]),
+                          (double, [{**trouves[0], "windows": {**w, "etat": "ferme"}}]),
+                          ({**double, "mode": "autre"}, avec)):
+    try:
+        moteur.verifier(faux_choix, liste)
+    except moteur.Erreur:
+        continue
+    raise AssertionError(f"accepté à tort : {faux_choix}")
+
+cible = tempfile.mkdtemp(dir=dossier)
+faux = Faux(cible)
+moteur.installer(double, faux, True, "amd64", cible, w)
+texte = "\n".join(faux.commandes)
+for interdit in ("wipefs", "--zap-all", "mkfs.vfat", "--removable", "nvme0n1p3\nmkfs"):
+    assert interdit not in texte, (interdit, texte)
+assert [c for c in faux.commandes if c.startswith("mkfs")] == ["mkfs.ext4 -F -q -L Pontis /dev/nvme0n1p2"], texte
+neuf = 300 * G // moteur.MIO * moteur.MIO
+assert f"ntfsresize --no-progress-bar --size {neuf} /dev/nvme0n1p3" in texte
+assert texte.index("--no-action") < texte.index(f"--no-progress-bar --size {neuf}") < texte.index("-N 3")
+assert f",{neuf // 512}\n" in faux.entrees
+assert f"sgdisk -n 2:{239616 + neuf // 512}:{239616 + 500 * G // 512 - 1} " in texte, texte
+assert "mount /dev/nvme0n1p1 " + cible + "/boot/efi" in texte and "--localtime" in texte
+assert "bootmgfw.efi" in (Path(cible) / "etc/grub.d/40_pontis_windows").read_text()
+assert "GRUB_DISABLE_OS_PROBER=true" in (Path(cible) / "etc/default/grub").read_text()
+assert "LOCAL" in (Path(cible) / "etc/adjtime").read_text()
+# si la réduction échoue, on s'arrête avant de toucher à la table des partitions
+faux = Faux(cible, "ntfsresize")
+try:
+    moteur.installer(double, faux, True, "amd64", cible, w)
+    raise AssertionError("l'échec aurait dû remonter")
+except moteur.Erreur:
+    pass
+assert not any(c.startswith(("sfdisk --no-reread", "sgdisk", "mkfs")) for c in faux.commandes), faux.commandes
+
 # ---------- l'interface ----------
 # un faux moteur : quelques étapes, puis la fin (ou une erreur)
 faux_moteur = dossier / "faux.py"
