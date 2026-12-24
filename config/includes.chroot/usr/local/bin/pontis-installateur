@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """L'installateur de Pontis OS : langue, disque, compte, confirmation, puis l'animation.
 
+À l'ouverture, le P de la page de démarrage descend dans la carte pendant que l'écran devient blanc.
 La carte du pont à gauche, les questions à droite. Au lancement de l'installation le P de la carte
 glisse au centre, la boule du démarrage sort de lui, et à la fin elle forme le bouton Restart.
 Le disque est écrit par pontis-installateur-moteur (en root). GPL-3.0."""
@@ -26,6 +27,7 @@ P_CARTE = (264.5, 602, 335.5, 690)                       # le P sur la carte, pu
 P_CENTRE = (506, 228, 783, 572)
 BOUTON = (500, 616, 780, 676)                            # le bouton formé à la fin
 TRAJET = 1.6
+ENTREE = 1.0                                             # l'ouverture, depuis la page de démarrage
 TURQUOISE = (46 / 255, 196 / 255, 182 / 255)
 
 LANGUES = [("en", "English"), ("fr", "Français"), ("de", "Deutsch"), ("it", "Italiano")]
@@ -86,6 +88,7 @@ T = {
 
 CSS = """
 window {{ background: #ffffff; }}
+window.entree {{ background: #000000; }}
 label {{ color: #000000; font-family: Inter, "Noto Sans", sans-serif; font-size: {t15}px; }}
 label.titre {{ font-size: {t40}px; font-weight: bold; }}
 label.doux {{ color: #666666; }}
@@ -153,7 +156,7 @@ class Installateur(Gtk.Window):
         self.langue, self.disque, self.clavier = "en", None, CLAVIERS[0][0]
         self.nom, self.passe, self.passe2 = "", "", ""
         self.page = "langue"
-        self.phase = "questions"                 # puis trajet, installation, fin, echec
+        self.phase = "questions"                 # entree avant ; puis trajet, installation, fin, echec
         self.depart = 0.0
         self.pourcent, self.affiche, self.termine, self.erreur = 0, 0.0, False, ""
         self.debut_fin = None
@@ -198,9 +201,12 @@ class Installateur(Gtk.Window):
     def t(self, cle):
         return T[self.langue][cle]
 
-    def placer(self, _w, a):
-        marge = max(0, (a.width - self.px(1280)) // 2 + self.px(660))
-        if self.colonne.get_margin_start() != marge:
+    def marge(self):
+        return max(0, (self.get_allocated_width() - self.px(1280)) // 2 + self.px(660))
+
+    def placer(self, _w, _a):
+        marge = self.marge()
+        if self.phase == "questions" and self.colonne.get_margin_start() != marge:
             GLib.idle_add(lambda: self.colonne.set_margin_start(marge))
 
     # ---------- les pages de questions ----------
@@ -374,6 +380,28 @@ class Installateur(Gtk.Window):
             self.colonne.pack_start(ligne, False, False, 0)
         self.pied(self.t("retour"), lambda: self.montrer("compte"), self.t("lancer"), self.lancer)
 
+    # ---------- l'ouverture ----------
+    def ouvrir(self):
+        self.phase, self.depart = "entree", None             # l'heure part à la première image affichée
+        self.get_style_context().add_class("entree")
+        self.colonne.set_opacity(0)
+        self.toile.add_tick_callback(self.entrer)
+
+    def entrer(self, _zone, _horloge):
+        if self.depart is None:
+            return True
+        t = GLib.get_monotonic_time() / 1e6 - self.depart
+        vu = lisse((t - .75) / .25)
+        self.colonne.set_opacity(vu)
+        self.colonne.set_margin_start(self.marge() + self.px(40 * (1 - vu)))
+        self.toile.queue_draw()
+        if t < ENTREE:
+            return True
+        self.phase = "questions"
+        self.get_style_context().remove_class("entree")
+        self.rafraichir()
+        return False
+
     # ---------- l'installation ----------
     def choix(self):
         return {"disque": self.disque, "langue": self.langue, "clavier": list(self.clavier),
@@ -483,18 +511,23 @@ class Installateur(Gtk.Window):
         c.restore()
 
     def dessiner(self, _zone, c):
-        t = GLib.get_monotonic_time() / 1e6 - self.depart
-        noir = {"questions": 0.0, "trajet": lisse(t / (TRAJET * .75))}.get(self.phase, 1.0)
+        maintenant = GLib.get_monotonic_time() / 1e6
+        if self.depart is None:
+            self.depart = maintenant
+        t = maintenant - self.depart
+        noir = {"questions": 0.0, "trajet": lisse(t / (TRAJET * .75)),
+                "entree": 1 - lisse(t / .75)}.get(self.phase, 1.0)
         c.set_source_rgb(1 - noir, 1 - noir, 1 - noir)
         c.paint()
         k, x, y = self.repere()
         c.translate(x, y)
         c.scale(k, k)
-        if self.phase in ("questions", "trajet"):
-            if noir < 1:
+        if self.phase in ("questions", "trajet", "entree"):
+            vu = lisse((t - .35) / .5) if self.phase == "entree" else 1 - noir
+            if vu > 0:
                 c.set_source_surface(self.image(os.path.join(IMAGES, "carte.png")), 0, 0)
-                c.paint_with_alpha(1 - noir)
-            m = lisse(t / TRAJET) if self.phase == "trajet" else 0.0
+                c.paint_with_alpha(vu)
+            m = {"trajet": lisse(t / TRAJET), "entree": 1 - lisse(t / ENTREE)}.get(self.phase, 0.0)
             self.poser_p(c, [a + (b - a) * m for a, b in zip(P_CARTE, P_CENTRE)])
         elif self.phase == "installation":
             n = int(t * IPS)
@@ -573,6 +606,8 @@ def pilule(c, boite):
 
 if __name__ == "__main__":
     appliquer_clavier(*CLAVIERS[0][0])
-    Installateur().show_all()
+    fenetre = Installateur()
+    fenetre.ouvrir()
+    fenetre.show_all()
     Gtk.main()
     sys.exit(0)

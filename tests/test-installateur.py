@@ -183,6 +183,16 @@ def essai(disque, langue):
     return f
 
 
+f = ui.Installateur(disques=[])
+f.ouvrir()
+f.show_all()
+tourner(.3)
+assert f.phase == "entree" and f.colonne.get_opacity() < .1
+tourner(1.2)
+assert f.phase == "questions" and f.colonne.get_opacity() == 1 and f.colonne.get_margin_start() == f.marge()
+capture(f, "0-ouvert")
+f.destroy()
+
 f = essai("/dev/vda", "en")
 envoye = json.loads((dossier / "choix.json").read_text())
 assert envoye == {"disque": "/dev/vda", "langue": "en", "clavier": ["ch", "fr"], "nom": "Alex",
