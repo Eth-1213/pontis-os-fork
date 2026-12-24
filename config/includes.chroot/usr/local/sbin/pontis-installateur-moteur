@@ -165,7 +165,11 @@ class Systeme:
     def __call__(self, *commande, entree=None, facultatif=False):
         self.journal.write(f"$ {' '.join(commande)}\n")
         self.journal.flush()
-        code = subprocess.run(commande, input=entree, text=True, stdout=self.journal, stderr=self.journal).returncode
+        try:
+            code = subprocess.run(commande, input=entree, text=True, stdout=self.journal, stderr=self.journal).returncode
+        except FileNotFoundError:                 # commande absente de l'image
+            self.journal.write(f"commande introuvable : {commande[0]}\n")
+            code = 127
         if code and not facultatif:
             raise Erreur(f"« {commande[0]} » a échoué (code {code})")
         return code == 0
@@ -385,7 +389,6 @@ def installer(choix, lancer, efi, architecture, cible, windows=None):
         else:
             lancer(*dans, "grub-install", "--target=i386-pc", disque)
         lancer(*dans, "update-grub")
-        lancer("hwclock", "--systohc", "--localtime" if windows else "--utc", facultatif=True)
 
         etape(96, "ecriture")
         lancer("sync")

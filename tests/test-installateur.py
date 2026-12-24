@@ -76,6 +76,15 @@ class Faux:
         (Path(cible) / "etc/group").write_text("users:x:100:\nsudo:x:27:\nvideo:x:44:\n")
 
 
+# une commande facultative absente de l'image ne fait pas échouer l'installation
+lanceur = moteur.Systeme.__new__(moteur.Systeme)
+lanceur.journal = open(Path(dossier) / "journal.log", "w")
+assert lanceur("pontis-commande-absente", facultatif=True) is False
+try:
+    lanceur("pontis-commande-absente")
+    raise AssertionError("une commande obligatoire absente doit faire échouer")
+except moteur.Erreur:
+    pass
 choix = {**bon, "disque": "/dev/vda"}
 for efi, architecture in ((True, "arm64"), (False, "amd64")):
     cible = tempfile.mkdtemp(dir=dossier)
@@ -151,7 +160,7 @@ assert f"ntfsresize --no-progress-bar --size {neuf} /dev/nvme0n1p3" in texte
 assert texte.index("--no-action") < texte.index(f"--no-progress-bar --size {neuf}") < texte.index("-N 3")
 assert f",{neuf // 512}\n" in faux.entrees
 assert f"sgdisk -n 2:{239616 + neuf // 512}:{239616 + 500 * G // 512 - 1} " in texte, texte
-assert "mount /dev/nvme0n1p1 " + cible + "/boot/efi" in texte and "--localtime" in texte
+assert "mount /dev/nvme0n1p1 " + cible + "/boot/efi" in texte and "hwclock" not in texte     # l'horloge de Windows n'est pas réécrite
 assert "bootmgfw.efi" in (Path(cible) / "etc/grub.d/40_pontis_windows").read_text()
 assert "GRUB_DISABLE_OS_PROBER=true" in (Path(cible) / "etc/default/grub").read_text()
 assert "LOCAL" in (Path(cible) / "etc/adjtime").read_text()
