@@ -96,7 +96,8 @@ reste obligatoire après chaque changement du moteur.
 - Icônes : dessins dans `tools/icones/`, rendus par `generer.js` vers `usr/share/icons/Pontis/variantes/` (clair/sombre × 9 couleurs).
   `pontis-style` pointe `~/.local/share/icons/Pontis/courant` vers la bonne variante. Liste des couleurs : `lib/pontis/couleurs.py`.
 - Le flou du verre est celui du fond d'écran seulement, pas des fenêtres placées derrière.
-- Reste : traduire l'intérieur des apps (encore en français), refaire Fichiers et le reste des Paramètres dans ce style, vrai Store, nouvelle image.
+- **Fichiers refait** (24/12/2026) : barre latérale flottante, vues icônes/liste/colonnes/galerie, recherche, sélection au rectangle arrondi, glisser-déposer animé (dossier, corbeille, clé USB, favoris), 12 langues (`traductions_fichiers.py`, à faire relire), icônes dans `usr/local/share/pontis/fichiers/` (voir LICENCES.txt). Testé par tests/test-fichiers.py et dans labwc sans écran ; pas encore essayé avec une vraie souris ni une vraie clé USB. Non fait : glisser vers une autre fenêtre ou vers le dock.
+- Reste : traduire l'intérieur des autres apps (encore en français), refaire le reste des Paramètres dans ce style, vrai Store.
 
 ## Animation des fenêtres (24 décembre)
 

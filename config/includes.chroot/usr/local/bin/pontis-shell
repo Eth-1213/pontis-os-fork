@@ -14,6 +14,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 from traductions_bureau import textes
+from apps import CACHEES
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 PLACES = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "pontis-dock"
@@ -43,8 +44,6 @@ def categorie(categories):
     return next((nom for nom, groupe in CATEGORIES if presentes & groupe), "autres")
 
 
-# Venues de Linux : toujours installées, mais absentes de la fenêtre Applications et de la recherche.
-CACHEES = {"zutty", "Waydroid", "gparted", "nm-connection-editor", "systemsettings", "kdesystemsettings", "vim"}
 
 
 def filtrer(apps, recherche, onglet="toutes"):

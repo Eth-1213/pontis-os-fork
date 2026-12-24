@@ -13,6 +13,8 @@ SOURCES = {
     "flatpak": ("Flatpak", "application-vnd.flatpak", "Bac à sable Flatpak"),
     "appimage": ("AppImage", "application-vnd.appimage", "Isolé (bubblewrap), dossier personnel séparé"),
 }
+# Venues de Linux : toujours installées, mais absentes de la fenêtre Applications et de la recherche.
+CACHEES = {"zutty", "Waydroid", "gparted", "nm-connection-editor", "systemsettings", "kdesystemsettings", "vim"}
 Etape = Callable[[], "tuple[bool, str]"]
 
 

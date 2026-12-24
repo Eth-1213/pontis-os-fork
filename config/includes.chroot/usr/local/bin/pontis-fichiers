@@ -1,435 +1,1676 @@
 #!/usr/bin/python3
-"""Gestionnaire de fichiers Pontis : remplace Thunar."""
+"""Fichiers, le gestionnaire de fichiers de Pontis.
+
+Barre latérale flottante, quatre vues (icônes, liste, colonnes, galerie), sélection au rectangle
+et glisser-déposer animé. Le contenu est dessiné à la main pour pouvoir animer les fichiers.
+"""
+import math
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
+import threading
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from apps import CACHEES
+import fichiers_dessin as dessin
+import traductions_fichiers as traductions
+
 CONFIG = Path(GLib.get_user_config_dir()) / "pontis"
 ARCHIVES = (".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst", ".7z", ".rar")
-NOM, CHEMIN, ICONE, DOSSIER, TAILLE, DATE = range(6)
-LIEUX = [("Accueil", "user-home", None), ("Bureau", "user-desktop", GLib.UserDirectory.DIRECTORY_DESKTOP),
-         ("Documents", "folder-documents", GLib.UserDirectory.DIRECTORY_DOCUMENTS),
-         ("Téléchargements", "folder-download", GLib.UserDirectory.DIRECTORY_DOWNLOAD),
-         ("Images", "folder-pictures", GLib.UserDirectory.DIRECTORY_PICTURES),
-         ("Musique", "folder-music", GLib.UserDirectory.DIRECTORY_MUSIC),
-         ("Vidéos", "folder-videos", GLib.UserDirectory.DIRECTORY_VIDEOS)]
+GENRES = {"image": "png jpg jpeg gif webp bmp svg tif tiff heic", "texte": "txt md log ini conf csv json xml",
+          "pdf": "pdf", "audio": "mp3 flac ogg wav m4a opus aac", "video": "mp4 mkv webm mov avi m4v",
+          "archive": "zip tar gz tgz bz2 xz zst 7z rar"}
+GENRE_DE = {ext: genre for genre, liste in GENRES.items() for ext in liste.split()}
+SPECIAUX = {"desktop": GLib.UserDirectory.DIRECTORY_DESKTOP, "documents": GLib.UserDirectory.DIRECTORY_DOCUMENTS,
+            "download": GLib.UserDirectory.DIRECTORY_DOWNLOAD, "pictures": GLib.UserDirectory.DIRECTORY_PICTURES,
+            "music": GLib.UserDirectory.DIRECTORY_MUSIC, "videos": GLib.UserDirectory.DIRECTORY_VIDEOS}
+VUES = ("icones", "liste", "colonnes", "galerie")
 
 
-def taille_lisible(octets):
-    for unite in ("o", "Ko", "Mo", "Go", "To"):
-        if octets < 1000 or unite == "To":
-            return f"{octets:.0f} {unite}" if unite == "o" else f"{octets:.1f} {unite}".replace(".", ",")
+# -- fichiers ---------------------------------------------------------------
+
+def taille_lisible(octets, langue="en"):
+    francais = langue == "fr"
+    for unite in (("o", "Ko", "Mo", "Go", "To") if francais else ("B", "KB", "MB", "GB", "TB")):
+        if octets < 1000 or unite[0] == "T":
+            rendu = f"{octets:.0f} {unite}" if len(unite) == 1 else f"{octets:.1f} {unite}"
+            return rendu.replace(".", ",") if langue in ("fr", "de", "es", "it", "pt", "sv", "ru") else rendu
         octets /= 1000
 
 
 def nom_libre(destination, nom):
-    """Évite d'écraser un fichier existant : « nom (copie 2).ext »."""
+    """Évite d'écraser un fichier existant : « nom (2).ext »."""
     candidat = destination / nom
     base, ext = os.path.splitext(nom)
-    n = 1
+    n = 2
     while candidat.exists() or candidat.is_symlink():
-        candidat = destination / ((f"{base} (copie)" if n == 1 else f"{base} (copie {n})") + ext)
+        candidat = destination / f"{base} ({n}){ext}"
         n += 1
     return candidat
 
 
-def copier(source, destination, deplacer):
+def copier(source, destination, deplacer, avance=None):
+    """Copie ou déplace sans rien écraser ; « avance(octets) » suit la progression."""
     cible = nom_libre(destination, source.name)
+    dossier = source.is_dir() and not source.is_symlink()
+    if dossier and destination.resolve().is_relative_to(source.resolve()):
+        raise OSError(traductions.textes()["dans_lui_meme"])
+
+    def un(a, b, **_):
+        shutil.copy2(a, b, follow_symlinks=False)
+        if avance:
+            avance(os.lstat(a).st_size)
+        return b
     if deplacer:
-        shutil.move(str(source), str(cible))
-    elif source.is_dir() and not source.is_symlink():
-        if cible.resolve().is_relative_to(source.resolve()):
-            raise OSError("Impossible de copier un dossier dans lui-même.")
-        shutil.copytree(source, cible, symlinks=True)
+        shutil.move(str(source), str(cible), copy_function=un)
+    elif dossier:
+        shutil.copytree(source, cible, symlinks=True, copy_function=un)
     else:
-        shutil.copy2(source, cible, follow_symlinks=False)
+        un(source, cible)
     return cible
 
 
-def lister(dossier, caches):
-    """Dossiers d'abord, puis ordre alphabétique sans tenir compte des accents ni de la casse."""
-    lignes = []
-    with os.scandir(dossier) as entrees:
-        for e in entrees:
-            if e.name.startswith(".") and not caches:
-                continue
+def poids(chemin):
+    """Taille d'un fichier ou d'un dossier entier."""
+    chemin = Path(chemin)
+    try:
+        if chemin.is_symlink() or not chemin.is_dir():
+            return chemin.lstat().st_size
+    except OSError:
+        return 0
+    total = 0
+    for racine, _dossiers, fichiers in os.walk(chemin):
+        for nom in fichiers:
             try:
-                est_dossier = e.is_dir()
-                st = e.stat()
+                total += os.lstat(os.path.join(racine, nom)).st_size
             except OSError:
-                est_dossier, st = False, None
-            lignes.append((e.name, e.path, est_dossier, -1 if est_dossier or st is None else st.st_size,
-                           st.st_mtime if st else 0))
-    lignes.sort(key=lambda l: (not l[2], l[0].casefold()))
-    return lignes
+                pass
+    return total
 
+
+class Element:
+    def __init__(self, nom, chemin, est_dossier=False, taille=-1, date=0, lieu="", app=None):
+        self.nom, self.chemin, self.dossier = nom, chemin, est_dossier
+        self.taille, self.date, self.lieu, self.app = taille, date, lieu, app
+
+    @property
+    def extension(self):
+        return "" if self.dossier else os.path.splitext(self.nom)[1][1:].lower()
+
+    @property
+    def genre(self):
+        if self.app:
+            return "application"
+        return "dossier" if self.dossier else GENRE_DE.get(self.extension, "fichier")
+
+
+def element(chemin, lieu=""):
+    try:
+        st = os.stat(chemin)
+    except OSError:
+        st = None
+    est_dossier = os.path.isdir(chemin)
+    return Element(os.path.basename(chemin) or chemin, str(chemin), est_dossier,
+                   -1 if est_dossier or st is None else st.st_size, st.st_mtime if st else 0, lieu)
+
+
+def trier(elements, critere="nom", dossiers_dabord=True):
+    cles = {"nom": lambda e: e.nom.casefold(), "genre": lambda e: (e.genre, e.extension, e.nom.casefold()),
+            "modifie": lambda e: -e.date, "taille": lambda e: (-e.taille, e.nom.casefold())}
+    elements.sort(key=cles[critere])
+    if dossiers_dabord:
+        elements.sort(key=lambda e: not e.dossier)
+    return elements
+
+
+def lister(dossier, caches, critere="nom", dossiers_dabord=True):
+    with os.scandir(dossier) as entrees:
+        noms = [e.path for e in entrees if caches or not e.name.startswith(".")]
+    return trier([element(c) for c in noms], critere, dossiers_dabord)
+
+
+def chercher(racine, mot, limite=500, continuer=lambda: True):
+    """Fichiers et dossiers (non cachés) dont le nom contient « mot »."""
+    mot, trouves = mot.casefold(), []
+    for ici, dossiers, fichiers in os.walk(racine):
+        if not continuer() or len(trouves) >= limite:
+            break
+        dossiers[:] = sorted(d for d in dossiers if not d.startswith(".") and
+                             os.path.join(ici, d) not in ("/proc", "/sys", "/dev", "/run"))
+        for nom in dossiers + sorted(fichiers):
+            if not nom.startswith(".") and mot in nom.casefold():
+                trouves.append(element(os.path.join(ici, nom), ici))
+    return trouves[:limite]
+
+
+def special(cle):
+    chemin = GLib.get_user_special_dir(SPECIAUX[cle])
+    return Path(chemin) if chemin and Path(chemin) != Path.home() else None
+
+
+def lire_couleurs():
+    """Couleurs du thème, écrites par pontis-style."""
+    style = CONFIG / "pulsar.css"
+    trouvees = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9a-fA-F]{6})", style.read_text())) if style.exists() else {}
+    return {"panel": "#1d1d1e", "ink": "#ffffff", "accent": "#2ec4b6", **trouvees}
+
+
+# -- mouvements -------------------------------------------------------------
+
+def borne(v, a=0.0, b=1.0):
+    return max(a, min(b, v))
+
+
+def melange(a, b, p):
+    return a + (b - a) * borne(p)
+
+
+def elan(a, b, p, rebond=.35):
+    """Arrive avec un très léger dépassement."""
+    u = borne(p) - 1
+    return a + (b - a) * (1 + (rebond + 1) * u ** 3 + rebond * u ** 2)
+
+
+def maintenant():
+    return GLib.get_monotonic_time() / 1e6
+
+
+# -- contenu ----------------------------------------------------------------
+
+class Toile(Gtk.DrawingArea):
+    """Dessine le contenu et gère la souris : clic, rectangle de sélection, début de glisser."""
+
+    def __init__(self, fen):
+        super().__init__(can_focus=True)
+        self.fen = fen
+        self.zones = {}          # chemin -> (x, y, l, h) cliquable
+        self.places = {}         # chemin -> (cx, cy) du centre de l'icône
+        self.seconds = []        # deuxième colonne de la vue « colonnes »
+        self.anciennes, self.glissement = {}, 0      # positions d'avant, pour faire glisser
+        self.presse = self.rect = None
+        self.survol = None       # dossier visé pendant un glisser
+        self.vignettes, self.a_charger = {}, []
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.connect("size-allocate", lambda *_: self.disposer())
+        self.connect("draw", self.dessiner)
+        self.connect("button-press-event", self.appui)
+        self.connect("motion-notify-event", self.mouvement)
+        self.connect("button-release-event", self.relache)
+
+    # - disposition
+    def largeur_hauteur(self):
+        parent = self.get_parent()
+        return self.get_allocated_width(), parent.get_allocated_height() if parent else self.get_allocated_height()
+
+    def disposer(self):
+        fen, (l, h) = self.fen, self.largeur_hauteur()
+        self.zones, self.places, self.seconds = {}, {}, []
+        bas = h
+        if fen.vue == "icones":
+            colonnes = max(1, (l - 24) // 150)
+            pas = (l - 24) / colonnes
+            for i, e in enumerate(fen.elements):
+                x, y = 12 + pas * (i % colonnes), 8 + 138 * (i // colonnes)
+                cx = x + pas / 2
+                self.places[e.chemin] = (cx, y + 51)
+                self.zones[e.chemin] = (cx - 52, y + 6, 104, 120)
+            bas = 8 + 138 * math.ceil(len(fen.elements) / colonnes) + 12
+        elif fen.vue == "liste":
+            for i, e in enumerate(fen.elements):
+                y = 32 + 31 * i
+                self.places[e.chemin] = (26, y + 15)
+                self.zones[e.chemin] = (6, y, l - 18, 30)
+            bas = 32 + 31 * len(fen.elements) + 40
+        elif fen.vue == "colonnes":
+            large = max(170, min(230, l // 3))
+            choisi = fen.seul()
+            if choisi and choisi.dossier and fen.lieu != "apps":
+                try:
+                    self.seconds = lister(choisi.chemin, fen.caches, fen.critere, fen.dossiers_dabord)
+                except OSError:
+                    pass
+            for colonne, liste in enumerate((fen.elements, self.seconds)):
+                for i, e in enumerate(liste):
+                    x, y = 6 + large * colonne, 6 + 31 * i
+                    self.places[e.chemin] = (x + 20, y + 15)
+                    self.zones[e.chemin] = (x, y, large - 12, 30)
+            self.large = large
+            bas = 6 + 31 * max(len(fen.elements), len(self.seconds)) + 12
+        else:
+            x = 12
+            for e in fen.elements:
+                self.places[e.chemin] = (x + 38, h - 46)
+                self.zones[e.chemin] = (x, h - 84, 76, 76)
+                x += 82
+            if fen.elements and fen.seul():          # garde la vignette choisie visible
+                cx = self.places[fen.seul().chemin][0]
+                if cx > l - 50:
+                    decale = cx - (l - 50)
+                    self.places = {c: (p[0] - decale, p[1]) for c, p in self.places.items()}
+                    self.zones = {c: (z[0] - decale, z[1], z[2], z[3]) for c, z in self.zones.items()}
+        voulue = int(bas) if bas > h else -1
+        if self.get_size_request()[1] != voulue:
+            GLib.idle_add(lambda: self.set_size_request(-1, voulue))
+        self.queue_draw()
+
+    def memoriser(self):
+        self.anciennes = dict(self.places)
+
+    def faire_glisser(self):
+        """Les fichiers restants rejoignent leur nouvelle place."""
+        self.glissement = maintenant()
+        self.fen.lancer_animation(.45)
+
+    # - icônes
+    def vignette(self, e):
+        cle = (e.chemin, e.date)
+        if cle not in self.vignettes:
+            self.vignettes[cle] = None
+            self.a_charger.append(e)
+            if len(self.a_charger) == 1:
+                GLib.idle_add(self.charger)
+        return self.vignettes[cle]
+
+    def charger(self):
+        if not self.a_charger:
+            return False
+        e = self.a_charger.pop(0)
+        self.vignettes[(e.chemin, e.date)] = dessin.miniature(e.chemin, 76, 62, self.get_scale_factor())
+        self.queue_draw()
+        return bool(self.a_charger)
+
+    def image(self, e):
+        """Icône d'un élément, à sa taille normale (86 × 76 au plus)."""
+        fen, echelle = self.fen, self.get_scale_factor()
+        if e.app:
+            return fen.icone_app(e.app, echelle)
+        if e.dossier:
+            return dessin.dossier(fen.couleurs["accent"], fen.embleme(e.chemin), echelle)
+        if e.genre == "image" and not e.chemin.startswith("trash:"):
+            v = self.vignette(e)
+            if v:
+                return v
+        ext = e.extension[:4].upper()
+        couleur = {"pdf": "#e5484d", "audio": fen.couleurs["accent"], "archive": "#c98a2b",
+                   "video": "#7c5cd6", "image": "#3a9bd5"}.get(e.genre, "#8e8e93")
+        motif = {"audio": "note", "archive": "zip", "video": "", "image": ""}.get(e.genre, "lignes")
+        return dessin.page(ext, couleur, motif, echelle)
+
+    def position(self, chemin):
+        x, y = self.places[chemin]
+        if self.glissement and chemin in self.anciennes:
+            p = (maintenant() - self.glissement) / .4
+            if p < 1:
+                ax, ay = self.anciennes[chemin]
+                return elan(ax, x, p), elan(ay, y, p)
+        return x, y
+
+    # - dessin
+    def dessiner(self, _w, cr):
+        fen, (l, h) = self.fen, self.largeur_hauteur()
+        encre, accent = fen.couleurs["ink"], fen.couleurs["accent"]
+        if not fen.elements:
+            dessin.texte(cr, fen.t["aucun_resultat" if fen.lieu == "recherche" else "vide"],
+                         0, h / 2 - 30, l, encre, 15, .45, alignement="centre")
+        getattr(self, "dessiner_" + fen.vue)(cr, l, h, encre, accent)
+        if self.rect:
+            x, y, rl, rh = self.rect
+            dessin.plein(cr, accent, x, y, rl, rh, 16, .16)
+            cr.set_source_rgb(*dessin.rvb(accent))
+            cr.set_line_width(1.5)
+            dessin.rectangle(cr, x, y, rl, rh, 16)
+            cr.stroke()
+
+    def attenue(self, e):
+        g = self.fen.glisse
+        return .28 if g and e.chemin in g["chemins"] else (.45 if e.nom.startswith(".") else 1)
+
+    def dessiner_icones(self, cr, l, h, encre, accent):
+        fen = self.fen
+        sombre_accent = "#06201d" if dessin.teinte_dossier(accent) else encre
+        for e in fen.elements:
+            cx, cy = self.position(e.chemin)
+            choisi, alpha = e.chemin in fen.choix, self.attenue(e)
+            gros = 1 + fen.gonflement(e.chemin)
+            if choisi:
+                dessin.plein(cr, encre, cx - 46, cy - 43, 92, 86, 12, .09 * alpha)
+            if gros > 1.01:
+                dessin.plein(cr, accent, cx - 46 * gros, cy - 43 * gros, 92 * gros, 86 * gros, 14, .22)
+            dessin.peindre(cr, self.image(e), cx, cy, gros, alpha, ombre=1)
+            mise = 104 if not choisi else 132
+            if choisi:
+                largeur, hauteur = dessin.texte(cr, e.nom, -2000, -2000, mise, encre)
+                dessin.plein(cr, accent, cx - largeur / 2 - 8, cy + 46, largeur + 16, hauteur + 4, 6, alpha)
+            dessin.texte(cr, e.nom, cx - mise / 2, cy + 48, mise, sombre_accent if choisi else encre,
+                         alpha=alpha, alignement="centre", lignes=1 if choisi else 2)
+
+    def ligne_liste(self, cr, e, x, y, largeur, encre, fort, nom_large):
+        choisi, alpha = e.chemin in self.fen.choix, self.attenue(e)
+        if choisi:
+            dessin.plein(cr, dessin.nuance(fort, -.45), x, y, largeur, 30, 8, alpha)
+        elif self.fen.gonflement(e.chemin) > .01:
+            dessin.plein(cr, fort, x, y, largeur, 30, 8, .25)
+        couleur = "#ffffff" if choisi else encre
+        image = self.image(e)
+        ex = image.get_device_scale()[0]
+        dessin.peindre(cr, image, x + 20, y + 15, 24 / max(image.get_width() / ex, image.get_height() / ex), alpha)
+        dessin.texte(cr, e.nom, x + 40, y + 6, nom_large, couleur, alpha=alpha)
+        return couleur, alpha
+
+    def dessiner_liste(self, cr, l, h, encre, accent):
+        fen = self.fen
+        genre = 130 if l > 620 else 0
+        droite = l - 14
+        x_genre = droite - genre
+        x_taille = x_genre - 88
+        x_date = x_taille - 160
+        entete = [(46, "nom"), (x_date, "emplacement" if fen.lieu in ("recherche", "recents") else "modifie"),
+                  (x_taille, "taille")] + ([(x_genre, "genre")] if genre else [])
+        for x, cle in entete:
+            dessin.texte(cr, fen.t[cle], x, 8, 150, encre, 12, .55, gras=True)
+        for i, e in enumerate(fen.elements):
+            _, y = self.position(e.chemin)
+            y -= 15
+            if i % 2:
+                dessin.plein(cr, encre, 6, y, l - 18, 30, 8, .035)
+            couleur, alpha = self.ligne_liste(cr, e, 6, y, l - 18, encre, accent, x_date - 54)
+            date = e.lieu.replace(str(Path.home()), fen.t["accueil"]) if fen.lieu in ("recherche", "recents") else fen.date(e)
+            dessin.texte(cr, date, x_date, y + 7, 150, couleur, 12.5, .65 * alpha)
+            dessin.texte(cr, fen.taille(e), x_taille, y + 7, 82, couleur, 12.5, .65 * alpha)
+            if genre:
+                dessin.texte(cr, fen.genre(e), x_genre, y + 7, genre - 6, couleur, 12.5, .65 * alpha)
+
+    def dessiner_colonnes(self, cr, l, h, encre, accent):
+        fen, large = self.fen, self.large
+        haut = max(h, self.get_allocated_height())
+        for colonne, liste in enumerate((fen.elements, self.seconds)):
+            for e in liste:
+                x, y = self.zones[e.chemin][:2]
+                _, cy = self.position(e.chemin)
+                self.ligne_liste(cr, e, x, cy - 15, large - 12, encre, accent, large - 76)
+                if e.dossier and e.chemin not in fen.choix:
+                    dessin.peindre(cr, dessin.symbole("chevron_right", encre, 11, self.get_scale_factor()),
+                                   x + large - 24, cy, alpha=.45)
+            if colonne == 0 or self.seconds:
+                dessin.plein(cr, encre, large * (colonne + 1), 0, 1, haut, 0, .1)
+        choisi = fen.seul()
+        if choisi and not (choisi.dossier and self.seconds):
+            x = large * (2 if choisi.dossier else 1)
+            self.apercu(cr, choisi, x + (l - x) / 2, 26, min(220, l - x - 30), min(230, h - 130), encre)
+
+    def apercu(self, cr, e, cx, y, largeur, hauteur, encre):
+        if largeur < 60 or hauteur < 60:
+            return
+        image = None
+        if e.genre == "image" and not e.chemin.startswith("trash:"):
+            cle = (e.chemin, "grand", int(largeur), int(hauteur))
+            if cle not in self.vignettes:
+                self.vignettes[cle] = dessin.miniature(e.chemin, int(largeur), int(hauteur), self.get_scale_factor())
+            image = self.vignettes[cle]
+        if image:
+            dessin.peindre(cr, image, cx, y + hauteur / 2, ombre=1)
+        else:
+            dessin.peindre(cr, self.image(e), cx, y + hauteur / 2, min(2, hauteur / 90), ombre=1)
+        dessin.texte(cr, e.nom, cx - largeur / 2, y + hauteur + 14, largeur, encre, 15, gras=True, alignement="centre")
+        detail = self.fen.genre(e) + ("" if e.dossier else " · " + self.fen.taille(e))
+        dessin.texte(cr, detail, cx - largeur / 2, y + hauteur + 38, largeur, encre, 12.5, .6, alignement="centre")
+        dessin.texte(cr, self.fen.date(e), cx - largeur / 2, y + hauteur + 56, largeur, encre, 12.5, .6,
+                     alignement="centre")
+
+    def dessiner_galerie(self, cr, l, h, encre, accent):
+        fen = self.fen
+        choisi = fen.seul() or (fen.elements[0] if fen.elements else None)
+        if choisi:
+            self.apercu(cr, choisi, l / 2, 14, min(560, l - 60), h - 190, encre)
+        for e in fen.elements:
+            cx, cy = self.position(e.chemin)
+            alpha = self.attenue(e)
+            if e.chemin in fen.choix or e is choisi:
+                dessin.plein(cr, accent, cx - 38, cy - 38, 76, 76, 12, .28)
+            image = self.image(e)
+            ex = image.get_device_scale()[0]
+            taille = min(1, 64 / max(image.get_width() / ex, image.get_height() / ex))
+            dessin.peindre(cr, image, cx, cy, taille * (1 + fen.gonflement(e.chemin)), alpha)
+
+    # - souris
+    def sous(self, x, y):
+        for chemin, (zx, zy, zl, zh) in self.zones.items():
+            if zx <= x <= zx + zl and zy <= y <= zy + zh:
+                return chemin
+
+    def appui(self, _w, ev):
+        fen = self.fen
+        self.grab_focus()
+        chemin = self.sous(ev.x, ev.y)
+        ctrl = bool(ev.state & Gdk.ModifierType.CONTROL_MASK)
+        maj = bool(ev.state & Gdk.ModifierType.SHIFT_MASK)
+        if chemin and any(e.chemin == chemin for e in self.seconds):      # deuxième colonne
+            fen.aller(fen.seul().chemin)
+            fen.choisir([chemin])
+            return True
+        if ev.button == 3:
+            if chemin and chemin not in fen.choix:
+                fen.choisir([chemin])
+            elif not chemin:
+                fen.choisir([])
+            fen.menu_contexte(ev)
+            return True
+        if ev.button != 1:
+            return False
+        if ev.type == Gdk.EventType._2BUTTON_PRESS:
+            if chemin:
+                self.presse = None
+                fen.activer(chemin)
+            return True
+        if ev.type != Gdk.EventType.BUTTON_PRESS:
+            return True
+        if chemin:
+            if maj and fen.ancre:
+                fen.etendre(chemin)
+            elif ctrl:
+                fen.choisir(fen.choix ^ {chemin}, chemin)
+            elif chemin not in fen.choix:
+                fen.choisir([chemin])
+            self.presse = ("element", ev.x, ev.y, chemin, ctrl or maj)
+        else:
+            if not ctrl:
+                fen.choisir([])
+            self.presse = ("vide", ev.x, ev.y, set(fen.choix), False)
+        return True
+
+    def mouvement(self, _w, ev):
+        fen = self.fen
+        if fen.glisse:
+            fen.glisser(*self.translate_coordinates(fen.calque_total, ev.x, ev.y), ev.state)
+            return True
+        if not self.presse:
+            return False
+        genre, x, y, valeur, _ = self.presse
+        if genre == "vide":
+            if fen.vue == "galerie":
+                return False
+            self.rect = (min(x, ev.x), min(y, ev.y), abs(ev.x - x), abs(ev.y - y))
+            rx, ry, rl, rh = self.rect
+            pris = {c for c, (zx, zy, zl, zh) in self.zones.items()
+                    if zx < rx + rl and rx < zx + zl and zy < ry + rh and ry < zy + zh
+                    and any(e.chemin == c for e in fen.elements)}
+            fen.choisir(valeur | pris)
+        elif math.hypot(ev.x - x, ev.y - y) > 8 and fen.peut_glisser():
+            fen.commencer_glisser(*self.translate_coordinates(fen.calque_total, x, y))
+            fen.glisser(*self.translate_coordinates(fen.calque_total, ev.x, ev.y), ev.state)
+            self.presse = None
+        return True
+
+    def relache(self, _w, ev):
+        fen = self.fen
+        if fen.glisse:
+            fen.lacher(*self.translate_coordinates(fen.calque_total, ev.x, ev.y), ev.state)
+        elif self.presse and self.presse[0] == "element" and not self.presse[4]:
+            fen.choisir([self.presse[3]])          # simple clic sur une sélection multiple
+        self.presse = self.rect = None
+        self.queue_draw()
+        return True
+
+
+# -- fenêtre ----------------------------------------------------------------
 
 class Fichiers(Gtk.ApplicationWindow):
-    presse = None  # (déplacer?, [chemins]) partagé entre les fenêtres
+    presse = None      # (déplacer ?, [chemins]) partagé entre les fenêtres
 
-    def __init__(self, app, dossier):
-        super().__init__(application=app, title="Fichiers", default_width=1000, default_height=640)
+    def __init__(self, app, dossier, synchrone=False):
+        super().__init__(application=app, default_width=1080, default_height=640)
         self.set_name("fichiers")
+        self.t, self.langue = traductions.textes(), traductions.langue()
+        self.set_title(self.t["fichiers"])
+        self.couleurs = lire_couleurs()
+        self.synchrone = synchrone          # pour les tests : ni fil ni animation
+        self.animer = not synchrone and Gtk.Settings.get_default().get_property("gtk-enable-animations")
         self.historique, self.position, self.caches = [], -1, False
-        self.store = Gtk.ListStore(str, str, Gio.Icon, bool, int, float)
+        self.lieu, self.dossier = "dossier", Path.home()
+        self.elements, self.choix, self.ancre = [], set(), None
+        self.vue, self.critere, self.dossiers_dabord = "icones", "nom", True
+        self.glisse, self.fin_animation, self.minuterie = None, 0, None
+        self.rebonds, self.generation = {}, 0
+        self.icones_apps = {}
 
-        self.arriere = self.bouton("go-previous-symbolic", "Précédent", lambda *_: self.aller_historique(-1))
-        self.avant = self.bouton("go-next-symbolic", "Suivant", lambda *_: self.aller_historique(1))
-        self.haut = self.bouton("go-up-symbolic", "Dossier parent", lambda *_: self.monter())
-        self.adresse = Gtk.Entry(hexpand=True)
-        self.adresse.connect("activate", lambda e: self.ouvrir_adresse(e.get_text()))
-        self.grille = self.bouton("view-grid-symbolic", "Alterner icônes et liste", lambda *_: self.alterner())
-        entete = Gtk.HeaderBar(show_close_button=True)
-        entete.set_custom_title(Gtk.Box())
-        for b in (self.arriere, self.avant, self.haut):
-            entete.pack_start(b)
-        entete.pack_end(self.grille)
-        self.set_titlebar(entete)
+        visuel = self.get_screen().get_rgba_visual()
+        if visuel:
+            self.set_visual(visuel)
+        self.set_titlebar(Gtk.Box(no_show_all=True))     # pas de barre de titre : la barre d'outils suffit
 
-        self.liste = Gtk.TreeView(model=self.store, headers_visible=True)
-        colonne = Gtk.TreeViewColumn("Nom"); colonne.set_expand(True); colonne.set_sort_column_id(NOM)
-        icone, texte = Gtk.CellRendererPixbuf(), Gtk.CellRendererText(ellipsize=3)
-        colonne.pack_start(icone, False); colonne.pack_start(texte, True)
-        colonne.add_attribute(icone, "gicon", ICONE); colonne.add_attribute(texte, "text", NOM)
-        self.liste.append_column(colonne)
-        t = Gtk.CellRendererText(xalign=1)
-        c = Gtk.TreeViewColumn("Taille", t); c.set_cell_data_func(
-            t, lambda _c, r, m, i, _d: r.set_property("text", "" if m[i][TAILLE] < 0 else taille_lisible(m[i][TAILLE])))
-        self.liste.append_column(c)
-        t = Gtk.CellRendererText()
-        c = Gtk.TreeViewColumn("Modifié", t); c.set_cell_data_func(
-            t, lambda _c, r, m, i, _d: r.set_property(
-                "text", GLib.DateTime.new_from_unix_local(int(m[i][DATE])).format("%d/%m/%Y %H:%M")))
-        self.liste.append_column(c)
-        self.liste.get_selection().set_mode(Gtk.SelectionMode.MULTIPLE)
-        self.liste.connect("row-activated", lambda v, p, c: self.activer(p))
-        self.liste.connect("button-press-event", self.clic, self.liste)
+        self.total = Gtk.Overlay()
+        self.add(self.total)
+        fond = Gtk.Box()
+        self.total.add(fond)
+        self.barre = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.barre.set_size_request(212, -1)
+        self.barre.get_style_context().add_class("barre")
+        fond.pack_start(self.barre, False, False, 0)
+        droite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        fond.pack_start(droite, True, True, 0)
+        droite.pack_start(self.barre_outils(), False, False, 0)
+        self.portee = self.puces()
+        droite.pack_start(self.portee, False, False, 0)
+        self.toile = Toile(self)
+        defilement = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        defilement.add(self.toile)
+        droite.pack_start(defilement, True, True, 0)
 
-        self.icones = Gtk.IconView(model=self.store, item_width=104, selection_mode=Gtk.SelectionMode.MULTIPLE,
-                                   pixbuf_column=-1, margin=8)
-        r = Gtk.CellRendererPixbuf(stock_size=6, xalign=.5)
-        self.icones.pack_start(r, False); self.icones.add_attribute(r, "gicon", ICONE)
-        r = Gtk.CellRendererText(xalign=.5, alignment=2, wrap_mode=2, wrap_width=96)
-        self.icones.pack_start(r, False); self.icones.add_attribute(r, "text", NOM)
-        self.icones.connect("item-activated", lambda v, p: self.activer(p))
-        self.icones.connect("button-press-event", self.clic, self.icones)
+        self.calque_total = Gtk.DrawingArea()      # fichiers qui suivent la souris
+        self.total.add_overlay(self.calque_total)
+        self.total.set_overlay_pass_through(self.calque_total, True)
+        self.calque_total.connect("draw", self.dessiner_calque)
 
-        self.pile = Gtk.Stack()
-        for vue, nom in ((self.icones, "icones"), (self.liste, "liste")):
-            fenetre = Gtk.ScrolledWindow(); fenetre.add(vue); self.pile.add_named(fenetre, nom)
-        self.pile.set_visible_child_name("icones")
-
-        self.lateral = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
-        self.lateral.get_style_context().add_class("lateral")
-        for nom, icone_nom, repertoire in LIEUX:
-            chemin = Path.home() if repertoire is None else GLib.get_user_special_dir(repertoire)
-            if chemin and Path(chemin).is_dir():
-                self.ajouter_lieu(nom, icone_nom, Path(chemin))
-        partage = Path.home() / "Pontis-Partage"
-        if partage.is_dir():
-            self.ajouter_lieu("Pontis-Partage", "folder-publicshare", partage)
-        self.ajouter_lieu("Corbeille", "user-trash", None)
-        self.lateral.connect("row-activated", lambda l, r: self.aller(r.chemin) if r.chemin else self.corbeille())
-
-        self.etat = Gtk.Label(xalign=0, margin=6)
-        corps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        corps.pack_start(self.adresse, False, False, 8)
-        corps.pack_start(self.pile, True, True, 0)
-        corps.pack_start(self.etat, False, False, 0)
-        boite = Gtk.Box(); boite.pack_start(self.lateral, False, False, 0); boite.pack_start(corps, True, True, 0)
-        corps.set_margin_start(8); corps.set_margin_end(8)
-        self.add(boite)
-        self.menu_clic = None
+        self.volumes = Gio.VolumeMonitor.get()
+        for signal in ("mount-added", "mount-removed"):
+            self.volumes.connect(signal, lambda *_: self.remplir_barre())
+        self.remplir_barre()
         self.connect("key-press-event", self.touche)
+        self.connect("delete-event", lambda *_: self.arreter())
         self.aller(dossier)
         self.show_all()
+        self.portee.hide()
+        self.toile.grab_focus()
+
+    def arreter(self):
+        if self.minuterie:
+            GLib.source_remove(self.minuterie)
+            self.minuterie = None
+        return False
 
     # -- construction
-    def bouton(self, icone, aide, action):
-        b = Gtk.Button.new_from_icon_name(icone, Gtk.IconSize.BUTTON)
-        b.set_tooltip_text(aide); b.connect("clicked", action)
+    def bouton(self, icone, aide, action, taille=17):
+        b = Gtk.Button(tooltip_text=self.t.get(aide, aide), can_focus=False)
+        b.add(Gtk.Image.new_from_surface(
+            dessin.symbole(icone, self.couleurs["ink"], taille, self.get_scale_factor())))
+        if action:
+            b.connect("clicked", action)
         return b
 
-    def ajouter_lieu(self, nom, icone, chemin):
-        ligne = Gtk.ListBoxRow(); ligne.chemin = chemin
-        boite = Gtk.Box(spacing=10, margin=8)
-        boite.pack_start(Gtk.Image.new_from_icon_name(icone + "-symbolic", Gtk.IconSize.MENU), False, False, 0)
-        boite.pack_start(Gtk.Label(label=nom, xalign=0), True, True, 0)
-        ligne.add(boite); self.lateral.add(ligne)
+    def groupe(self, *boutons):
+        boite = Gtk.Box(spacing=2, valign=Gtk.Align.CENTER)
+        boite.get_style_context().add_class("groupe")
+        for b in boutons:
+            boite.pack_start(b, False, False, 0)
+        return boite
+
+    def barre_outils(self):
+        zone = Gtk.EventBox(visible_window=False)
+        zone.connect("button-press-event", self.deplacer_fenetre)
+        barre = Gtk.Box(spacing=10)
+        barre.get_style_context().add_class("outils")
+        zone.add(barre)
+        self.arriere = self.bouton("chevron_left", "precedent", lambda *_: self.aller_historique(-1))
+        self.avant = self.bouton("chevron_right", "suivant", lambda *_: self.aller_historique(1))
+        barre.pack_start(self.groupe(self.arriere, self.avant), False, False, 0)
+        self.titre = Gtk.Label(xalign=0, ellipsize=3)
+        self.titre.get_style_context().add_class("titre")
+        barre.pack_start(self.titre, True, True, 4)
+        self.boutons_vue = {}
+        for vue, icone in zip(VUES, ("square_grid_2x2", "list_bullet", "rectangle_split_3x1", "slideshow")):
+            self.boutons_vue[vue] = self.bouton(icone, "vue_" + vue, lambda _b, v=vue: self.changer_vue(v))
+        barre.pack_start(self.groupe(*self.boutons_vue.values()), False, False, 0)
+        barre.pack_start(self.groupe(self.bouton("square_grid_3x2", "trier_par", self.menu_tri)), False, False, 0)
+        barre.pack_start(self.groupe(self.bouton("square_arrow_up", "partager", self.menu_partage),
+                                     self.bouton("ellipsis", "plus", self.menu_plus)), False, False, 0)
+        self.champ = Gtk.SearchEntry(placeholder_text=self.t["rechercher"], width_chars=16, no_show_all=True)
+        self.champ.connect("search-changed", lambda *_: self.rechercher())
+        barre.pack_start(self.champ, False, False, 0)
+        self.loupe = self.groupe(self.bouton("search", "rechercher", lambda *_: self.ouvrir_recherche()))
+        barre.pack_start(self.loupe, False, False, 0)
+        barre.pack_start(self.groupe(self.bouton("xmark", "fermer", lambda *_: self.close())), False, False, 0)
+        return zone
+
+    def puces(self):
+        boite = Gtk.Box(spacing=6, no_show_all=True)
+        boite.get_style_context().add_class("puces")
+        self.tout_disque = False
+        self.puces_portee = []
+        for i, cle in enumerate(("ce_dossier", "tout_disque")):
+            b = Gtk.Button(label=self.t[cle], can_focus=False, visible=True)
+            b.connect("clicked", lambda _b, v=bool(i): self.changer_portee(v))
+            boite.pack_start(b, False, False, 0)
+            self.puces_portee.append(b)
+        return boite
+
+    def deplacer_fenetre(self, _w, ev):
+        if ev.button != 1:
+            return False
+        if ev.type == Gdk.EventType._2BUTTON_PRESS:
+            self.unmaximize() if self.is_maximized() else self.maximize()
+        else:
+            self.begin_move_drag(ev.button, int(ev.x_root), int(ev.y_root), ev.time)
+        return True
+
+    # -- barre latérale
+    def favoris(self):
+        fichier = CONFIG / "favoris"
+        ajoutes = fichier.read_text().splitlines() if fichier.exists() else []
+        return [Path(c) for c in ajoutes if c and Path(c).is_dir()]
+
+    def ecrire_favoris(self, liste):
+        CONFIG.mkdir(parents=True, exist_ok=True)
+        (CONFIG / "favoris").write_text("".join(f"{c}\n" for c in liste))
+
+    def montages(self):
+        for montage in self.volumes.get_mounts():
+            racine = montage.get_root().get_path()
+            if racine and (montage.can_unmount() or racine.startswith(("/media/", "/run/media/"))):
+                yield montage.get_name(), Path(racine)
+
+    def ajouter_lieu(self, cle, nom, icone):
+        ligne = Gtk.EventBox()
+        boite = Gtk.Box(spacing=10)
+        image = Gtk.Image.new_from_surface(
+            dessin.symbole(icone, self.couleurs["accent"], 17, self.get_scale_factor()))
+        boite.pack_start(image, False, False, 0)
+        boite.pack_start(Gtk.Label(label=nom, xalign=0, ellipsize=3), True, True, 0)
+        dedans = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        boite.set_property("margin", 8)
+        dedans.pack_start(boite, False, False, 0)
+        ligne.add(dedans)
+        ligne.get_style_context().add_class("lieu")
+        ligne.cle, ligne.nom, ligne.dedans = cle, nom, dedans
+        ligne.connect("button-press-event", self.clic_lieu)
+        self.barre.pack_start(ligne, False, False, 1)
+        self.lieux[cle] = ligne
+        return ligne
+
+    def intertitre(self, cle):
+        label = Gtk.Label(label=self.t[cle], xalign=0)
+        label.get_style_context().add_class("intertitre")
+        self.barre.pack_start(label, False, False, 0)
+        return label
+
+    def remplir_barre(self):
+        for enfant in self.barre.get_children():
+            self.barre.remove(enfant)
+        self.lieux = {}
+        self.ajouter_lieu("recents", self.t["recents"], "clock")
+        self.intertitre("favoris")
+        self.ajouter_lieu("apps", self.t["applications"], "square_grid_2x2")
+        for cle, nom, icone in (("download", "telechargements", "arrow_down_circle"),
+                                ("desktop", "bureau", "desktopcomputer"), ("documents", "documents", "doc")):
+            chemin = special(cle)
+            if chemin and chemin.is_dir():
+                self.ajouter_lieu(str(chemin), self.t[nom], icone)
+        for chemin in self.favoris():
+            if str(chemin) not in self.lieux:
+                self.ajouter_lieu(str(chemin), chemin.name, "doc")
+        self.titre_emplacements = self.intertitre("emplacements")
+        self.ajouter_lieu(str(Path.home()), self.t["accueil"], "house")
+        self.ajouter_lieu("/", self.t["disque"], "hard-drive")
+        self.cles_usb = []
+        for nom, racine in self.montages():
+            self.ajouter_lieu(str(racine), nom, "usb")
+            self.cles_usb.append((nom, racine))
+        partage = Path.home() / "Pontis-Partage"
+        if partage.is_dir():
+            self.ajouter_lieu(str(partage), "Pontis-Partage", "square_arrow_up")
+        self.ajouter_lieu("corbeille", self.t["corbeille"], "trash")
+        self.barre.show_all()
+        self.marquer_lieu()
+
+    def marquer_lieu(self):
+        actuel = {"dossier": str(self.dossier), "recherche": None}.get(self.lieu, self.lieu)
+        for cle, ligne in self.lieux.items():
+            contexte = ligne.get_style_context()
+            contexte.add_class("on") if cle == actuel else contexte.remove_class("on")
+
+    def clic_lieu(self, ligne, ev):
+        cle = ligne.cle
+        if ev.button == 3:
+            if cle in [str(c) for c in self.favoris()]:
+                self.montrer_menu([("retirer_favori", lambda: (self.ecrire_favoris(
+                    [c for c in self.favoris() if str(c) != cle]), self.remplir_barre()), "xmark")], ev)
+            return True
+        if cle in ("recents", "apps", "corbeille"):
+            self.aller(None, lieu=cle)
+        else:
+            self.aller(cle)
+        return True
 
     # -- navigation
-    def aller(self, dossier, historiser=True):
-        dossier = Path(dossier).expanduser()
+    def embleme(self, chemin):
+        if not hasattr(self, "_emblemes"):
+            self._emblemes = {str(special(c)): c for c in SPECIAUX if special(c)}
+        return self._emblemes.get(chemin, "")
+
+    def contenu(self, lieu, dossier):
+        if lieu == "dossier":
+            return lister(dossier, self.caches, self.critere, self.dossiers_dabord)
+        if lieu == "recents":
+            trouves = []
+            for info in sorted(Gtk.RecentManager.get_default().get_items(), key=lambda i: -i.get_modified()):
+                chemin = Gio.File.new_for_uri(info.get_uri()).get_path()
+                if chemin and os.path.exists(chemin) and len(trouves) < 100:
+                    trouves.append(element(chemin, os.path.dirname(chemin)))
+            return trouves
+        if lieu == "apps":
+            apps = [Element(a.get_display_name(), "app:" + (a.get_id() or a.get_name()), app=a)
+                    for a in Gio.AppInfo.get_all()
+                    if a.should_show() and (a.get_id() or "").removesuffix(".desktop") not in CACHEES]
+            return trier(apps, "nom", False)
+        corbeille = []
+        attributs = "standard::name,standard::display-name,standard::type,standard::size,time::modified"
+        for info in Gio.File.new_for_uri("trash:///").enumerate_children(attributs, 0, None):
+            est_dossier = info.get_file_type() == Gio.FileType.DIRECTORY
+            corbeille.append(Element(info.get_display_name(), "trash:///" + info.get_name(), est_dossier,
+                                     -1 if est_dossier else info.get_size(),
+                                     info.get_attribute_uint64("time::modified")))
+        return trier(corbeille, self.critere, self.dossiers_dabord)
+
+    def aller(self, dossier, historiser=True, lieu="dossier"):
+        dossier = Path(dossier).expanduser().resolve() if lieu == "dossier" else self.dossier
         try:
-            lignes = lister(dossier, self.caches)
-        except OSError as e:
-            return self.erreur(e.strerror or str(e))
-        self.dossier, self.corbeille_active = dossier.resolve(), False
+            elements = self.contenu(lieu, dossier)
+        except (OSError, GLib.Error) as e:
+            return self.erreur(getattr(e, "strerror", None) or str(e))
+        self.lieu, self.dossier, self.elements = lieu, dossier, elements
+        self.fermer_recherche()
+        self.choix, self.ancre = set(), None
+        self.toile.anciennes = {}
         if historiser:
             del self.historique[self.position + 1:]
-            self.historique.append(self.dossier); self.position = len(self.historique) - 1
-        self.store.clear()
-        for nom, chemin, est_dossier, taille, date in lignes:
-            info = Gio.File.new_for_path(chemin).query_info("standard::icon", 0, None)
-            self.store.append([nom, chemin, info.get_icon(), est_dossier, taille, date])
-        self.adresse.set_text(str(self.dossier)); self.set_title(self.dossier.name or "Fichiers")
+            self.historique.append((lieu, dossier))
+            self.position = len(self.historique) - 1
+        if lieu != "dossier":
+            titre = self.t[{"recents": "recents", "apps": "applications", "corbeille": "corbeille"}[lieu]]
+            if lieu == "recents":
+                self.changer_vue("liste")
+        else:
+            titre = {str(Path.home()): self.t["accueil"], "/": self.t["disque"]}.get(str(dossier), dossier.name)
+        self.titre.set_text(titre)
+        self.set_title(titre)
         self.arriere.set_sensitive(self.position > 0)
         self.avant.set_sensitive(self.position < len(self.historique) - 1)
-        self.haut.set_sensitive(self.dossier.parent != self.dossier)
-        n = len(lignes)
-        self.etat.set_text(f"{n} élément" + ("s" if n > 1 else ""))
+        self.marquer_lieu()
+        self.changer_vue(self.vue)
+
+    def recharger(self, anime=False):
+        if self.lieu == "recherche":
+            return self.rechercher()
+        self.toile.memoriser()
+        try:
+            self.elements = self.contenu(self.lieu, self.dossier)
+        except (OSError, GLib.Error):
+            return self.aller(Path.home())
+        self.choix &= {e.chemin for e in self.elements}
+        self.toile.disposer()
+        if anime and self.animer:
+            self.toile.faire_glisser()
 
     def aller_historique(self, sens):
         if 0 <= self.position + sens < len(self.historique):
             self.position += sens
-            self.aller(self.historique[self.position], False)
+            lieu, dossier = self.historique[self.position]
+            self.aller(dossier, False, lieu)
 
     def monter(self):
-        self.aller(self.dossier.parent)
+        if self.lieu == "dossier" and self.dossier.parent != self.dossier:
+            self.aller(self.dossier.parent)
 
-    def ouvrir_adresse(self, texte):
-        chemin = Path(texte).expanduser()
-        if chemin.is_dir():
-            self.aller(chemin)
-        elif chemin.exists():
-            self.ouvrir(chemin)
-        else:
-            self.erreur(f"« {texte} » n’existe pas.")
-            self.adresse.set_text(str(self.dossier))
+    def changer_vue(self, vue):
+        self.vue = vue
+        for nom, b in self.boutons_vue.items():
+            contexte = b.get_style_context()
+            contexte.add_class("on") if nom == vue else contexte.remove_class("on")
+        if vue in ("colonnes", "galerie") and not self.choix and self.elements:
+            self.choisir([self.elements[0].chemin])
+        self.toile.anciennes = {}
+        self.toile.disposer()
 
-    def alterner(self):
-        self.pile.set_visible_child_name("liste" if self.pile.get_visible_child_name() == "icones" else "icones")
+    # -- recherche
+    def ouvrir_recherche(self):
+        self.origine_recherche = (self.lieu, self.dossier)
+        self.loupe.hide()
+        self.champ.show()
+        self.portee.show()
+        self.champ.grab_focus()
+        self.changer_portee(False)
 
-    def corbeille(self):
-        self.corbeille_active = True
-        self.store.clear()
-        fichier = Gio.File.new_for_uri("trash:///")
-        for info in fichier.enumerate_children("standard::name,standard::display-name,standard::icon,standard::type,"
-                                               "standard::size,time::modified", 0, None):
-            est_dossier = info.get_file_type() == Gio.FileType.DIRECTORY
-            self.store.append([info.get_display_name(), "trash:///" + info.get_name(), info.get_icon(), est_dossier,
-                               -1 if est_dossier else info.get_size(), float(info.get_attribute_uint64("time::modified"))])
-        self.adresse.set_text("Corbeille"); self.set_title("Corbeille")
-        self.etat.set_text("Corbeille — clic droit pour restaurer ou vider")
+    def fermer_recherche(self):
+        if not self.champ.get_visible():
+            return
+        self.generation += 1
+        self.champ.hide()
+        self.champ.set_text("")
+        self.portee.hide()
+        self.loupe.show_all()
+        self.toile.grab_focus()
 
-    # -- sélection et actions
-    def vue_active(self):
-        return self.icones if self.pile.get_visible_child_name() == "icones" else self.liste
+    def changer_portee(self, tout):
+        self.tout_disque = tout
+        for i, b in enumerate(self.puces_portee):
+            contexte = b.get_style_context()
+            contexte.add_class("on") if i == tout else contexte.remove_class("on")
+        self.rechercher()
+
+    def rechercher(self):
+        mot = self.champ.get_text().strip()
+        if not self.champ.get_visible() or not mot:
+            return
+        self.generation += 1
+        generation = self.generation
+        racine = "/" if self.tout_disque else self.origine_recherche[1]
+        self.lieu = "recherche"
+        self.titre.set_text(self.t["rechercher"])
+        self.marquer_lieu()
+
+        def fin(trouves):
+            if generation == self.generation:
+                self.elements, self.choix = trouves, set()
+                self.vue = "liste"
+                self.changer_vue("liste")
+        self.tache(lambda: chercher(racine, mot, continuer=lambda: generation == self.generation), fin)
+
+    # -- sélection
+    def choisir(self, chemins, ancre=None):
+        self.choix = set(chemins)
+        self.ancre = ancre or (next(iter(self.choix)) if len(self.choix) == 1 else self.ancre)
+        if self.vue in ("colonnes", "galerie"):
+            self.toile.disposer()
+        self.toile.queue_draw()
+        self.calque_total.queue_draw()
+
+    def etendre(self, chemin):
+        ordre = [e.chemin for e in self.elements]
+        if self.ancre not in ordre or chemin not in ordre:
+            return self.choisir([chemin])
+        a, b = sorted((ordre.index(self.ancre), ordre.index(chemin)))
+        self.choisir(ordre[a:b + 1], self.ancre)
 
     def selection(self):
-        vue = self.vue_active()
-        chemins = vue.get_selected_items() if vue is self.icones else vue.get_selection().get_selected_rows()[1]
-        return [self.store[p][CHEMIN] for p in chemins]
+        return [e.chemin for e in self.elements if e.chemin in self.choix]
 
-    def activer(self, p):
-        ligne = self.store[p]
-        if self.corbeille_active:
+    def seul(self):
+        choisis = [e for e in self.elements if e.chemin in self.choix]
+        return choisis[0] if len(choisis) == 1 else None
+
+    def trouver(self, chemin):
+        return next((e for e in self.elements + self.toile.seconds if e.chemin == chemin), None)
+
+    # -- textes
+    def date(self, e):
+        return GLib.DateTime.new_from_unix_local(int(e.date)).format("%-d %b %Y") if e.date else ""
+
+    def taille(self, e):
+        return "—" if e.taille < 0 else taille_lisible(e.taille, self.langue)
+
+    def genre(self, e):
+        return self.t[e.genre].format(e.extension.upper()).strip()
+
+    def icone_app(self, app, echelle):
+        cle = (app.get_id(), echelle)
+        if cle not in self.icones_apps:
+            theme = Gtk.IconTheme.get_default()
+            info = theme.lookup_by_gicon_for_scale(app.get_icon(), 64, echelle, Gtk.IconLookupFlags.FORCE_SIZE) \
+                if app.get_icon() else None
+            try:
+                image = info.load_icon() if info else None
+            except GLib.Error:
+                image = None
+            self.icones_apps[cle] = Gdk.cairo_surface_create_from_pixbuf(image, echelle, None) if image \
+                else dessin.page("", "#8e8e93", "", echelle)
+        return self.icones_apps[cle]
+
+    # -- ouvrir et agir
+    def tache(self, travail, fin):
+        """Exécute « travail » hors de l'écran, puis « fin(résultat) » ; les erreurs s'affichent."""
+        def executer():
+            try:
+                resultat, erreur = travail(), None
+            except (OSError, shutil.Error, GLib.Error) as e:
+                resultat, erreur = None, str(e)
+
+            def finir():
+                if erreur:
+                    self.erreur(erreur)
+                    self.recharger()
+                else:
+                    fin(resultat)
+                return False
+            finir() if self.synchrone else GLib.idle_add(finir)
+        executer() if self.synchrone else threading.Thread(target=executer, daemon=True).start()
+
+    def activer(self, chemin):
+        e = self.trouver(chemin)
+        if not e or self.lieu == "corbeille":
             return
-        self.aller(ligne[CHEMIN]) if ligne[DOSSIER] else self.ouvrir(Path(ligne[CHEMIN]))
+        if e.app:
+            try:
+                e.app.launch([], Gdk.Display.get_default().get_app_launch_context())
+            except GLib.Error as err:
+                self.erreur(err.message)
+        elif e.dossier:
+            self.aller(e.chemin)
+        else:
+            self.ouvrir(Path(e.chemin))
 
-    def ouvrir(self, chemin):
+    def ouvrir(self, chemin, app=None):
         # Les types inconnus passent par mimeapps.list (pontis-ouvrir pour .exe, .apk, .deb…).
+        uri = Gio.File.new_for_path(str(chemin)).get_uri()
         try:
-            Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(str(chemin)).get_uri(), None)
+            app.launch_uris([uri], None) if app else Gio.AppInfo.launch_default_for_uri(uri, None)
+            Gtk.RecentManager.get_default().add_item(uri)
         except GLib.Error as e:
             self.erreur(e.message)
 
-    def erreur(self, message):
-        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
-                              buttons=Gtk.ButtonsType.CLOSE, text=message)
-        d.run(); d.destroy()
+    def nouvelle_fenetre(self, dossier):
+        Gio.Subprocess.new([os.path.realpath(__file__), str(dossier)], Gio.SubprocessFlags.NONE)
+
+    def dialogue(self, titre, boutons):
+        d = Gtk.Dialog(title=titre, transient_for=self, modal=True)
+        d.get_style_context().add_class("dialogue-fichiers")
+        for i, cle in enumerate(boutons):
+            d.add_button(self.t[cle], i)
+        d.set_default_response(len(boutons) - 1)
+        return d
+
+    def message(self, texte, boutons=("fermer",)):
+        d = self.dialogue(self.t["fichiers"], boutons)
+        d.get_content_area().add(Gtk.Label(label=texte, wrap=True, max_width_chars=44, margin=18))
+        d.show_all()
+        reponse = d.run()
+        d.destroy()
+        return reponse
+
+    def erreur(self, texte):
+        if self.synchrone:
+            raise OSError(texte)
+        self.message(texte)
 
     def demander(self, titre, defaut=""):
-        d = Gtk.Dialog(title=titre, transient_for=self, modal=True)
-        d.add_buttons("Annuler", Gtk.ResponseType.CANCEL, "OK", Gtk.ResponseType.OK)
-        d.set_default_response(Gtk.ResponseType.OK)
-        champ = Gtk.Entry(text=defaut, activates_default=True, margin=12)
-        d.get_content_area().add(champ); d.show_all()
+        d = self.dialogue(titre, ("annuler", "ok"))
+        champ = Gtk.Entry(text=defaut, activates_default=True, margin=14, width_chars=34)
+        d.get_content_area().add(champ)
+        d.show_all()
         champ.select_region(0, len(os.path.splitext(defaut)[0]))
         reponse, texte = d.run(), champ.get_text().strip()
         d.destroy()
-        return texte if reponse == Gtk.ResponseType.OK and texte else None
+        return texte if reponse == 1 and texte else None
+
+    def infos(self, chemin=None):
+        e = self.trouver(chemin) if chemin else element(str(self.dossier))
+        if not e or e.app:
+            return
+        d = self.dialogue(e.nom, ("fermer",))
+        grille = Gtk.Grid(column_spacing=16, row_spacing=8, margin=18)
+        taille = taille_lisible(poids(e.chemin), self.langue) if not e.chemin.startswith("trash:") else self.taille(e)
+        lignes = [("nom", e.nom), ("genre", self.genre(e)), ("taille", taille),
+                  ("emplacement", os.path.dirname(e.chemin)), ("modifie", self.date(e))]
+        for i, (cle, valeur) in enumerate(lignes):
+            nom = Gtk.Label(label=self.t[cle], xalign=1)
+            nom.get_style_context().add_class("pale")
+            grille.attach(nom, 0, i, 1, 1)
+            grille.attach(Gtk.Label(label=valeur, xalign=0, selectable=True, wrap=True, max_width_chars=34), 1, i, 1, 1)
+        d.get_content_area().add(grille)
+        d.show_all()
+        d.run()
+        d.destroy()
 
     def nouveau_dossier(self):
-        nom = self.demander("Nouveau dossier", "Nouveau dossier")
+        if self.lieu != "dossier":
+            return
+        nom = self.demander(self.t["nouveau_dossier"], self.t["nouveau_dossier"])
         if nom:
-            try:
-                nom_libre(self.dossier, nom).mkdir()
-            except OSError as e:
-                self.erreur(e.strerror)
-            self.aller(self.dossier, False)
+            self.creer_dossier(nom)
+
+    def creer_dossier(self, nom):
+        if "/" in nom:
+            return self.erreur(self.t["nom_invalide"])
+        try:
+            cible = nom_libre(self.dossier, nom)
+            cible.mkdir()
+        except OSError as e:
+            return self.erreur(e.strerror)
+        self.recharger()
+        self.choisir([str(cible)])
 
     def renommer(self):
-        choix = self.selection()
-        if len(choix) != 1:
+        e = self.seul()
+        if not e or self.lieu not in ("dossier", "recherche", "recents"):
             return
-        ancien = Path(choix[0]); nom = self.demander("Renommer", ancien.name)
-        if nom and nom != ancien.name:
-            if "/" in nom:
-                return self.erreur("Un nom ne peut pas contenir « / ».")
-            try:
-                ancien.rename(ancien.with_name(nom)) if not (ancien.with_name(nom)).exists() else \
-                    self.erreur("Ce nom existe déjà.")
-            except OSError as e:
-                self.erreur(e.strerror)
-            self.aller(self.dossier, False)
+        nom = self.demander(self.t["renommer"], e.nom)
+        if nom and nom != e.nom:
+            self.donner_nom(e.chemin, nom)
+
+    def donner_nom(self, chemin, nom):
+        ancien = Path(chemin)
+        neuf = ancien.with_name(nom) if "/" not in nom and nom not in (".", "..") else None
+        if neuf is None:
+            return self.erreur(self.t["nom_invalide"])
+        if neuf.exists() or neuf.is_symlink():
+            return self.erreur(self.t["nom_existe"])
+        try:
+            ancien.rename(neuf)
+        except OSError as e:
+            return self.erreur(e.strerror)
+        self.recharger()
+        self.choisir([str(neuf)])
 
     def archives(self, *args):
         try:
             Gio.Subprocess.new(["pontis-archives", *args], Gio.SubprocessFlags.NONE).wait_async(
-                None, lambda *_: self.aller(self.dossier, False))
+                None, lambda *_: self.recharger(True))
         except GLib.Error as e:
             self.erreur(e.message)
 
     def mettre_en_presse(self, deplacer):
-        choix = self.selection()
+        choix = [c for c in self.selection() if not c.startswith(("trash:", "app:"))]
         if choix:
             Fichiers.presse = (deplacer, choix)
 
-    def coller(self):
-        if not Fichiers.presse:
+    def coller(self, dossier=None):
+        if not Fichiers.presse or (dossier is None and self.lieu != "dossier"):
             return
         deplacer, sources = Fichiers.presse
-        for s in sources:
-            try:
-                copier(Path(s), self.dossier, deplacer)
-            except (OSError, shutil.Error) as e:
-                self.erreur(str(e)); break
         if deplacer:
             Fichiers.presse = None
-        self.aller(self.dossier, False)
+        self.transferer(sources, Path(dossier or self.dossier), deplacer)
 
-    def supprimer(self):
-        choix = self.selection()
-        if not choix:
-            return
-        for c in choix:
+    def transferer(self, sources, destination, deplacer, ligne=None):
+        """Copie ou déplace dans un fil ; « ligne » (barre latérale) montre l'avancement."""
+        barre, etat = None, {"fait": 0, "total": 1}
+        if ligne and not deplacer:
+            barre = Gtk.ProgressBar(tooltip_text=self.t["copie_en_cours"])
+            ligne.dedans.pack_start(barre, False, False, 0)
+            barre.show()
+
+        def travail():
+            if barre:
+                etat["total"] = sum(poids(s) for s in sources) or 1
+            for s in sources:
+                copier(Path(s), destination, deplacer,
+                       lambda n: etat.__setitem__("fait", etat["fait"] + n))
+
+        def suivre():
+            if barre.get_parent() is None:
+                return False
+            barre.set_fraction(min(1, etat["fait"] / etat["total"]))
+            return True
+        if barre:
+            GLib.timeout_add(80, suivre)
+
+        def fin(_):
+            if barre:
+                barre.set_fraction(1)
+                GLib.timeout_add(700, lambda: barre.destroy())
+            self.recharger(True)
+        self.tache(travail, fin)
+
+    def dupliquer(self):
+        sources = self.selection()
+        if sources and self.lieu == "dossier":
+            self.transferer(sources, self.dossier, False)
+
+    def supprimer(self, chemins=None):
+        for c in chemins or self.selection():
+            if c.startswith(("trash:", "app:")):
+                continue
             try:
                 Gio.File.new_for_path(c).trash(None)
             except GLib.Error as e:
-                self.erreur(e.message); break
-        self.aller(self.dossier, False)
+                self.erreur(e.message)
+                break
+        self.recharger(True)
 
     def restaurer(self):
         for c in self.selection():
             f = Gio.File.new_for_uri(c)
-            info = f.query_info("trash::orig-path", 0, None)
-            origine = info.get_attribute_byte_string("trash::orig-path")
+            origine = f.query_info("trash::orig-path", 0, None).get_attribute_byte_string("trash::orig-path")
             if origine:
                 try:
                     f.move(Gio.File.new_for_path(origine), Gio.FileCopyFlags.NONE, None, None, None)
                 except GLib.Error as e:
                     self.erreur(e.message)
-        self.corbeille()
+        self.recharger(True)
 
-    def vider_corbeille(self):
-        for ligne in list(self.store):
+    def effacer(self, chemins):
+        """Suppression définitive depuis la corbeille."""
+        if self.message(self.t["vider_question"], ("annuler", "ok")) != 1:
+            return
+        for c in chemins:
             try:
-                Gio.File.new_for_uri(ligne[CHEMIN]).delete(None)
-            except GLib.Error:
-                pass
-        self.corbeille()
+                Gio.File.new_for_uri(c).delete(None)
+            except GLib.Error as e:
+                self.erreur(e.message)
+                break
+        self.recharger(True)
 
-    # -- clic droit et clavier
-    def clic(self, widget, evenement, vue):
-        if evenement.button != 3:
-            return False
-        x, y = evenement.x, evenement.y
-        if vue is self.icones:
-            p = vue.get_path_at_pos(x, y)
-            if p is not None and not vue.path_is_selected(p):
-                vue.unselect_all(); vue.select_path(p)
-            elif p is None:
-                vue.unselect_all()
+    # -- menus
+    def montrer_menu(self, entrees, ev=None, bouton=None):
+        """entrees : None (trait), (texte ou clé, action ou sous-menu, icône[, coché])."""
+        def construire(liste):
+            menu = Gtk.Menu()
+            menu.get_style_context().add_class("menu-fichiers")
+            visuel = menu.get_toplevel().get_screen().get_rgba_visual()
+            if visuel:
+                menu.get_toplevel().set_visual(visuel)
+            for entree in liste:
+                if entree is None:
+                    menu.append(Gtk.SeparatorMenuItem())
+                    continue
+                cle, action, icone = entree[:3]
+                item = Gtk.MenuItem()
+                boite = Gtk.Box(spacing=10)
+                if len(entree) > 3:
+                    icone = "checkmark" if entree[3] else None
+                case = Gtk.Box()
+                case.set_size_request(17, 17)
+                if icone == "checkmark":
+                    case.add(Gtk.Label(label="✓"))
+                elif icone:
+                    case.add(Gtk.Image.new_from_surface(
+                        dessin.symbole(icone, self.couleurs["ink"], 16, self.get_scale_factor())))
+                boite.pack_start(case, False, False, 0)
+                boite.pack_start(Gtk.Label(label=self.t.get(cle, cle), xalign=0), True, True, 0)
+                item.add(boite)
+                if isinstance(action, list):
+                    item.set_submenu(construire(action))
+                elif action is None:
+                    item.set_sensitive(False)
+                else:
+                    item.connect("activate", lambda _i, a=action: a())
+                menu.append(item)
+            return menu
+        self.menu = construire(entrees)
+        self.menu.attach_to_widget(self, None)
+        self.menu.show_all()
+        if bouton:
+            self.menu.popup_at_widget(bouton, Gdk.Gravity.SOUTH_EAST, Gdk.Gravity.NORTH_EAST, None)
         else:
-            trouve = vue.get_path_at_pos(int(x), int(y))
-            if trouve and not vue.get_selection().path_is_selected(trouve[0]):
-                vue.get_selection().unselect_all(); vue.get_selection().select_path(trouve[0])
-            elif not trouve:
-                vue.get_selection().unselect_all()
-        menu = Gtk.Menu()
+            self.menu.popup_at_pointer(ev)
+        return self.menu
+
+    def entrees_tri(self):
+        def choisir(critere=None):
+            if critere:
+                self.critere = critere
+            else:
+                self.dossiers_dabord = not self.dossiers_dabord
+            self.recharger(True)
+        return [(cle, lambda c=cle: choisir(c), None, self.critere == cle)
+                for cle in ("nom", "genre", "modifie", "taille")] + [
+            None, ("dossiers_dabord", choisir, None, self.dossiers_dabord)]
+
+    def menu_tri(self, bouton):
+        self.montrer_menu(self.entrees_tri(), bouton=bouton)
+
+    def vers_usb(self, chemins):
+        return [(self.t["copier_vers"].format(nom),
+                 lambda r=racine: self.transferer(chemins, r, False, self.lieux.get(str(r))), "usb")
+                for nom, racine in getattr(self, "cles_usb", [])]
+
+    def copier_texte(self, chemins):
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text("\n".join(chemins), -1)
+
+    def menu_partage(self, bouton):
+        choix = [c for c in self.selection() if not c.startswith(("trash:", "app:"))]
+        entrees = self.vers_usb(choix) if choix else []
+        entrees += [("compresser", (lambda: self.archives("--compresser", *choix)) if choix else None, "archivebox"),
+                    ("copier_emplacement", lambda: self.copier_texte(choix or [str(self.dossier)]), "doc_on_doc")]
+        self.montrer_menu(entrees, bouton=bouton)
+
+    def menu_plus(self, bouton):
+        e, choix, ici = self.seul(), self.selection(), self.lieu == "dossier"
+        if self.lieu == "corbeille":
+            return self.montrer_menu(self.entrees_corbeille(), bouton=bouton)
+        self.montrer_menu([
+            ("nouveau_dossier", self.nouveau_dossier if ici else None, "folder_badge_plus"), None,
+            ("infos", lambda: self.infos(e.chemin if e else None), "info_circle"),
+            ("renommer", self.renommer if e and not e.app else None, "pencil"),
+            ("dupliquer", self.dupliquer if choix and ici else None, "square_on_square"),
+            ("afficher_caches", self.basculer_caches, "eye", self.caches), None,
+            ("mettre_corbeille", self.supprimer if choix and self.lieu != "apps" else None, "trash")], bouton=bouton)
+
+    def basculer_caches(self):
+        self.caches = not self.caches
+        self.recharger(True)
+
+    def entrees_corbeille(self):
         choix = self.selection()
+        return [("restaurer", self.restaurer if choix else None, "arrow_counterclockwise"),
+                ("supprimer_definitif", (lambda: self.effacer(choix)) if choix else None, "xmark"), None,
+                ("vider", (lambda: self.effacer([e.chemin for e in self.elements])) if self.elements else None, "trash")]
 
-        def entree(titre, action, actif=True):
-            e = Gtk.MenuItem(label=titre); e.set_sensitive(actif); e.connect("activate", lambda *_: action())
-            menu.append(e)
-        if self.corbeille_active:
-            entree("Restaurer", self.restaurer, bool(choix)); entree("Vider la corbeille", self.vider_corbeille)
+    def entrees_contexte(self):
+        choix, e = self.selection(), self.seul()
+        if self.lieu == "corbeille":
+            return self.entrees_corbeille()
+        if self.lieu == "apps":
+            return [("ouvrir", lambda: self.activer(e.chemin), "arrow_up_right_square")] if e else []
+        coller = self.coller if Fichiers.presse and self.lieu == "dossier" else None
+        if not choix:
+            return [("nouveau_dossier", self.nouveau_dossier if self.lieu == "dossier" else None, "folder_badge_plus"),
+                    ("coller", coller, "doc_on_clipboard"), ("trier_par", self.entrees_tri(), "square_grid_3x2"),
+                    ("afficher_caches", self.basculer_caches, "eye", self.caches), None,
+                    ("infos", lambda: self.infos(), "info_circle")]
+        un = e is not None
+        entrees = [("ouvrir", (lambda: self.activer(e.chemin)) if un else None, "arrow_up_right_square")]
+        if un and e.dossier:
+            entrees.append(("ouvrir_fenetre", lambda: self.nouvelle_fenetre(e.chemin), "macwindow"))
+        elif un:
+            genre = Gio.content_type_guess(e.nom, None)[0]
+            autres = [(a.get_display_name(), lambda a=a: self.ouvrir(e.chemin, a), None)
+                      for a in Gio.AppInfo.get_recommended_for_type(genre)[:8]]
+            entrees.append(("ouvrir_avec", autres or None, "square_grid_2x2"))
+        entrees += [None, ("infos", (lambda: self.infos(e.chemin)) if un else None, "info_circle"),
+                    ("renommer", self.renommer if un else None, "pencil"),
+                    ("dupliquer", self.dupliquer if self.lieu == "dossier" else None, "square_on_square")]
+        if un and e.nom.lower().endswith(ARCHIVES):
+            entrees.append(("extraire", lambda: self.archives("--extraire", e.chemin), "archivebox"))
+        entrees += [("compresser", lambda: self.archives("--compresser", *choix), "archivebox"), None,
+                    ("couper", lambda: self.mettre_en_presse(True), None),
+                    ("copier", lambda: self.mettre_en_presse(False), "doc_on_doc")]
+        if un and e.dossier:
+            entrees.append(("coller", (lambda: self.coller(e.chemin)) if Fichiers.presse else None,
+                            "doc_on_clipboard"))
+        entrees += self.vers_usb(choix)
+        return entrees + [None, ("mettre_corbeille", self.supprimer, "trash")]
+
+    def menu_contexte(self, ev):
+        entrees = self.entrees_contexte()
+        if entrees:
+            self.montrer_menu(entrees, ev)
+
+    # -- glisser-déposer
+    def peut_glisser(self):
+        return self.lieu in ("dossier", "recherche", "recents") and bool(self.choix)
+
+    def commencer_glisser(self, x, y):
+        toile, objets = self.toile, []
+        for chemin in self.selection()[:6]:
+            px, py = toile.places[chemin]
+            ox, oy = toile.translate_coordinates(self.calque_total, int(px), int(py))
+            image = toile.image(self.trouver(chemin))
+            ex = image.get_device_scale()[0]
+            base = min(1, 76 / max(image.get_width() / ex, image.get_height() / ex))
+            if self.vue != "icones":
+                base *= .35
+            objets.append((image, ox, oy, base))
+        self.glisse = {"chemins": set(self.selection()), "sources": self.selection(), "objets": objets,
+                       "t0": maintenant(), "trace": [(maintenant(), x, y)], "verdict": None, "cible": None,
+                       "phase": "tenu", "survol_depuis": 0, "depuis": {}}
+        self.lancer_animation()
+        toile.queue_draw()
+
+    def ligne_sous(self, x, y):
+        for cle, ligne in self.lieux.items():
+            lx, ly = ligne.translate_coordinates(self.calque_total, 0, 0)
+            a = ligne.get_allocation()
+            if lx <= x <= lx + a.width and ly <= y <= ly + a.height:
+                return cle, ligne, (lx + 24, ly + a.height / 2)
+
+    def juger(self, destination, copie):
+        """Ce que ferait un dépôt dans ce dossier : (action, destination)."""
+        g = self.glisse
+        cible = Path(destination).resolve()
+        for s in map(Path, g["sources"]):
+            if s.is_dir() and cible.is_relative_to(s.resolve()):
+                return "interdit", None
+        if not copie and all(Path(s).parent.resolve() == cible for s in g["sources"]):
+            return None, None
+        if not os.access(cible, os.W_OK):
+            return "interdit", None
+        try:
+            autre_disque = os.stat(cible).st_dev != os.stat(g["sources"][0]).st_dev
+        except OSError:
+            autre_disque = False
+        return ("copier" if copie or autre_disque else "deplacer"), cible
+
+    def viser(self, x, y, etat):
+        """Renvoie (action, destination, point d'arrivée, clé visée, nom affiché)."""
+        g = self.glisse
+        copie = bool(etat & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK))
+        ligne = self.ligne_sous(x, y)
+        if ligne:
+            cle, _widget, point = ligne
+            if cle == "corbeille":
+                return "corbeille", None, point, cle, self.t["corbeille"]
+            if cle in ("apps", "recents"):
+                return "interdit", None, point, None, ""
+            action, dest = self.juger(cle, copie)
+            return action, dest, point, cle, self.lieux[cle].nom
+        # sous le dernier favori : ajouter aux favoris
+        hx, hy = self.titre_emplacements.translate_coordinates(self.calque_total, 0, 0)
+        if x < self.barre.get_allocated_width() and hy - 30 <= y <= hy + self.titre_emplacements.get_allocated_height():
+            nouveaux = [s for s in g["sources"] if os.path.isdir(s) and s not in self.lieux]
+            if len(nouveaux) == len(g["sources"]):
+                return "favori", None, (hx + 24, hy), "favori", ""
+            return "interdit", None, (x, y), None, ""
+        tx, ty = self.total.translate_coordinates(self.toile, int(x), int(y))
+        vue = self.toile.get_parent().get_allocation()
+        ax, ay = self.toile.get_parent().translate_coordinates(self.calque_total, 0, 0)
+        if not (ax <= x <= ax + vue.width and ay <= y <= ay + vue.height):
+            return None, None, None, None, ""
+        chemin = self.toile.sous(tx, ty)
+        e = self.trouver(chemin) if chemin else None
+        if e and chemin not in g["chemins"]:
+            px, py = self.toile.places[chemin]
+            point = self.toile.translate_coordinates(self.calque_total, int(px), int(py))
+            if not e.dossier:
+                return "interdit", None, point, None, ""
+            action, dest = self.juger(chemin, copie)
+            return action, dest, point, chemin, e.nom
+        if self.lieu == "dossier":
+            action, dest = self.juger(self.dossier, copie)
+            if action in ("deplacer", "copier"):
+                return action, dest, (x, y), None, self.titre.get_text()
+        return None, None, None, None, ""
+
+    def glisser(self, x, y, etat):
+        g = self.glisse
+        if g["phase"] != "tenu":
+            return
+        t = maintenant()
+        g["trace"].append((t, x, y))
+        del g["trace"][:-60]
+        action, dest, point, cle, nom = self.viser(x, y, etat)
+        if cle != g["cible"]:
+            if g["cible"]:
+                g["depuis"][g["cible"]] = (t, False)
+            if cle and action not in (None, "interdit"):
+                g["depuis"][cle] = (t, True)
+            g["cible"], g["survol_depuis"] = cle, t
+        g["verdict"] = (action, dest, point, cle, nom)
+        survolee = self.ligne_sous(x, y)
+        for k, ligne in self.lieux.items():
+            contexte = ligne.get_style_context()
+            contexte.add_class("vise") if survolee and k == survolee[0] and action not in (None, "interdit") else \
+                contexte.remove_class("vise")
+        self.toile.queue_draw()
+        self.calque_total.queue_draw()
+
+    def gonflement(self, chemin):
+        """Le dossier visé gonfle, puis rebondit en recevant les fichiers."""
+        gros = 0
+        if self.glisse and chemin in self.glisse["depuis"]:
+            depuis, monte = self.glisse["depuis"][chemin]
+            p = borne((maintenant() - depuis) / .18)
+            gros = .22 * (p if monte else 1 - p)
+        rebond = self.rebonds.get(chemin)
+        if rebond:
+            p = (maintenant() - rebond) / .34
+            if 0 < p < 1:
+                gros += .14 * math.sin(math.pi * p)
+        return gros
+
+    def lacher(self, x, y, etat):
+        g = self.glisse
+        self.glisser(x, y, etat)
+        action, dest, point, cle, _nom = g["verdict"] or (None, None, None, None, "")
+        for ligne in self.lieux.values():
+            ligne.get_style_context().remove_class("vise")
+        g["position_lacher"] = [self.pose(k, maintenant()) for k in range(len(g["objets"]))]
+        g["phase"], g["t1"] = ("depose" if action not in (None, "interdit") else "retour"), maintenant()
+        g["arrivee"] = point
+        duree = .34 + .065 * len(g["objets"])
+        if g["phase"] == "depose" and cle:
+            self.rebonds[cle] = maintenant() + .2
+
+        def terminer():
+            self.glisse = None
+            sources = g["sources"]
+            if action == "corbeille":
+                self.supprimer(sources)
+            elif action == "favori":
+                self.ajouter_favoris(sources)
+            elif action in ("deplacer", "copier") and dest:
+                self.transferer(sources, dest, action == "deplacer", self.lieux.get(cle))
+            self.toile.queue_draw()
+            self.calque_total.queue_draw()
+            return False
+        if self.animer:
+            self.lancer_animation(duree)
+            GLib.timeout_add(int(duree * 1000), terminer)
         else:
-            if choix:
-                entree("Ouvrir", lambda: self.activer(self.chemin_de(choix[0])))
-                entree("Couper", lambda: self.mettre_en_presse(True))
-                entree("Copier", lambda: self.mettre_en_presse(False))
-                entree("Renommer…", self.renommer, len(choix) == 1)
-                if len(choix) == 1 and choix[0].lower().endswith(ARCHIVES):
-                    entree("Extraire ici", lambda: self.archives("--extraire", choix[0]))
-                entree("Compresser en ZIP", lambda: self.archives("--compresser", *choix))
-                entree("Mettre à la corbeille", self.supprimer)
-                menu.append(Gtk.SeparatorMenuItem())
-            entree("Coller", self.coller, bool(Fichiers.presse))
-            entree("Nouveau dossier…", self.nouveau_dossier)
-        menu.show_all(); menu.popup_at_pointer(evenement)
-        return True
+            terminer()
 
-    def chemin_de(self, chemin):
-        return next(Gtk.TreePath(i) for i, l in enumerate(self.store) if l[CHEMIN] == chemin)
+    def annuler_glisser(self):
+        if self.glisse:
+            self.glisse = None
+            self.toile.presse = None
+            for ligne in self.lieux.values():
+                ligne.get_style_context().remove_class("vise")
+            self.toile.queue_draw()
+            self.calque_total.queue_draw()
 
-    def touche(self, _w, e):
-        ctrl = bool(e.state & Gdk.ModifierType.CONTROL_MASK)
-        alt = bool(e.state & Gdk.ModifierType.MOD1_MASK)
-        maj = bool(e.state & Gdk.ModifierType.SHIFT_MASK)
-        k = Gdk.keyval_name(e.keyval)
-        if self.adresse.has_focus() and not (ctrl or alt):
+    def ajouter_favoris(self, chemins):
+        neufs = [Path(c) for c in chemins if os.path.isdir(c) and c not in self.lieux]
+        self.ecrire_favoris(self.favoris() + neufs)
+        self.remplir_barre()
+        if self.animer:
+            for chemin in neufs:          # la nouvelle ligne s'ouvre en glissant
+                ligne = self.lieux[str(chemin)]
+                rang = self.barre.get_children().index(ligne)
+                self.barre.remove(ligne)
+                volet = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=260)
+                volet.add(ligne)
+                self.barre.pack_start(volet, False, False, 1)
+                self.barre.reorder_child(volet, rang)
+                volet.show_all()
+                GLib.idle_add(volet.set_reveal_child, True)
+
+    def pose(self, k, t):
+        """Où dessiner le fichier numéro k d'un glisser : (x, y, taille, angle, opacité)."""
+        g = self.glisse
+        image, ox, oy, base = g["objets"][k]
+        retard = k * .065 if self.animer else 0
+        if g["phase"] == "tenu":
+            def a(instant):
+                for ti, x, y in reversed(g["trace"]):
+                    if ti <= instant:
+                        return x, y
+                return g["trace"][0][1:]
+            px, py = a(t - retard)
+            vitesse = (px - a(t - retard - .07)[0]) / .07
+            p = 1 if not self.animer else borne((t - g["t0"] - k * .05) / .28)
+            x, y = elan(ox, px + k * 9, p), elan(oy, py + 4 + k * 8, p)
+            taille = melange(base, .74, p) + .08 * math.sin(math.pi * p)
+            angle = k * 5 * p + borne(vitesse * .005, -9, 9)
+            return x, y, taille, angle, melange(1, .93, p)
+        x0, y0, taille, angle, alpha = g["position_lacher"][k]
+        p = borne((t - g["t1"] - k * .065) / .32)
+        if g["phase"] == "retour" or not g["arrivee"]:
+            return elan(x0, ox, p), elan(y0, oy, p), melange(taille, base, p), angle * (1 - p), alpha * (1 - p ** 4)
+        ax, ay = g["arrivee"]
+        return (melange(x0, ax, p), melange(y0, ay + 6, p) - 14 * math.sin(math.pi * p),
+                melange(taille, .12, p), angle * (1 - p), alpha * (1 - borne((p - .65) / .35)))
+
+    def dessiner_calque(self, _w, cr):
+        l, h = self.calque_total.get_allocated_width(), self.calque_total.get_allocated_height()
+        encre, panneau = self.couleurs["ink"], self.couleurs["panel"]
+        if len(self.choix) > 1 and not self.glisse:
+            chaine = self.t["selectionnes"].format(len(self.choix))
+            largeur = dessin.texte(cr, chaine, -2000, -2000, 320, encre, 12.5)[0]
+            dessin.plein(cr, encre, l - largeur - 40, h - 40, largeur + 24, 28, 14, .92)
+            dessin.texte(cr, chaine, l - largeur - 28, h - 34, 320, panneau, 12.5)
+        g = self.glisse
+        if not g:
+            return
+        t = maintenant()
+        for k in reversed(range(len(g["objets"]))):
+            x, y, taille, angle, alpha = self.pose(k, t)
+            if alpha > 0:
+                dessin.peindre(cr, g["objets"][k][0], x, y, taille, alpha, angle, ombre=2)
+        if g["phase"] != "tenu":
+            return
+        _, x, y = g["trace"][-1]
+        action, _dest, _point, cle, nom = g["verdict"] or (None, None, None, None, "")
+        texte = {"deplacer": self.t["deplacer_vers"].format(nom), "copier": self.t["copier_dans"].format(nom),
+                 "corbeille": self.t["mettre_corbeille"], "favori": self.t["ajouter_favoris"],
+                 "interdit": self.t["interdit"]}.get(action)
+        nombre = len(g["sources"])
+        if nombre > 1:
+            self.pastille(cr, x + 30, y - 30, str(nombre), "#e5484d", t - g["t0"] - .15)
+        if action in ("copier", "interdit"):
+            self.pastille(cr, x + 14, y + 16, "+" if action == "copier" else "⊘",
+                          "#28a745" if action == "copier" else "#8e8e93", 1)
+        if texte and (cle or action == "interdit"):
+            largeur = dessin.texte(cr, texte, -2000, -2000, 320, "#ffffff", 12.5)[0]
+            px = min(x + 22, l - largeur - 30)
+            dessin.plein(cr, "#000000" if panneau == "#ffffff" else "#3a3a3c", px, y + 38, largeur + 20, 27, 8, .94)
+            dessin.texte(cr, texte, px + 10, y + 43, 320, "#ffffff", 12.5)
+
+    def pastille(self, cr, x, y, texte, couleur, age):
+        taille = 1 if not self.animer else elan(0, 1, age / .22, 1.5)
+        if taille <= 0:
+            return
+        cr.save()
+        cr.translate(x, y)
+        cr.scale(taille, taille)
+        dessin.plein(cr, couleur, -11, -11, 22, 22, 11)
+        dessin.texte(cr, texte, -11, -8, 22, "#ffffff", 12, gras=True, alignement="centre")
+        cr.restore()
+
+    # -- animation
+    def lancer_animation(self, duree=0):
+        self.fin_animation = max(self.fin_animation, maintenant() + duree)
+        if not self.minuterie and not self.synchrone:
+            self.minuterie = GLib.timeout_add(16, self.image_suivante)
+
+    def image_suivante(self):
+        self.toile.queue_draw()
+        self.calque_total.queue_draw()
+        g = self.glisse
+        # rester au-dessus d'un dossier l'ouvre
+        if g and g["phase"] == "tenu" and g["cible"] and maintenant() - g["survol_depuis"] > 1.2 \
+                and os.path.isabs(g["cible"]) and os.path.isdir(g["cible"]) \
+                and g["cible"] in self.toile.places and self.toile.has_focus():
+            cible = g["cible"]
+            g["cible"], g["depuis"] = None, {}
+            self.aller(cible)
+        if g or maintenant() < self.fin_animation:
+            return True
+        self.minuterie = None
+        self.rebonds = {}
+        return False
+
+    # -- clavier
+    def voisin(self, touche, etendre):
+        ordre = [e.chemin for e in self.elements]
+        if not ordre:
+            return
+        actuel = next((c for c in reversed(ordre) if c in self.choix), None)
+        if actuel is None:
+            return self.choisir([ordre[0]])
+        pas = {"Left": -1, "Right": 1}.get(touche, 0)
+        if touche in ("Up", "Down"):
+            colonnes = max(1, (self.toile.get_allocated_width() - 24) // 150) if self.vue == "icones" else 1
+            pas = colonnes if touche == "Down" else -colonnes
+        cible = ordre[int(borne(ordre.index(actuel) + pas, 0, len(ordre) - 1))]
+        self.etendre(cible) if etendre else self.choisir([cible])
+
+    def touche(self, _w, ev):
+        ctrl = bool(ev.state & Gdk.ModifierType.CONTROL_MASK)
+        alt = bool(ev.state & Gdk.ModifierType.MOD1_MASK)
+        maj = bool(ev.state & Gdk.ModifierType.SHIFT_MASK)
+        k = Gdk.keyval_name(ev.keyval)
+        if k == "Escape":
+            if self.glisse:
+                self.annuler_glisser()
+            elif self.champ.get_visible():
+                lieu, dossier = self.origine_recherche
+                self.aller(dossier, False, lieu)
+            else:
+                self.choisir([])
+            return True
+        if self.champ.has_focus() and not (ctrl or alt):
             return False
-        if self.corbeille_active and not (ctrl and k == "l"):
-            return False
-        if ctrl and k == "c": self.mettre_en_presse(False)
+        if ctrl and k == "a": self.choisir(e.chemin for e in self.elements)
+        elif ctrl and k == "c": self.mettre_en_presse(False)
         elif ctrl and k == "x": self.mettre_en_presse(True)
         elif ctrl and k == "v": self.coller()
-        elif ctrl and k == "l": self.adresse.grab_focus()
-        elif ctrl and k == "h":
-            self.caches = not self.caches; self.aller(self.dossier, False)
+        elif ctrl and k == "f": self.ouvrir_recherche()
+        elif ctrl and k == "h": self.basculer_caches()
         elif ctrl and maj and k in ("N", "n"): self.nouveau_dossier()
         elif ctrl and k == "w": self.destroy()
-        elif k == "Delete": self.supprimer()
+        elif ctrl and k in ("1", "2", "3", "4"): self.changer_vue(VUES[int(k) - 1])
+        elif k == "Delete" and self.lieu != "corbeille": self.supprimer()
         elif k == "F2": self.renommer()
-        elif k == "F5": self.aller(self.dossier, False)
+        elif k == "F5": self.recharger()
         elif alt and k == "Left": self.aller_historique(-1)
         elif alt and k == "Right": self.aller_historique(1)
         elif (alt and k == "Up") or k == "BackSpace": self.monter()
+        elif k in ("Left", "Right", "Up", "Down"): self.voisin(k, maj)
+        elif k in ("Return", "KP_Enter") and self.seul(): self.activer(self.seul().chemin)
         else:
             return False
         return True
 
 
-STYLE = """
-@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;
+CSS = """
+#fichiers, #fichiers.background { background-color: @panel; color: @ink; border-radius: 22px; }
+#fichiers decoration { border-radius: 22px; box-shadow: 0 10px 34px rgba(0,0,0,.45), 0 0 0 1px alpha(@ink,.14); }
+#fichiers.maximized, #fichiers.maximized decoration { border-radius: 0; }
+#fichiers label { color: @ink; }
+#fichiers scrolledwindow, #fichiers scrolledwindow viewport { background: transparent; border: none; }
+#fichiers .barre { background-color: alpha(@ink,.045); border: 1px solid alpha(@ink,.1); border-radius: 17px;
+                   margin: 8px 0 8px 8px; padding: 8px; }
+#fichiers .intertitre { font-size: 11.5px; font-weight: 600; opacity: .5; margin: 12px 9px 4px 9px; }
+#fichiers .lieu { border-radius: 9px; }
+#fichiers .lieu label { font-size: 13.5px; }
+#fichiers .lieu.on { background-color: alpha(@ink,.1); }
+#fichiers .lieu.on label { font-weight: 600; }
+#fichiers .lieu.vise { background-color: alpha(@accent,.55); }
+#fichiers progressbar trough, #fichiers progressbar progress { min-height: 3px; border: none; border-radius: 3px; }
+#fichiers progressbar trough { background: alpha(@ink,.12); margin: 4px 0 0 28px; }
+#fichiers progressbar progress { background: @accent; }
+#fichiers .outils { padding: 12px 12px 8px 14px; }
+#fichiers .titre { font-size: 16px; font-weight: 700; }
+#fichiers .groupe { background-color: alpha(@ink,.04); border: 1px solid alpha(@ink,.11); border-radius: 19px;
+                    padding: 2px 3px; }
+#fichiers button { background: none; border: none; box-shadow: none; text-shadow: none; outline: none; color: @ink;
+                   border-radius: 16px; min-height: 30px; min-width: 30px; padding: 0; }
+#fichiers button:hover, #fichiers button.on { background-color: alpha(@ink,.1); }
+#fichiers button:disabled { opacity: .3; }
+#fichiers entry { background: alpha(@ink,.06); color: @ink; border: 1px solid alpha(@ink,.11); border-radius: 18px;
+                  box-shadow: none; min-height: 34px; padding: 0 12px; caret-color: @ink; }
+#fichiers entry:focus { border-color: @accent; }
+#fichiers .puces { padding: 0 14px 6px 14px; }
+#fichiers .puces button { padding: 0 14px; background-color: alpha(@ink,.05); }
+#fichiers .puces button.on { background-color: @accent; }
+#fichiers .puces button.on label { color: #06201d; }
+.menu-fichiers, .menu-fichiers decoration { background: transparent; border: none; box-shadow: none; }
+menu.menu-fichiers { background-color: @panel; color: @ink; border: 1px solid alpha(@ink,.16); border-radius: 13px;
+                     padding: 6px; }
+menu.menu-fichiers menuitem { border-radius: 8px; padding: 5px 10px; min-height: 22px; }
+menu.menu-fichiers menuitem label, menu.menu-fichiers menuitem arrow { color: @ink; }
+menu.menu-fichiers menuitem:hover { background-color: @accent; }
+menu.menu-fichiers menuitem:hover label { color: #06201d; }
+menu.menu-fichiers menuitem:disabled label { opacity: .35; }
+menu.menu-fichiers separator { background: alpha(@ink,.12); margin: 4px 8px; min-height: 1px; }
+.dialogue-fichiers, .dialogue-fichiers box { background-color: @panel; color: @ink; }
+.dialogue-fichiers label { color: @ink; }
+.dialogue-fichiers label.pale { opacity: .55; }
+.dialogue-fichiers entry { background: alpha(@ink,.07); color: @ink; border: 1px solid alpha(@ink,.14);
+                           border-radius: 10px; box-shadow: none; }
+.dialogue-fichiers button { background: alpha(@ink,.08); color: @ink; border: none; border-radius: 10px;
+                            box-shadow: none; text-shadow: none; padding: 6px 16px; margin: 4px; }
+.dialogue-fichiers button:hover { background: alpha(@accent,.35); }
 """
 
-CSS = """
-#fichiers, #fichiers iconview, #fichiers treeview, #fichiers .lateral { background: @panel; color: @ink; }
-#fichiers label { color: @ink; }
-#fichiers .lateral row:hover { background: alpha(@accent,.14); }
-#fichiers iconview:selected, #fichiers treeview:selected, #fichiers iconview:selected label { background: alpha(@accent,.28); color: @ink; }
-#fichiers entry { background: alpha(@ink,.07); color: @ink; border: none; border-radius: 12px; box-shadow: none; padding: 6px 12px; }
-#fichiers button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 12px; }
-#fichiers button:hover { background: alpha(@accent,.22); }
-#fichiers headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
-"""
+
+def charger_style(ecran):
+    c = lire_couleurs()
+    couleurs = "".join(f"@define-color {nom} {valeur};\n" for nom, valeur in c.items())
+    css = Gtk.CssProvider()
+    css.load_from_data((couleurs + CSS).encode())
+    Gtk.StyleContext.add_provider_for_screen(ecran, css, 800)
 
 
 def principal(argv):
-    css = Gtk.CssProvider()
-    style = CONFIG / "pulsar.css"
-    couleurs = style.read_text() if style.exists() else STYLE
-    css.load_from_data((couleurs + CSS).encode())
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+    charger_style(Gdk.Screen.get_default())
     arg = argv[1] if len(argv) > 1 else str(Path.home())
     if arg.startswith("file://"):
         arg = Gio.File.new_for_uri(arg).get_path() or str(Path.home())
