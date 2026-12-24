@@ -89,3 +89,11 @@ Pontis Boot (`artwork/demarrage/choix.py`, BootNext) ; avec le démarrage sécur
 Tests : `tests/test-installateur.py` (séquence simulée). Une installation réelle en machine virtuelle
 reste obligatoire après chaque changement du moteur.
 
+
+## Nouveau bureau (24 décembre)
+
+- `pontis-shell` : deux barres en verre en haut, dock, fenêtre Applications (`pontis-shell apps`, touche Super+A).
+- Icônes : dessins dans `tools/icones/`, rendus par `generer.js` vers `usr/share/icons/Pontis/variantes/` (clair/sombre × 9 couleurs).
+  `pontis-style` pointe `~/.local/share/icons/Pontis/courant` vers la bonne variante. Liste des couleurs : `lib/pontis/couleurs.py`.
+- Le flou du verre est celui du fond d'écran seulement, pas des fenêtres placées derrière.
+- Reste : traduire l'intérieur des apps (encore en français), refaire Fichiers et le reste des Paramètres dans ce style, vrai Store, nouvelle image.

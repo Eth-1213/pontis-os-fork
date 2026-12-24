@@ -3,6 +3,7 @@
 import os, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 import apps as inv
+import couleurs
 from PyQt6.QtCore import Qt, QThread, QSize, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
@@ -11,8 +12,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QHBoxLayout, 
 
 ICI = os.path.dirname(os.path.realpath(__file__))
 TOUT = "tout"
-ACCENTS = [("Turquoise", "#2ec4b6"), ("Bleu", "#3b82f6"), ("Ambre", "#f59e0b"),
-           ("Violet", "#8b5cf6"), ("Rose", "#ec4899"), ("Vert", "#22c55e")]
+ACCENTS = [(nom, valeur) for _dossier, nom, _en, valeur in couleurs.COULEURS]
 
 
 def icone(app):

@@ -14,13 +14,13 @@ import sys
 import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import couleurs
 import systeme
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
-FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pulsar.png"
+FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
 VEILLES = [("5 minutes", 5), ("10 minutes", 10), ("15 minutes", 15), ("30 minutes", 30), ("Jamais", 0)]
-ACCENTS = [("Turquoise", "#2ec4b6"), ("Bleu", "#3b82f6"), ("Ambre", "#f59e0b"),
-           ("Violet", "#8b5cf6"), ("Rose", "#ec4899"), ("Vert", "#22c55e")]
+VARIANTES = "/usr/share/icons/Pontis/variantes"
 
 
 # ---------- fonctions pures, testées sans écran ----------
@@ -111,7 +111,7 @@ def interface():
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
-    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;\n"
+    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6; @define-color accentink #000000;\n"
     CSS = """
     #parametres, #parametres scrolledwindow, #parametres viewport, #parametres .lateral, #parametres .page { background: @panel; color: @ink; }
     #parametres label { color: @ink; } #parametres .discret { color: alpha(@ink,.6); }
@@ -122,6 +122,16 @@ def interface():
     #parametres button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 12px; padding: 6px 14px; }
     #parametres button:hover, #parametres button:checked { background: alpha(@accent,.26); }
     #parametres headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
+    #parametres button, #parametres button * { text-shadow: none; -gtk-icon-shadow: none; }
+    #parametres .page { padding: 28px; }
+    #parametres button.actif { background: @accent; } #parametres button.actif label { color: @accentink; }
+    #parametres button.choix { background: none; padding: 4px; border-radius: 18px; } #parametres button.choix label { font-size: 12px; }
+    #parametres button.choix:hover { background: alpha(@ink,.07); }
+    #parametres .vignette { border: 3px solid transparent; border-radius: 18px; }
+    #parametres .choisi .vignette { border-color: @accent; } #parametres .choisi label { font-weight: bold; }
+    #parametres .vignette .jour { background: #dcdcde; } #parametres .vignette .nuit { background: #0c0c0d; }
+    #parametres .vignette > box { padding: 10px 9px; }
+    #parametres .vignette .gauche { border-radius: 14px 0 0 14px; } #parametres .vignette .droite { border-radius: 0 14px 14px 0; }
     #parametres scale trough { background: alpha(@ink,.14); } #parametres scale highlight { background: @accent; }
     """
 
@@ -162,7 +172,7 @@ def interface():
             f = Gtk.ScrolledWindow(); contenu.get_style_context().add_class("page"); f.add(contenu); return f
 
         def page(self, titre):
-            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=28)
+            v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
             t = Gtk.Label(label=titre, xalign=0); t.get_style_context().add_class("titre"); v.pack_start(t, False, False, 0)
             return v
 
@@ -249,17 +259,74 @@ def interface():
         # -- pages
         def p_apparence(self):
             v = self.page("Apparence")
-            self.texte(v, "Thème")
-            self.rangee(v, [("Sombre", lambda: self.style("Pontis")), ("Clair", lambda: self.style("PontisClair"))])
-            self.texte(v, "Couleur d’accent")
-            self.rangee(v, [(n, lambda c=c: self.style("--accent-color", c)) for n, c in ACCENTS])
+            self.choix = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+            v.pack_start(self.choix, False, False, 0); self.maj_apparence()
             self.texte(v, "Fond d’écran")
             self.apercu = Gtk.Image(halign=Gtk.Align.START); v.pack_start(self.apercu, False, False, 0); self.maj_apercu()
             self.rangee(v, [("Choisir une image…", self.choisir_fond), ("Fond par défaut", lambda: self.changer_fond(None))])
             return v
 
+        def maj_apparence(self):
+            """Thème, icônes et couleur : l'aperçu montre toujours le choix en cours."""
+            for e in self.choix.get_children(): e.destroy()
+            clair, mode = (CONFIG / "light").exists(), lire(CONFIG / "icones", "auto")
+            couleur = lire(CONFIG / "accent", couleurs.DEFAUT)
+            try:
+                famille = couleurs.famille(couleur)
+            except ValueError:
+                famille = couleurs.famille(couleurs.DEFAUT)
+
+            def carte(boite, nom, contenu, choisi, *args):
+                b = Gtk.Button(); c = b.get_style_context(); c.add_class("choix")
+                if choisi: c.add_class("choisi")
+                g = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+                g.add(contenu); g.add(Gtk.Label(label=nom)); b.add(g)
+                b.connect("clicked", lambda _b: self.style(*args)); boite.add(b)
+
+            def vignette(*sombres):
+                g = Gtk.Box(halign=Gtk.Align.CENTER, homogeneous=True); g.get_style_context().add_class("vignette")
+                for i, sombre in enumerate(sombres):
+                    demi = Gtk.Box(); c = demi.get_style_context()
+                    c.add_class("nuit" if sombre else "jour"); c.add_class("gauche" if i == 0 else "droite")
+                    nom = "pontis-files.png" if i == 0 else "pontis-settings.png"
+                    chemin = f"{VARIANTES}/{'sombre' if sombre else 'clair'}-{famille}/{nom}"
+                    echelle = self.get_scale_factor()
+                    try:
+                        p = GdkPixbuf.Pixbuf.new_from_file_at_size(chemin, 54 * echelle, 54 * echelle)
+                        demi.pack_start(Gtk.Image.new_from_surface(Gdk.cairo_surface_create_from_pixbuf(p, echelle, None)), True, True, 0)
+                    except GLib.Error:
+                        demi.set_size_request(54, 54)
+                    g.add(demi)
+                return g
+
+            self.texte(self.choix, "Thème")
+            ligne = Gtk.Box(spacing=8); self.choix.add(ligne)
+            for nom, est_clair, arg in (("Clair", True, "PontisClair"), ("Sombre", False, "Pontis")):
+                b = Gtk.Button(label=nom); b.connect("clicked", lambda _b, a=arg: self.style(a)); ligne.add(b)
+                if clair == est_clair: b.get_style_context().add_class("actif")
+            self.texte(self.choix, "Icônes")
+            ligne = Gtk.Box(spacing=8); self.choix.add(ligne)
+            carte(ligne, "Claires", vignette(False, False), mode == "clair", "--icones", "clair")
+            carte(ligne, "Sombres", vignette(True, True), mode == "sombre", "--icones", "sombre")
+            carte(ligne, "Automatiques", vignette(False, True), mode not in ("clair", "sombre"), "--icones", "auto")
+            self.texte(self.choix, "Couleur")
+            ligne = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=9, min_children_per_line=3, column_spacing=2)
+            self.choix.add(ligne)
+            for cle, nom, _en, valeur in couleurs.COULEURS:
+                rond = Gtk.DrawingArea(halign=Gtk.Align.CENTER); rond.set_size_request(36, 36)
+
+                def dessiner(_w, cr, valeur=valeur, choisi=cle == famille):
+                    c = Gdk.RGBA(); c.parse(valeur); cr.set_source_rgba(c.red, c.green, c.blue, 1)
+                    cr.arc(18, 18, 18, 0, 6.2832); cr.fill()
+                    if choisi:
+                        cr.set_source_rgba(1, 1, 1, 1); cr.arc(18, 18, 6.5, 0, 6.2832); cr.fill()
+                rond.connect("draw", dessiner)
+                carte(ligne, nom, rond, False, "--accent-color", valeur)
+            self.choix.show_all()
+
         def style(self, *args):
             subprocess.run(["pontis-style", *args], check=False)
+            recolorer(); GLib.idle_add(self.maj_apparence)
 
         def maj_apercu(self):
             try:
@@ -736,7 +803,11 @@ def interface():
 
     css = Gtk.CssProvider()
     style = CONFIG / "pulsar.css"
-    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+
+    def recolorer():
+        couleurs_du_theme = style.read_text() if style.exists() else ""
+        css.load_from_data((STYLE + couleurs_du_theme + CSS).encode())
+    recolorer()
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
     return Gtk, Parametres
 

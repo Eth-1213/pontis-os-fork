@@ -6,3 +6,4 @@ Icon=system-search
 Exec=pontis-quicksearch
 Categories=Utility;
 Keywords=Apps;Fichiers;Rechercher;
+NoDisplay=true

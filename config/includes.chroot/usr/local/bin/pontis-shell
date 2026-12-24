@@ -1,179 +1,751 @@
 #!/usr/bin/python3
-"""Barre et dock Pulsar. Les fenêtres restent gérées par le compositeur Wayland."""
+"""Bureau Pontis : barres du haut, dock et fenêtre Applications. Les fenêtres restent gérées par le compositeur.
+
+pontis-shell        démarre le bureau
+pontis-shell apps   ouvre ou ferme la fenêtre Applications du bureau déjà lancé
+"""
+import math
 import os
 from pathlib import Path
-import gi
+import sys
+import unicodedata
 
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-gi.require_version("GtkLayerShell", "0.1")
-gi.require_version("Libxfce4windowing", "0.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell as Layer
-from gi.repository import Libxfce4windowing as Windows
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+from traductions_bureau import textes
 
-STYLE = Path(GLib.get_user_config_dir()) / "pontis/pulsar.css"
-CSS = Gtk.CssProvider()
-
-
-def theme(*_):
-    CSS.load_from_data((STYLE.read_text() + """
-        #bar, #dock {background:alpha(@panel,.96); border:1px solid alpha(@ink,.25);
-            border-radius:24px; padding:6px;}
-        #bar button, #dock button {background:none; border:0; box-shadow:none;
-            border-radius:16px; padding:6px 10px; min-width:18px;}
-        #bar button:hover, #dock button:hover {background:alpha(@ink,.15);}
-        #bar label {color:@ink; text-shadow:none; font-family:sans-serif; font-weight:bold;}
-        #bar #brand {background:#3a3a3b;}
-        #bar #brand label {color:white;}
-        #bar #search label {color:@accent;}
-        #dock button {min-width:34px; min-height:36px; padding:7px; margin:2px 4px;}
-        #dock #files {background:#237edc;}
-        #dock #apps {background:#178881;}
-        #dock #hub {background:#614acb;}
-        #dock #terminal {background:#4a4a4b;}
-        #dock button:hover {box-shadow:inset 0 0 0 2px @ink;}
-        #dock #active {background:alpha(@accent,.24); border-bottom:3px solid @accent;}
-    """).encode())
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
+EPINGLES = ["pontis-fichiers", "pontis-parametres", "pontis-hub", "pontis-visionneuse",
+            "pontis-texte", "pontis-calculatrice", "pontis-terminal"]
+CATEGORIES = [("jeux", {"Game"}), ("internet", {"Network"}), ("media", {"AudioVideo", "Audio", "Video"}),
+              ("outils", {"Utility", "Office", "Development", "Education", "Science"}),
+              ("images", {"Graphics"}), ("systeme", {"System", "Settings"})]
+ORDRE = ["outils", "images", "internet", "media", "jeux", "systeme", "autres"]
+TRACES = {
+    "recherche": "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5",
+    "wifi": "M2 9c6-5 14-5 20 0M5 13c4-3.3 10-3.3 14 0M9 17c2-1.5 4-1.5 6 0",
+    "son": "M4 10h4l5-4v12l-5-4H4zM16 9c2 2 2 4 0 6",
+    "marche": "M12 3v8M7 6a8 8 0 1010 0",
+}
 
 
-def panel(name, edge):
-    win = Gtk.Window()
-    win.set_title(name)
-    win.set_app_paintable(True)
-    win.set_visual(win.get_screen().get_rgba_visual())
-    Layer.init_for_window(win)
-    Layer.set_namespace(win, "pontis-" + name)
-    Layer.set_layer(win, Layer.Layer.TOP)
-    Layer.set_anchor(win, edge, True)
-    Layer.set_margin(win, edge, 10)
-    Layer.auto_exclusive_zone_enable(win)
-    box = Gtk.Box(name=name)
-    win.add(box)
-    return win, box
+# ---------- fonctions pures, testées sans écran ----------
+def simple(texte):
+    return "".join(c for c in unicodedata.normalize("NFKD", texte.casefold()) if not unicodedata.combining(c))
 
 
-def image(path, size):
-    return Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True))
+def categorie(categories):
+    """Onglet d'une application, d'après les catégories de son fichier .desktop."""
+    presentes = set((categories or "").split(";"))
+    return next((nom for nom, groupe in CATEGORIES if presentes & groupe), "autres")
 
 
-def pin(box, name, label, command, icon=None, text=False):
-    button = Gtk.Button(name=name)
-    button.set_tooltip_text(label)
-    if text:
-        button.set_label(label)
-    if icon:
-        button.set_image(icon)
-        button.set_always_show_image(True)
-    button.connect("clicked", lambda _: Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE))
-    box.add(button)
-
-
-def clock_tick():
-    clock.set_text(GLib.DateTime.new_now_local().format("    %a %e %b    %H:%M    "))
-    return True
-
-
-def activate(_, window):
-    seats = screen.get_seats()
-    try:
-        if window.is_active():
-            window.set_minimized(True)
-        elif seats:
-            window.activate(seats[0], Gtk.get_current_event_time())
-    except GLib.Error as error:
-        print(error.message)
-
-
-def refresh(*_):
-    for button in tasks.get_children():
-        button.destroy()
-    for window in screen.get_windows():
-        if window.is_skip_tasklist():
+def filtrer(apps, recherche, onglet="toutes"):
+    """apps : [(nom, mots, onglet, …)]. Avec une recherche, on cherche partout, les débuts de mot d'abord."""
+    mot = simple(recherche.strip())
+    if not mot:
+        return [a for a in apps if onglet in ("toutes", a[2])]
+    notes = []
+    for a in apps:
+        nom = simple(a[0])
+        if nom.startswith(mot):
+            note = 0
+        elif any(m.startswith(mot) for m in nom.split()):
+            note = 1
+        elif mot in nom:
+            note = 2
+        elif mot in simple(a[1]):
+            note = 3
+        else:
             continue
-        button = Gtk.Button(name="active" if window.is_active() else "task")
-        button.set_tooltip_text(window.get_name() or "Application")
-        icon = window.get_icon(36, 1)
-        button.set_image(Gtk.Image.new_from_pixbuf(icon) if icon else
-                         Gtk.Image.new_from_icon_name("application-x-executable", Gtk.IconSize.DND))
-        button.connect("clicked", activate, window)
-        tasks.add(button)
-    tasks.show_all()
-    scroll.set_visible(bool(tasks.get_children()))
+        notes.append((note, nom, a))
+    return [a for _note, _nom, a in sorted(notes, key=lambda n: n[:2])]
 
 
-def opened(_, window):
-    window.connect("name-changed", refresh)
-    window.connect("icon-changed", refresh)
-    refresh()
+def identifiant(classes, connus):
+    """Fichier .desktop (sans extension) d'une fenêtre, d'après ses classes. None si on ne le connaît pas."""
+    for classe in classes or []:
+        c = classe.removesuffix(".desktop")
+        for essai in (c, c.lower(), "pontis-" + c.lower().removeprefix("org.pontis.")):
+            if essai in connus:
+                return connus[essai]
+    return None
 
 
-theme()
-Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), CSS, 800)
-monitor = Gio.File.new_for_path(str(STYLE)).monitor_file(Gio.FileMonitorFlags.NONE, None)
-monitor.connect("changed", lambda _, f, other, event: theme() if event == Gio.FileMonitorEvent.CHANGES_DONE_HINT else None)
-top, bar = panel("bar", Layer.Edge.TOP)
-bottom, dock = panel("dock", Layer.Edge.BOTTOM)
-pin(bar, "brand", "Pontis OS", ["pontis-quicksearch", "apps"],
-    image("/usr/share/icons/Pontis/scalable/apps/pontis.svg", 24), True)
-pin(bar, "search", "QuickSearch", ["pontis-quicksearch"],
-    Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON), True)
-clock = Gtk.Label()
-bar.pack_start(clock, True, True, 0)
-clock_tick()
-GLib.timeout_add_seconds(5, clock_tick)
-for label, icon, command in [
-    ("Réseau", "network-wireless-symbolic", ["pontis-parametres", "reseau"]),
-    ("Bluetooth", "bluetooth-symbolic", ["pontis-parametres", "bluetooth"]),
-    ("Son", "audio-volume-high-symbolic", ["pontis-parametres", "son"]),
-    ("Session", "system-shutdown-symbolic", ["pontis-session"]),
-]:
-    pin(bar, "control", label, command, Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
-
-for name, icon, label, command in [
-    ("files", "folder", "Fichiers", ["pontis-quicksearch", "files"]),
-    ("apps", "grid-2x2", "Apps", ["pontis-quicksearch", "apps"]),
-    ("hub", "blocks", "Applications Pontis", ["pontis-hub"]),
-    ("terminal", "terminal", "Terminal", ["pontis-terminal"]),
-]:
-    pin(dock, name, label, command, image("/usr/share/pontis/" + icon + ".svg", 32))
-tasks = Gtk.Box()
-scroll = Gtk.ScrolledWindow()
-scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
-scroll.set_propagate_natural_width(True)
-scroll.set_max_content_width(480)
-scroll.add(tasks)
-dock.add(scroll)
-screen = Windows.Screen.get_default()
-screen.connect("window-opened", opened)
-screen.connect("window-closed", refresh)
-screen.connect("active-window-changed", refresh)
-for window in screen.get_windows():
-    opened(screen, window)
-top.show_all()
-bottom.show_all()
+def fond_actuel():
+    try:
+        fond = (CONFIG / "fond").read_text().strip()
+    except OSError:
+        fond = ""
+    return fond if fond and os.path.isfile(fond) else FOND_DEFAUT
 
 
 def assistant_attendu():
     """Première ouverture d'un système installé : c'est l'assistant de bienvenue qu'on dévoile."""
-    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
     try:
         direct = "boot=live" in open("/proc/cmdline").read()
     except OSError:
         direct = False
-    return not direct and not os.path.exists(os.path.join(config, "pontis", "bienvenue-fait"))
+    return not direct and not (CONFIG / "bienvenue-fait").exists()
 
 
-def bureau_pret(widget, _contexte):          # la barre et le dock sont dessinés : pontis-deverrouillage l'attend
-    widget.disconnect(signal_pret)
-    if assistant_attendu():
-        return False
-    try:
-        open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-bureau-pret"), "w").close()
-    except OSError:
-        pass
-    return False
+# ---------- interface ----------
+def interface():
+    import cairo
+    import gi
+    for nom, version in (("Gtk", "3.0"), ("Gdk", "3.0"), ("GtkLayerShell", "0.1"), ("Libxfce4windowing", "0.0")):
+        gi.require_version(nom, version)
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell as Layer, Pango
+    from gi.repository import Libxfce4windowing as Windows
+    Bord = Layer.Edge
+    txt = textes()
+
+    def rond(cr, x, y, l, h, r):
+        cr.new_sub_path()
+        for cx, cy, a in ((x + l - r, y + r, -90), (x + l - r, y + h - r, 0), (x + r, y + h - r, 90), (x + r, y + r, 180)):
+            cr.arc(cx, cy, r, math.radians(a), math.radians(a + 90))
+        cr.close_path()
+
+    class Verre:
+        """Fond d'écran flouté, dessiné sous les barres : c'est l'effet de verre."""
+        PAS = 8
+
+        def __init__(self):
+            self.image = None
+
+        def charger(self, l, h):
+            """Même cadrage que swaybg en mode « fill » : l'image couvre l'écran, centrée."""
+            self.image = None
+            pl, ph = max(1, l // self.PAS), max(1, h // self.PAS)
+            try:
+                p = GdkPixbuf.Pixbuf.new_from_file(fond_actuel())
+            except GLib.Error:
+                return
+            e = max(pl / p.get_width(), ph / p.get_height())
+            tl, th = max(pl, round(p.get_width() * e)), max(ph, round(p.get_height() * e))
+            lisse = GdkPixbuf.InterpType.BILINEAR
+            p = p.scale_simple(tl, th, lisse).new_subpixbuf((tl - pl) // 2, (th - ph) // 2, pl, ph)
+            for division in (3, 5):
+                p = p.scale_simple(max(1, pl // division), max(1, ph // division), lisse).scale_simple(pl, ph, lisse)
+            self.image = Gdk.cairo_surface_create_from_pixbuf(p, 1, None)
+
+        def dessiner(self, cr, l, h, r, x, y, clair):
+            """Plaque de l × h à l'origine ; x, y : sa place sur l'écran."""
+            cr.save()
+            rond(cr, 0, 0, l, h, r)
+            cr.clip()
+            if self.image:
+                cr.save()
+                cr.translate(-x, -y)
+                cr.scale(self.PAS, self.PAS)
+                cr.set_source_surface(self.image, 0, 0)
+                cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+                cr.get_source().set_extend(cairo.EXTEND_PAD)
+                cr.paint()
+                cr.restore()
+            cr.set_source_rgba(*((1, 1, 1, .72) if clair else (29 / 255, 29 / 255, 30 / 255, .77)))
+            cr.paint()
+            cr.restore()
+            rond(cr, .5, .5, l - 1, h - 1, r - .5)
+            cr.set_source_rgba(1, 1, 1, .6 if clair else .13)
+            cr.set_line_width(1)
+            cr.stroke()
+
+    class Bureau(Gtk.Application):
+        def __init__(self):
+            super().__init__(application_id="org.pontis.Bureau", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+            self.verre, self.css = Verre(), Gtk.CssProvider()
+            self.pret = self.actif = self.panneau = self.attente = self.menu = None
+            self.clair, self.onglet, self.index, self.vus, self.boutons = False, "toutes", 0, [], []
+
+        # -- démarrage
+        def do_command_line(self, ligne):
+            args = ligne.get_arguments()[1:]
+            if self.pret is None:
+                self.demarrer()
+            if args == ["apps"]:
+                self.basculer_apps()
+            return 0
+
+        def demarrer(self):
+            self.pret = False
+            self.hold()
+            affichage = Gdk.Display.get_default()
+            Gtk.Settings.get_default().set_property("gtk-icon-theme-name", "Pontis")
+            self.moniteur = affichage.get_primary_monitor() or affichage.get_monitor(0)
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.css, 800)
+            self.haut = self.fenetre("bar", (Bord.TOP, Bord.LEFT, Bord.RIGHT))
+            self.bas = self.fenetre("dock", (Bord.BOTTOM,))
+            self.ecran = Windows.Screen.get_default()
+            self.lire_apps()
+            self.apparence()
+            for signal in ("window-opened", "window-closed", "active-window-changed"):
+                self.ecran.connect(signal, self.fenetres_changees)
+            self.bas.connect_after("draw", self.bureau_pret)
+            CONFIG.mkdir(parents=True, exist_ok=True)
+            self.veille = Gio.File.new_for_path(str(CONFIG)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.veille.connect("changed", self.reglage_change)
+            self.guet = Gio.AppInfoMonitor.get()
+            self.guet.connect("changed", lambda _g: (self.lire_apps(), self.remplir_dock()))
+            for signal in ("notify::geometry", "notify::scale-factor"):
+                self.moniteur.connect(signal, lambda *_: self.bientot())
+            GLib.timeout_add_seconds(5, self.heure)
+
+        def fenetre(self, nom, bords):
+            f = Gtk.Window(name=nom, title=nom, app_paintable=True)
+            f.set_visual(f.get_screen().get_rgba_visual())
+            Layer.init_for_window(f)
+            Layer.set_namespace(f, "pontis-" + nom)
+            Layer.set_monitor(f, self.moniteur)
+            Layer.set_layer(f, Layer.Layer.TOP)
+            for b in bords:
+                Layer.set_anchor(f, b, True)
+            return f
+
+        def reglage_change(self, _veille, fichier, autre, _evenement):
+            if {f.get_basename() for f in (fichier, autre) if f} & {"pulsar.css", "fond"}:
+                self.bientot()
+
+        def bientot(self):
+            """Plusieurs fichiers changent d'un coup : on ne redessine qu'une fois."""
+            if self.attente:
+                GLib.source_remove(self.attente)
+            self.attente = GLib.timeout_add(150, self.apparence)
+
+        def apparence(self):
+            self.attente = None
+            try:
+                couleurs = (CONFIG / "pulsar.css").read_text()
+            except OSError:
+                couleurs = ""
+            base = ("@define-color panel #1d1d1e; @define-color ink #ffffff; "
+                    "@define-color accent #2ec4b6; @define-color accentink #000000;\n")
+            self.clair = "panel #ffffff" in couleurs
+            onglet = "@define-color tabs rgba(255,255,255,%s);\n" % (.69 if self.clair else .11)
+            self.css.load_from_data((base + couleurs + onglet + CSS).encode())
+            self.encre = "#000000" if self.clair else "#ffffff"
+            zone = self.moniteur.get_geometry()
+            self.largeur, self.hauteur = zone.width, zone.height
+            self.echelle = self.moniteur.get_scale_factor()
+            self.verre.charger(self.largeur, self.hauteur)
+            # après un changement de thème, GTK garderait sinon les anciennes icônes
+            Gtk.IconTheme.get_default().rescan_if_needed()
+            self.remplir_haut()
+            self.remplir_dock()
+            if self.panneau:
+                visible = self.panneau.get_visible()
+                self.panneau.destroy()
+                self.panneau = None
+                if visible:
+                    self.basculer_apps()
+            return False
+
+        def bureau_pret(self, *_):          # le dock est dessiné : pontis-deverrouillage l'attend
+            if not self.pret:
+                self.pret = True
+                if not assistant_attendu():
+                    try:
+                        Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "pontis-bureau-pret").touch()
+                    except OSError:
+                        pass
+            return False
+
+        # -- images
+        def surface(self, pixbuf):
+            return Gtk.Image.new_from_surface(Gdk.cairo_surface_create_from_pixbuf(pixbuf, self.echelle, None))
+
+        def trace(self, nom, taille):
+            svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" '
+                   f'stroke="{self.encre}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{TRACES[nom]}"/></svg>')
+            t = taille * self.echelle
+            flux = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
+            return self.surface(GdkPixbuf.Pixbuf.new_from_stream_at_scale(flux, t, t, True, None))
+
+        def icone(self, icone, taille):
+            """Icône d'application. Celles des autres logiciels n'ont pas nos marges : on les réduit un peu."""
+            theme = Gtk.IconTheme.get_default()
+            noms = icone.get_names() if isinstance(icone, Gio.ThemedIcon) else []
+            a_nous = any(n.startswith("pontis-") for n in noms)
+            t = taille if a_nous else round(taille * .86)
+            for essai in (icone, Gio.ThemedIcon.new("application-x-executable")):
+                info = essai and theme.lookup_by_gicon_for_scale(essai, t, self.echelle, Gtk.IconLookupFlags.FORCE_SIZE)
+                if info:
+                    try:
+                        image = self.surface(info.load_icon())
+                        break
+                    except GLib.Error:
+                        pass
+            else:
+                image = Gtk.Image()
+            image.set_size_request(taille, taille)
+            return image
+
+        # -- applications installées
+        def lire_apps(self):
+            self.apps, self.infos, self.connus = [], {}, {}
+            for a in Gio.AppInfo.get_all():
+                cle = (a.get_id() or "").removesuffix(".desktop")
+                if not cle:
+                    continue
+                self.infos[cle] = a
+                for nom in (cle, cle.lower(), a.get_startup_wm_class() or cle):
+                    self.connus.setdefault(nom, cle)
+                if a.should_show():
+                    mots = " ".join([a.get_name() or "", a.get_generic_name() or "", *(a.get_keywords() or [])])
+                    self.apps.append((a.get_display_name(), mots, categorie(a.get_categories()), cle))
+            self.apps.sort(key=lambda a: simple(a[0]))
+
+        def lancer(self, cle):
+            try:
+                self.infos[cle].launch([], Gdk.Display.get_default().get_app_launch_context())
+            except (KeyError, GLib.Error) as erreur:
+                print(erreur, file=sys.stderr)
+
+        def commande(self, *args):
+            try:
+                Gio.Subprocess.new(args, Gio.SubprocessFlags.NONE)
+            except GLib.Error as erreur:
+                print(erreur.message, file=sys.stderr)
+
+        # -- fenêtres ouvertes
+        def fenetres_changees(self, *_):
+            for f in self.ecran.get_windows():
+                if not getattr(f, "suivie", False):
+                    f.suivie = True
+                    f.connect("notify::class-ids", lambda *_: self.fenetres_changees())
+            if not (self.menu and self.menu.get_visible()):
+                self.actif = self.ecran.get_active_window()
+                self.titrer()
+            self.remplir_dock()
+
+        def cle_de(self, fenetre):
+            return identifiant(fenetre.get_class_ids(), self.connus)
+
+        def activer(self, fenetre):
+            heure = Gtk.get_current_event_time()
+            try:
+                if hasattr(self.ecran, "get_seats"):        # le siège est demandé depuis la version 4.19.4
+                    fenetre.activate(next(iter(self.ecran.get_seats() or []), None), heure)
+                else:
+                    fenetre.activate(heure)
+            except GLib.Error as erreur:
+                print(erreur.message, file=sys.stderr)
+
+        def cliquer(self, cle, fenetres):
+            """Comme sur un Mac : lance l'app, la ramène devant, passe à sa fenêtre suivante, ou la réduit."""
+            if not fenetres:
+                return self.lancer(cle)
+            devant = next((i for i, f in enumerate(fenetres) if f.is_active()), None)
+            if devant is None:
+                self.activer(fenetres[0])
+            elif len(fenetres) > 1:
+                self.activer(fenetres[(devant + 1) % len(fenetres)])
+            else:
+                self.agir(lambda f: f.set_minimized(True), fenetres[0])
+
+        def agir(self, action, fenetre=None):
+            fenetre = fenetre or self.actif
+            try:
+                if fenetre:
+                    action(fenetre)
+            except GLib.Error as erreur:
+                print(erreur.message, file=sys.stderr)
+
+        # -- barres du haut
+        def pastille(self, nom, x):
+            """Boîte arrondie en verre ; x donne sa place sur l'écran."""
+            b = Gtk.Box(name=nom, valign=Gtk.Align.START, margin_top=14)
+
+            def peindre(w, cr):
+                self.verre.dessiner(cr, w.get_allocated_width(), w.get_allocated_height(), 20, x(w), 14, self.clair)
+                return False
+            b.connect("draw", peindre)
+            return b
+
+        def bouton(self, contenu, action, aide=None):
+            b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, can_focus=False)
+            b.add(contenu)
+            if aide:
+                b.set_tooltip_text(aide)
+                b.get_accessible().set_name(aide)
+            b.connect("clicked", action)
+            return b
+
+        def remplir_haut(self):
+            if self.haut.get_child():
+                self.haut.get_child().destroy()
+            ligne = Gtk.Box()
+            gauche = self.pastille("gauche", lambda w: w.get_allocation().x)
+            droite = self.pastille("droite", lambda w: w.get_allocation().x)
+            gauche.set_margin_start(20)
+            droite.set_margin_end(20)
+            logo = "/usr/share/pontis/logo-p.svg"
+            svg = Path(logo).read_text().replace("#000000", self.encre) if os.path.isfile(logo) else None
+            if svg:
+                flux = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
+                image = self.surface(GdkPixbuf.Pixbuf.new_from_stream_at_scale(flux, -1, 18 * self.echelle, True, None))
+            else:
+                image = Gtk.Label(label="Pontis")
+            gauche.add(self.bouton(image, self.menu_pontis, "Pontis OS"))
+            self.titre = Gtk.Label(name="titre", ellipsize=Pango.EllipsizeMode.END, max_width_chars=28)
+            gauche.add(self.titre)
+            self.menus = Gtk.Box()
+            for nom, fabrique in (("fichier", self.menu_fichier), ("edition", self.menu_edition), ("affichage", self.menu_affichage)):
+                self.menus.add(self.bouton(Gtk.Label(label=txt[nom]), fabrique))
+            self.menus.set_no_show_all(True)
+            for m in self.menus.get_children():
+                m.show_all()
+            gauche.add(self.menus)
+            for nom, aide, action in (
+                    ("wifi", "reseau", lambda _b: self.commande("pontis-parametres", "reseau")),
+                    ("son", "son", lambda _b: self.commande("pontis-parametres", "son")),
+                    ("marche", "eteindre", self.menu_session),
+                    ("recherche", "recherche", lambda _b: self.commande("pontis-quicksearch"))):
+                droite.add(self.bouton(self.trace(nom, 17), action, txt[aide]))
+            self.horloge = Gtk.Label(name="horloge")
+            droite.add(self.horloge)
+            ligne.pack_start(gauche, False, False, 0)
+            ligne.pack_end(droite, False, False, 0)
+            self.haut.add(ligne)
+            self.heure()
+            self.titrer()
+
+            def zone(*_):           # entre les deux barres, les clics vont aux fenêtres
+                region = cairo.Region()
+                for w in (gauche, droite):
+                    a = w.get_allocation()
+                    region.union(cairo.RectangleInt(a.x, a.y, a.width, a.height))
+                if self.haut.get_window():
+                    self.haut.get_window().input_shape_combine_region(region, 0, 0)
+            for w in (gauche, droite):
+                w.connect("size-allocate", lambda *_: GLib.idle_add(zone))
+            self.haut.show_all()
+            Layer.set_exclusive_zone(self.haut, 60)
+
+        def heure(self):
+            self.horloge.set_text(GLib.DateTime.new_now_local().format("%a %-e %b  %H:%M"))
+            return True
+
+        def titrer(self):
+            f = self.actif
+            if f:
+                cle = self.cle_de(f)
+                nom = self.infos[cle].get_display_name() if cle else (f.get_name() or "Application")
+            self.titre.set_text(nom if f else txt["bureau"])
+            self.menus.set_visible(bool(f))
+
+        # -- menus
+        def ouvrir_menu(self, bouton, lignes):
+            """lignes : (texte, action, raccourci affiché) ou None pour un trait."""
+            m = Gtk.Menu(name="menu-pontis")
+            m.get_toplevel().get_style_context().add_class("menu-pontis")
+            for l in lignes:
+                if l is None:
+                    m.append(Gtk.SeparatorMenuItem())
+                    continue
+                texte, action, raccourci = l
+                ligne, b = Gtk.MenuItem(), Gtk.Box(spacing=32)
+                b.pack_start(Gtk.Label(label=texte, xalign=0), True, True, 0)
+                if raccourci:
+                    r = Gtk.Label(label=raccourci)
+                    r.get_style_context().add_class("raccourci")
+                    b.pack_end(r, False, False, 0)
+                ligne.add(b)
+                ligne.connect("activate", lambda _l, a=action: a())
+                m.append(ligne)
+            m.show_all()
+            m.attach_to_widget(bouton)
+
+            def ferme(_m):
+                bouton.unset_state_flags(Gtk.StateFlags.PRELIGHT | Gtk.StateFlags.ACTIVE)   # sinon il reste grisé
+                GLib.timeout_add(200, lambda: self.fenetres_changees())
+            m.connect("deactivate", ferme)
+            self.menu = m
+            m.popup_at_widget(bouton, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, Gtk.get_current_event())
+
+        def menu_pontis(self, b):
+            self.ouvrir_menu(b, [(txt["apropos"], lambda: self.commande("pontis-parametres", "apropos"), ""), None,
+                                 (txt["parametres"], lambda: self.commande("pontis-parametres"), ""),
+                                 ("Store…", lambda: self.lancer("pontis-hub"), ""), None, *self.lignes_session()])
+
+        def lignes_session(self):
+            return [(txt["verrouiller"], lambda: self.commande("pontis-verrouiller"), "⊞ L"),
+                    (txt["deconnexion"], lambda: self.commande("labwc", "--exit"), ""), None,
+                    (txt["redemarrer"], lambda: self.commande("systemctl", "reboot"), ""),
+                    (txt["eteindre"], lambda: self.commande("systemctl", "poweroff"), "")]
+
+        def menu_session(self, b):
+            self.ouvrir_menu(b, self.lignes_session())
+
+        def menu_fichier(self, b):
+            cle = self.actif and self.cle_de(self.actif)
+            nouvelle = [(txt["nouvelle"], lambda: self.lancer(cle), ""), None] if cle else []
+            self.ouvrir_menu(b, [*nouvelle, (txt["fermer"], lambda: self.agir(lambda f: f.close(Gtk.get_current_event_time())), "Alt F4")])
+
+        def menu_edition(self, b):
+            terminal = self.actif and self.cle_de(self.actif) == "pontis-terminal"
+
+            def ligne(nom, touche, maj=False):
+                return (txt[nom], lambda: self.touche(touche, maj), ("Ctrl ⇧ " if maj else "Ctrl ") + touche.upper())
+            if terminal:        # dans un terminal, Ctrl C arrête le programme
+                return self.ouvrir_menu(b, [ligne("copier", "c", True), ligne("coller", "v", True)])
+            self.ouvrir_menu(b, [ligne("annuler", "z"), ligne("retablir", "z", True), None, ligne("couper", "x"),
+                                 ligne("copier", "c"), ligne("coller", "v"), None, ligne("tout_choisir", "a")])
+
+        def touche(self, lettre, maj):
+            """Envoie le raccourci à la fenêtre, une fois le menu refermé. Sans l'attente, wtype perd la première touche."""
+            plus = ["ctrl", "shift"] if maj else ["ctrl"]
+            # GTK ignore la dernière touche d'un clavier virtuel : on finit par une touche sans effet
+            args = ["wtype", "-s", "150", *(x for m in plus for x in ("-M", m)), "-k", lettre,
+                    *(x for m in plus for x in ("-m", m)), "-k", "Shift_L"]
+            self.agir(self.activer)
+            GLib.timeout_add(150, lambda: self.commande(*args) and False)
+
+        def menu_affichage(self, b):
+            f = self.actif
+            if f:
+                self.ouvrir_menu(b, [(txt["reduire"], lambda: self.agir(lambda f: f.set_minimized(True)), ""),
+                                     (txt["agrandir"], lambda: self.agir(lambda f: f.set_maximized(not f.is_maximized())), ""),
+                                     (txt["plein"], lambda: self.agir(lambda f: f.set_fullscreen(not f.is_fullscreen())), "")])
+
+        # -- dock
+        def remplir_dock(self):
+            groupes, inconnues = {}, []
+            for f in self.ecran.get_windows():
+                if f.is_skip_tasklist():
+                    continue
+                cle = self.cle_de(f)
+                if cle:
+                    groupes.setdefault(cle, []).append(f)
+                elif f.get_class_ids():         # sinon elle s'ouvre à peine : on attend de savoir laquelle c'est
+                    inconnues.append(f)
+            epingles = [c for c in EPINGLES if c in self.infos]
+            autres = [c for c in groupes if c not in epingles]
+            nombre = 1 + len(epingles) + len(autres) + len(inconnues)
+            taille = max(28, min(60, (self.largeur - 80) // nombre - 7))
+            etat = (nombre, taille, self.clair, [(c, len(groupes.get(c, []))) for c in epingles + autres], inconnues)
+            enfant = self.bas.get_child()
+            if enfant and getattr(self, "etat_dock", None) == etat and self.sur_dock == (self.image_dock(), self.echelle):
+                return              # rien n'a changé : pas de clignotement
+            self.etat_dock, self.sur_dock = etat, (self.image_dock(), self.echelle)
+            if enfant:
+                enfant.destroy()
+            boite = Gtk.Box(name="boite-dock", spacing=7)
+
+            def peindre(w, cr):
+                l, h = w.get_allocated_width(), w.get_allocated_height()
+                self.verre.dessiner(cr, l, h, 26, (self.largeur - l) / 2, self.hauteur - 12 - h, self.clair)
+                return False
+            boite.connect("draw", peindre)
+
+            def ajouter(image, aide, action, ouvert):
+                b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                b.add(image)
+                point = Gtk.Box(halign=Gtk.Align.CENTER)
+                point.set_size_request(5, 5)
+                point.get_style_context().add_class("ouvert" if ouvert else "ferme")
+                b.add(point)
+                boite.add(self.bouton(b, action, aide))
+            ajouter(self.icone(Gio.ThemedIcon.new("pontis-apps"), taille), txt["applications"], lambda _b: self.basculer_apps(), False)
+            for c in epingles + autres:
+                fs = groupes.get(c, [])
+                ajouter(self.icone(self.infos[c].get_icon(), taille), self.infos[c].get_display_name(),
+                        lambda _b, c=c, fs=fs: self.cliquer(c, fs), bool(fs))
+            for f in inconnues:
+                # pas par f.get_icon() : elle fait planter le bureau quand la fenêtre vient de s'ouvrir
+                noms = [n for c in f.get_class_ids() for n in (c, c.lower())]
+                ajouter(self.icone(Gio.ThemedIcon.new_from_names(noms), taille), f.get_name() or "Application", lambda _b, f=f: self.cliquer(None, [f]), True)
+            self.bas.add(boite)
+            boite.show_all()
+            self.bas.resize(1, 1)
+            Layer.set_margin(self.bas, Bord.BOTTOM, 12)
+            self.bas.show()
+            # les fenêtres agrandies s'arrêtent un peu au-dessus du dock
+            Layer.set_exclusive_zone(self.bas, boite.get_preferred_height()[1] + 8)
+
+        def image_dock(self):
+            """Fichier de nos icônes : il change avec la couleur."""
+            info = Gtk.IconTheme.get_default().lookup_icon("pontis-apps", 60, 0)
+            return os.path.realpath(info.get_filename()) if info and info.get_filename() else None
+
+        # -- fenêtre Applications
+        def basculer_apps(self):
+            if self.panneau and self.panneau.get_visible():
+                return self.panneau.hide()
+            if not self.panneau:
+                self.creer_panneau()
+            self.onglet = "toutes"
+            self.champ.set_text("")
+            self.remplir_onglets()
+            self.montrer_apps()
+            self.panneau.show_all()
+            self.vide.set_visible(not self.vus)
+            self.champ.grab_focus()
+
+        def creer_panneau(self):
+            f = self.panneau = self.fenetre("applications", (Bord.TOP, Bord.BOTTOM, Bord.LEFT, Bord.RIGHT))
+            Layer.set_layer(f, Layer.Layer.OVERLAY)
+            Layer.set_exclusive_zone(f, -1)
+            Layer.set_keyboard_mode(f, Layer.KeyboardMode.EXCLUSIVE)
+            f.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+            largeur = min(732, self.largeur - 40)
+            self.colonnes = max(3, largeur // 116)
+            haut = max(70, round(self.hauteur * .1875) - max(0, 800 - self.hauteur) // 2)
+            carte = self.carte = Gtk.Box(name="carte", orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER,
+                                         valign=Gtk.Align.START, margin_top=haut)
+            carte.set_size_request(largeur, -1)
+
+            def peindre(w, cr):
+                a = w.get_allocation()
+                self.verre.dessiner(cr, a.width, a.height, 30, a.x, a.y, self.clair)
+                return False
+            carte.connect("draw", peindre)
+            tete = Gtk.Box(name="tete", spacing=14)
+            tete.pack_start(self.trace("recherche", 24), False, False, 0)
+            self.champ = Gtk.Entry(has_frame=False)
+            self.indice = Gtk.Label(label=txt["applications"], xalign=0, name="indice")
+            pile = Gtk.Overlay()
+            pile.add(self.champ)
+            pile.add_overlay(self.indice)
+            pile.set_overlay_pass_through(self.indice, True)
+            tete.pack_start(pile, True, True, 0)
+            carte.add(tete)
+            self.ligne_onglets = Gtk.Box(name="onglets", spacing=10, homogeneous=True)
+            carte.add(self.ligne_onglets)
+            self.zone = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
+                                           max_content_height=max(130, self.hauteur - haut - 145 - 110))
+            self.grille = Gtk.Grid(name="grille", column_homogeneous=True, row_spacing=10)
+            self.zone.add(self.grille)
+            carte.add(self.zone)
+            self.vide = Gtk.Label(label=txt["rien"], name="vide", no_show_all=True)
+            carte.add(self.vide)
+            f.add(carte)
+            self.champ.connect("changed", lambda _c: self.montrer_apps())
+            f.connect("key-press-event", self.clavier)
+            f.connect("button-press-event", self.clic_dehors)
+
+        def clic_dehors(self, _f, ev):
+            a = self.carte.get_allocation()
+            if ev.window == self.panneau.get_window() and not (a.x <= ev.x < a.x + a.width and a.y <= ev.y < a.y + a.height):
+                self.panneau.hide()
+                return True
+            return False
+
+        def remplir_onglets(self):
+            for o in self.ligne_onglets.get_children():
+                o.destroy()
+            presents = {a[2] for a in self.apps}
+            for nom in ["toutes"] + [o for o in ORDRE if o in presents]:
+                b = self.bouton(Gtk.Label(label=txt[nom], ellipsize=Pango.EllipsizeMode.END), lambda _b, n=nom: self.changer_onglet(n))
+                if nom == self.onglet:
+                    b.set_name("choisi")
+                self.ligne_onglets.add(b)
+            self.ligne_onglets.show_all()
+
+        def changer_onglet(self, nom):
+            self.onglet = nom
+            self.champ.set_text("")
+            self.remplir_onglets()
+            self.montrer_apps()
+            self.champ.grab_focus_without_selecting()
+
+        def montrer_apps(self):
+            for e in self.grille.get_children():
+                e.destroy()
+            recherche = self.champ.get_text()
+            self.indice.set_visible(not recherche)
+            self.vus, self.boutons, self.index = filtrer(self.apps, recherche, self.onglet), [], 0
+            for i, (nom, _mots, _onglet, cle) in enumerate(self.vus):
+                b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                b.add(self.icone(self.infos[cle].get_icon(), 72))
+                b.add(Gtk.Label(label=nom, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True))
+                bouton = self.bouton(b, lambda _b, i=i: self.ouvrir_choix(i), nom)
+                self.boutons.append(bouton)
+                self.grille.attach(bouton, i % self.colonnes, i // self.colonnes, 1, 1)
+            for i in range(len(self.vus), self.colonnes):       # garde la largeur des colonnes
+                self.grille.attach(Gtk.Box(), i, 0, 1, 1)
+            self.grille.show_all()
+            self.vide.set_visible(not self.vus)
+            if recherche and self.boutons:
+                self.boutons[0].set_name("vise")
+
+        def ouvrir_choix(self, i):
+            if i < len(self.vus):
+                cle = self.vus[i][3]
+                self.panneau.hide()
+                # la fenêtre Applications est refermée avant : la capture d'écran ne doit pas la montrer
+                GLib.timeout_add(60, lambda: self.lancer(cle) and False)
+
+        def clavier(self, _f, ev):
+            if ev.keyval == Gdk.KEY_Escape:
+                if self.champ.get_text():
+                    self.champ.set_text("")
+                else:
+                    self.panneau.hide()
+                return True
+            if ev.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Enter):
+                self.ouvrir_choix(self.index)
+                return True
+            pas = {Gdk.KEY_Down: self.colonnes, Gdk.KEY_Up: -self.colonnes, Gdk.KEY_Right: 1, Gdk.KEY_Left: -1,
+                   Gdk.KEY_Tab: 1, Gdk.KEY_ISO_Left_Tab: -1}.get(ev.keyval)
+            if pas is None:
+                return False
+            if self.boutons:
+                ancien = self.boutons[self.index]
+                if ancien.get_name() == "vise":
+                    self.index = max(0, min(len(self.boutons) - 1, self.index + pas))
+                ancien.set_name("app")
+                b = self.boutons[self.index]
+                b.set_name("vise")
+                y = b.translate_coordinates(self.grille, 0, 0)[1]
+                self.zone.get_vadjustment().clamp_page(y, y + b.get_allocated_height())
+            return True
+
+    return Bureau
 
 
-signal_pret = bottom.connect_after("draw", bureau_pret)
-refresh()
-Gtk.main()
+CSS = """
+#bar, #dock, #applications { background: transparent; }
+#bar *, #dock *, #applications * { font-family: Inter, sans-serif; text-shadow: none; -gtk-icon-shadow: none; }
+#bar label, #applications label { color: @ink; font-size: 14px; }
+#bar button, #dock button, #applications button { background: none; border: none; box-shadow: none; outline: none; min-width: 0; min-height: 0; }
+#gauche, #droite { min-height: 40px; padding: 0 9px; }
+#gauche button, #droite button { padding: 0 9px; margin: 5px 0; border-radius: 10px; }
+#droite button { padding: 0 8px; }
+#gauche button:hover, #droite button:hover, #gauche button:active, #droite button:active { background: alpha(@ink,.12); }
+#titre { font-weight: bold; padding: 0 9px; }
+#horloge { font-weight: bold; padding: 0 9px 0 8px; }
+#boite-dock { padding: 8px 12px 6px 12px; }
+#dock button { padding: 0; }
+#dock button:hover image { opacity: .82; }
+#dock button:active image { opacity: .6; }
+#dock .ouvert { background: @ink; border-radius: 3px; margin-top: 2px; }
+#dock .ferme { margin-top: 2px; }
+#carte { border-radius: 30px; box-shadow: 0 24px 60px rgba(0,0,0,.42); padding: 0 22px 14px 22px; }
+#tete { min-height: 71px; border-bottom: 1px solid alpha(@ink,.13); padding: 0 3px; }
+#tete entry { font-size: 23px; background: none; border: none; box-shadow: none; color: @ink; caret-color: @ink; padding: 0; min-height: 40px; }
+#tete #indice { font-size: 23px; color: alpha(@ink,.62); padding-left: 4px; }
+#onglets { padding: 12px 0; border-bottom: 1px solid alpha(@ink,.13); }
+#onglets button { min-height: 34px; border-radius: 10px; background: @tabs; padding: 0 8px; }
+#onglets button label { font-size: 13.5px; font-weight: 500; }
+#onglets button:hover { background: alpha(@ink,.16); }
+#onglets button#choisi { background: @accent; }
+#onglets button#choisi label { color: @accentink; font-weight: bold; }
+#applications scrolledwindow, #applications viewport { background: none; border: none; }
+#grille { padding: 12px 0 0 0; }
+#grille button { padding: 9px 4px; border-radius: 18px; }
+#grille button:hover { background: alpha(@ink,.07); }
+#grille button#vise { background: alpha(@accent,.3); }
+#grille button label { font-size: 13px; }
+#vide { padding: 40px 0; color: alpha(@ink,.62); }
+.menu-pontis, .menu-pontis decoration { background: transparent; border: none; box-shadow: none; }
+#menu-pontis { background: @panel; border: 1px solid alpha(@ink,.14); border-radius: 14px; padding: 6px; }
+#menu-pontis menuitem { padding: 6px 12px; border-radius: 8px; min-width: 170px; }
+#menu-pontis menuitem label { color: @ink; font-family: Inter, sans-serif; font-size: 14px; text-shadow: none; }
+#menu-pontis menuitem .raccourci { color: alpha(@ink,.5); font-size: 12px; }
+#menu-pontis menuitem:hover { background: @accent; }
+#menu-pontis menuitem:hover label { color: @accentink; }
+#menu-pontis separator { background: alpha(@ink,.12); min-height: 1px; margin: 5px 10px; }
+"""
+if __name__ == "__main__":
+    sys.exit(interface()().run(sys.argv))

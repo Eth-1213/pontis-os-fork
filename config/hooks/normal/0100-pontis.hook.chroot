@@ -55,7 +55,7 @@ update-desktop-database /usr/share/applications
 
 dpkg --force-confold -i /var/lib/pontis-update/current.deb
 # Habillage : icônes et animation de démarrage
-for outil in labwc swaybg; do command -v "$outil" >/dev/null; done
+for outil in labwc swaybg wtype; do command -v "$outil" >/dev/null; done
 for outil in shell style widgets quicksearch session; do test -x "/usr/local/bin/pontis-$outil"; done
 test ! -e /usr/bin/plasmashell
 test -x /usr/local/bin/pontis-installation
@@ -66,6 +66,7 @@ test -f /usr/share/pontis/installation/carte.png
 test -f /usr/share/pontis/installation/r54.png
 for outil in unsquashfs sgdisk wipefs mkfs.vfat mkfs.ext4 partprobe grub-install systemd-inhibit; do command -v "$outil" >/dev/null; done
 gtk-update-icon-cache -f /usr/share/icons/Pontis || true
+glib-compile-schemas /usr/share/glib-2.0/schemas
 plymouth-set-default-theme pontis
 # Notre moteur d'animation est compilé sur place, puis les outils de compilation ajoutés sont retirés.
 avant=$(mktemp); apres=$(mktemp)

@@ -5,3 +5,4 @@ Comment=Revoir les premiers réglages de Pontis OS
 Exec=pontis-bienvenue --forcer
 Icon=pontis
 Categories=Settings;
+NoDisplay=true

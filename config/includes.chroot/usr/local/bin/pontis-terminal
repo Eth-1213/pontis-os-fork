@@ -11,7 +11,7 @@ gi.require_version("Vte", "2.91")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte
 
 CONFIG = Path(GLib.get_user_config_dir()) / "pontis"
-STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;\n"
+STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;\n"
 CSS = """
 #terminal, #terminal notebook, #terminal header, #terminal tab { background: @panel; color: @ink; border: none; }
 #terminal tab { padding: 4px 12px; border-radius: 10px; margin: 4px 2px; }
@@ -21,7 +21,7 @@ CSS = """
 #terminal button { background: alpha(@ink,.07); color: @ink; border: none; box-shadow: none; border-radius: 10px; }
 #terminal button:hover { background: alpha(@accent,.22); }
 """
-SOMBRE = ("#1d1d1e", "#ffffff", ["#333334", "#ff6b81", "#7ee2a8", "#ffd479", "#7aa7ff", "#c79bff", "#a5f3ff", "#dcdcdc",
+SOMBRE = ("#1d1d1e", "#ffffff", ["#333334", "#ff6b81", "#7ee2a8", "#ffd479", "#7aa7ff", "#c79bff", "#2ec4b6", "#dcdcdc",
                                   "#666667", "#ff8fa0", "#9bf0c0", "#ffe29b", "#9dbfff", "#dbb8ff", "#c4f8ff", "#ffffff"])
 CLAIR = ("#ffffff", "#000000", ["#000000", "#c0233c", "#1f8a52", "#9a6a00", "#245cad", "#7a3fc4", "#0f7a8c", "#dcdcdc",
                                  "#666667", "#e04560", "#2fa86a", "#b8820a", "#3a78d0", "#9358dc", "#1d95aa", "#ffffff"])

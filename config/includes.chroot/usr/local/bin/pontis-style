@@ -1,9 +1,15 @@
 #!/usr/bin/python3
-"""Couleurs partagées par le dock, la barre et QuickSearch."""
+"""Thème partagé : clair ou sombre, couleur, et icônes assorties."""
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
+from xml.sax.saxutils import quoteattr
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import couleurs
+from traductions_bureau import textes
 
 folder = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"pontis"
 folder.mkdir(parents=True, exist_ok=True)
@@ -11,8 +17,11 @@ css = folder/"pulsar.css"
 args = sys.argv[1:]
 light = (folder/"light").exists()
 accent = folder/"accent"
+icones = folder/"icones"
 if len(args) == 2 and args[0] == "--accent-color" and re.fullmatch("#[0-9a-fA-F]{6}", args[1]):
     accent.write_text(args[1])
+elif len(args) == 2 and args[0] == "--icones" and args[1] in couleurs.ICONES:
+    icones.write_text(args[1])
 elif args == ["PontisClair"]:
     (folder/"light").touch()
     light = True
@@ -21,6 +30,57 @@ elif args == ["Pontis"]:
     light = False
 elif args != ["--init"]:
     sys.exit(2)
-color = accent.read_text() if accent.exists() else ("#245cad" if light else "#a5f3ff")
+color = accent.read_text().strip() if accent.exists() else ""
+if not re.fullmatch("#[0-9a-fA-F]{6}", color):
+    color = couleurs.DEFAUT
 panel, ink = ("#ffffff", "#000000") if light else ("#1d1d1e", "#ffffff")
-css.write_text(f"@define-color panel {panel};\n@define-color ink {ink};\n@define-color accent {color};\n")
+
+# Les icônes du thème « Pontis » : le dossier « courant » de l'utilisateur passe avant celui du système.
+mode = icones.read_text().strip() if icones.exists() else "auto"
+cible = "/usr/share/icons/Pontis/variantes/" + couleurs.variante(mode, light, color)
+lien = Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"icons/Pontis/courant"
+if not (lien.is_symlink() and os.readlink(lien) == cible):
+    try:
+        lien.parent.mkdir(parents=True, exist_ok=True)
+        neuf = lien.with_name("courant.neuf")
+        neuf.unlink(missing_ok=True)
+        neuf.symlink_to(cible)
+        neuf.replace(lien)
+    except OSError as erreur:
+        print(erreur, file=sys.stderr)
+
+# Menu du clic droit et barres de titre : dessinés par le compositeur, avec les mêmes couleurs.
+labwc = folder.parent/"labwc"
+txt = textes()
+menu = "".join(f'<item label={quoteattr(txt[nom])}><action name="Execute" command="{commande}"/></item>\n' for nom, commande in
+               (("applications", "pontis-shell apps"), ("recherche", "pontis-quicksearch"), ("parametres", "pontis-parametres")))
+fichiers = {"menu.xml": f'<openbox_menu><menu id="root-menu" label="Pontis OS">\n{menu}</menu></openbox_menu>\n',
+            "themerc-override": f"""menu.items.bg.color: {panel}
+menu.items.text.color: {ink}
+menu.items.active.bg.color: {color}
+menu.items.active.text.color: {couleurs.encre(color)}
+menu.items.padding.x: 14
+menu.items.padding.y: 7
+window.active.title.bg.color: {panel}
+window.inactive.title.bg.color: {panel}
+window.active.label.text.color: {ink}
+window.inactive.label.text.color: #808080
+window.active.button.unpressed.image.color: {ink}
+window.inactive.button.unpressed.image.color: #808080
+window.active.border.color: {panel}
+window.inactive.border.color: {panel}
+"""}
+try:
+    labwc.mkdir(parents=True, exist_ok=True)
+    change = [nom for nom, contenu in fichiers.items()
+              if not (labwc/nom).exists() or (labwc/nom).read_text() != contenu]
+    for nom in change:
+        (labwc/nom).write_text(fichiers[nom])
+    if change and os.environ.get("LABWC_PID"):
+        subprocess.run(["labwc", "--reconfigure"], check=False)
+except OSError as erreur:
+    print(erreur, file=sys.stderr)
+
+# En dernier : c'est ce fichier que le bureau surveille.
+css.write_text(f"@define-color panel {panel};\n@define-color ink {ink};\n@define-color accent {color};\n"
+               f"@define-color accentink {couleurs.encre(color)};\n")

@@ -148,7 +148,7 @@ def interface():
     except (ValueError, ImportError):
         Layer, couche = None, False
 
-    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;\n"
+    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;\n"
     CSS = """
     #notifications { background: transparent; }
     #notifications .carte { background: @panel; border: 1px solid alpha(@ink,.24); border-radius: 18px; padding: 12px; }

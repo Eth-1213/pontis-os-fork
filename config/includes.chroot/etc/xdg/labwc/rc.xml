@@ -4,7 +4,7 @@
     <default/>
     <keybind key="A-space"><action name="Execute" command="pontis-quicksearch"/></keybind>
     <keybind key="W-space"><action name="Execute" command="pontis-quicksearch"/></keybind>
-    <keybind key="W-a"><action name="Execute" command="pontis-quicksearch apps"/></keybind>
+    <keybind key="W-a"><action name="Execute" command="pontis-shell apps"/></keybind>
     <keybind key="W-e"><action name="Execute" command="pontis-quicksearch files"/></keybind>
     <keybind key="W-Return"><action name="Execute" command="pontis-terminal"/></keybind>
     <keybind key="W-l"><action name="Execute" command="pontis-verrouiller"/></keybind>
@@ -17,5 +17,12 @@
     <keybind key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"/></keybind>
     <keybind key="XF86AudioMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/></keybind>
   </keyboard>
-  <mouse><default/></mouse>
+  <mouse>
+    <default/>
+    <context name="Root">
+      <mousebind button="Left" action="Press"/>
+      <mousebind button="Middle" action="Press"/>
+      <mousebind button="Right" action="Press"><action name="ShowMenu" menu="root-menu"/></mousebind>
+    </context>
+  </mouse>
 </labwc_config>

@@ -1,0 +1,3 @@
+# Sous Wayland, GTK lit ces réglages et ignore settings.ini.
+[org.gnome.desktop.interface]
+icon-theme='Pontis'

@@ -41,7 +41,7 @@ def interface():
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("GtkSource", "3.0")
     from gi.repository import Gdk, Gio, GLib, Gtk, GtkSource
 
-    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;\n"
+    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;\n"
     CSS = """
     #texte, #texte headerbar, #texte searchbar, #texte searchbar box { background: @panel; color: @ink; border: none; box-shadow: none; }
     #texte label { color: @ink; }

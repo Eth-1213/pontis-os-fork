@@ -88,7 +88,7 @@ def capturer(mode="ecran", copier=False, delai=0, dossier=None):
             raise ErreurCapture(f"« {outil} » n’est pas installé.")
     commande = ["grim"]
     if mode == "zone":  # la sélection se fait avant le délai : on choisit puis on attend
-        r = subprocess.run(["slurp", "-b", "00000066", "-c", "a5f3ffff", "-w", "2"], capture_output=True, text=True)
+        r = subprocess.run(["slurp", "-b", "00000066", "-c", "2ec4b6ff", "-w", "2"], capture_output=True, text=True)
         if r.returncode != 0:
             return None  # Échap : annulation, pas une erreur
         commande += ["-g", geometrie_valide(r.stdout)]

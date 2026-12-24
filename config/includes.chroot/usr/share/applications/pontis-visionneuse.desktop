@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Viewer
-Name[fr]=Visionneuse
+Name=Photos
+Name[fr]=Photos
 Comment=Afficher des images et des PDF
 Exec=pontis-visionneuse %F
-Icon=image-x-generic
+Icon=pontis-photos
 Categories=Graphics;Viewer;
 MimeType=application/pdf;image/png;image/jpeg;image/gif;image/webp;image/bmp;image/tiff;image/svg+xml;image/avif;image/x-icon;
 Keywords=image;photo;pdf;visionneuse;

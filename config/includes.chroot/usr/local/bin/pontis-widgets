@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Horloge et commandes multimédias du bureau Pulsar."""
+"""Lecteur de musique du bureau : visible seulement quand un morceau est en cours."""
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
@@ -13,25 +13,17 @@ Layer.init_for_window(window)
 Layer.set_layer(window, Layer.Layer.BOTTOM)
 Layer.set_anchor(window, Layer.Edge.RIGHT, True)
 Layer.set_anchor(window, Layer.Edge.TOP, True)
-Layer.set_margin(window, Layer.Edge.TOP, 50)
-Layer.set_margin(window, Layer.Edge.RIGHT, 36)
+Layer.set_margin(window, Layer.Edge.TOP, 14)
+Layer.set_margin(window, Layer.Edge.RIGHT, 20)
 Layer.set_namespace(window, "pontis-widgets")
 css = Gtk.CssProvider()
 css.load_from_data(b"""
-#date { background: #a5f3ff; padding: 20px 30px; border-radius: 20px; }
-#date label { color: #000000; font-size: 14px; font-weight: bold; }
-#date #time { font-size: 56px; letter-spacing: -3px; }
 #music { background: #1d1d1e; border-radius: 18px; padding: 14px; }
 #music label { color: #ffffff; font-weight: bold; }
 #music button { background: #ffffff; color: #000000; border: none; border-radius: 24px; }
 """)
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-date = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, name="date")
-day, clock = Gtk.Label(), Gtk.Label(name="time")
-date.add(day)
-date.add(clock)
-box.add(date)
 music = Gtk.Box(name="music", spacing=12)
 title = Gtk.Label(xalign=0)
 title.set_max_width_chars(19)
@@ -46,13 +38,6 @@ window.add(box)
 def player(*args):
     return Gio.Subprocess.new(["playerctl", *args], Gio.SubprocessFlags.STDOUT_PIPE |
                               Gio.SubprocessFlags.STDERR_SILENCE)
-
-
-def update_time():
-    now = GLib.DateTime.new_now_local()
-    day.set_text(now.format("%A %e %B").upper())
-    clock.set_text(now.format("%H:%M"))
-    return True
 
 
 def track_ready(process, result):
@@ -76,8 +61,6 @@ def update_track():
 control.connect("clicked", lambda *_: player("play-pause"))
 window.show_all()
 music.hide()
-update_time()
 update_track()
-GLib.timeout_add_seconds(5, update_time)
 GLib.timeout_add_seconds(3, update_track)
 Gtk.main()

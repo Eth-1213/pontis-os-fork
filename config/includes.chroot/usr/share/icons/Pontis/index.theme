@@ -2,7 +2,7 @@
 Name=Pontis
 Comment=Icônes de Pontis OS
 Inherits=Papirus-Dark,Adwaita,hicolor
-Directories=scalable/apps,scalable/places,scalable/mimetypes
+Directories=courant,scalable/apps,scalable/places,scalable/mimetypes
 
 [scalable/apps]
 Size=64
@@ -25,3 +25,9 @@ MaxSize=512
 Type=Scalable
 Context=MimeTypes
 
+[courant]
+Size=192
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Applications

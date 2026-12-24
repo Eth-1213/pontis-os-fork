@@ -116,6 +116,7 @@ class Updates(QWidget):
 
 if __name__ == "__main__":
     app = QApplication([])
+    app.setDesktopFileName("pontis-update")
     window = Updates()
     window.show()
     app.exec()

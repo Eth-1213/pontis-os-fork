@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Pontis Update
-Name[fr]=Mises à jour Pontis
+Name=Updates
+Name[fr]=Mises à jour
 Exec=pontis-update
-Icon=system-software-update
+Icon=pontis-updates
 Categories=System;Settings;
 Keywords=Update;MAJ;Pulsar;

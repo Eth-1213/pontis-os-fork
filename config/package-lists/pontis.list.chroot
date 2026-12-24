@@ -68,6 +68,7 @@ gir1.2-libxfce4windowing-0.0
 swaybg
 swayidle
 swaylock
+wtype
 grim
 slurp
 wlr-randr

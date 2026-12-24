@@ -75,7 +75,7 @@ def interface():
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, Gio, Gtk
 
-    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #a5f3ff;\n"
+    STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;\n"
     CSS = """
     #calculatrice, #calculatrice headerbar { background: @panel; color: @ink; border: none; box-shadow: none; }
     #calculatrice label { color: @ink; }

@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Fichiers
+Name=Files
 Name[fr]=Fichiers
 Comment=Parcourir, copier et ranger vos fichiers
 Exec=pontis-fichiers %U
-Icon=system-file-manager
+Icon=pontis-files
 Categories=System;FileManager;
 MimeType=inode/directory;
 Keywords=fichiers;dossiers;fichier;explorateur;corbeille;
