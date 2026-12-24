@@ -375,6 +375,21 @@ def interface():
             b.add(contenu)
             if aide:
                 b.set_tooltip_text(aide)
+                # La bulle part au clic et ne revient pas tant que la souris reste là, même si le dock se redessine :
+                # sinon elle reste posée sur l'icône pendant que la fenêtre en sort.
+                def taire(w, _e, nom=aide):
+                    self.sans_bulle = nom
+                    w.set_has_tooltip(False)
+                    w.trigger_tooltip_query()
+
+                def reparler(w, _e):
+                    self.sans_bulle = None
+                    w.set_has_tooltip(True)
+
+                b.connect("button-press-event", taire)
+                b.connect("leave-notify-event", reparler)
+                if aide == getattr(self, "sans_bulle", None):
+                    b.set_has_tooltip(False)
                 b.get_accessible().set_name(aide)
             b.connect("clicked", action)
             return b
@@ -609,8 +624,8 @@ def interface():
                 print(erreur, file=sys.stderr)
 
         def portrait(self, icone):
-            """Image de 192 points avec la même marge que nos icônes. Jamais réécrite : l'animation peut être en train de la lire."""
-            cote, nous = 192, isinstance(icone, Gio.ThemedIcon) and any(n.startswith("pontis-") for n in icone.get_names())
+            """Image de 384 points avec la même marge que nos icônes. Jamais réécrite : l'animation peut être en train de la lire."""
+            cote, nous = 384, isinstance(icone, Gio.ThemedIcon) and any(n.startswith("pontis-") for n in icone.get_names())
             t = cote if nous else round(cote * .86)
             info = icone and Gtk.IconTheme.get_default().lookup_by_gicon(icone, t, Gtk.IconLookupFlags.FORCE_SIZE)
             source = os.path.realpath(info.get_filename()) if info and info.get_filename() else str(icone and icone.to_string())

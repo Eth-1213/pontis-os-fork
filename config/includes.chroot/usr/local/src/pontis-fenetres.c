@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <drm_fourcc.h>
 #include <math.h>
+#include <pixman.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +24,7 @@
 #include <wlr/render/allocator.h>
 #include <wlr/render/drm_format_set.h>
 #include <wlr/render/pass.h>
+#include <wlr/render/pixman.h>
 #include <wlr/render/swapchain.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/render/wlr_texture.h>
@@ -52,7 +54,13 @@ struct vue {
 	struct wl_listener map, unmap, destroy;
 };
 
-struct image { struct wlr_buffer *tampon; struct wlr_texture *texture; int l, h; };
+#define NIVEAUX 4
+/* niveau n : l'image réduite de moitié n fois, pour que les petites tailles restent nettes (texte, icônes) */
+struct image {
+	struct wlr_buffer *tampon, *reduits[NIVEAUX];
+	struct wlr_texture *texture, *niveaux[NIVEAUX];
+	int l, h;
+};
 
 struct anim {
 	struct wl_list lien;
@@ -65,10 +73,12 @@ struct anim {
 	double ix, iy, it, rayon;           /* centre et taille de l'icône du dock */
 	struct wlr_box fond;
 	struct image photo;
-	struct wlr_texture *icone, *vide;
+	struct image icone;
+	struct wlr_texture *vide;
 	struct wlr_buffer *tampons[3];
 	int suivant;
 	struct wlr_scene_buffer *noeud;
+	struct wlr_buffer *dessin;          /* le tampon en cours de dessin */
 };
 
 struct ecran { struct wl_list lien; struct wlr_scene_output *so; struct wl_listener frame, destroy; };
@@ -101,6 +111,32 @@ static struct wlr_buffer *tampon(struct wlr_output *o, int l, int h) {
 	struct wlr_drm_format f = o->swapchain->format;     /* celui de l'écran, avec la transparence */
 	f.format = DRM_FORMAT_ARGB8888;
 	return wlr_allocator_create_buffer(alloc, l, h, &f);
+}
+
+static void oublier_niveaux(struct image *i) {
+	for (int n = 1; n < NIVEAUX; n++)
+		if (i->niveaux[n]) { wlr_texture_destroy(i->niveaux[n]); i->niveaux[n] = NULL; }
+}
+/* Chaque niveau est le précédent réduit de moitié ; s'il manque, on s'arrête au dernier réussi. */
+static void reduire(struct image *i, struct wlr_output *o) {
+	oublier_niveaux(i);
+	struct wlr_texture *t = i->niveaux[0] = i->texture;
+	for (int n = 1; n < NIVEAUX && t && t->width > 16 && t->height > 16; n++) {
+		const int l = (t->width + 1) / 2, h = (t->height + 1) / 2;
+		if (!i->reduits[n] && !(i->reduits[n] = tampon(o, l, h))) return;
+		struct wlr_render_pass *p = wlr_renderer_begin_buffer_pass(rendu, i->reduits[n], NULL);
+		if (!p) return;
+		wlr_render_pass_add_texture(p, &(struct wlr_render_texture_options){.texture = t,
+			.dst_box = {0, 0, l, h}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+		if (!wlr_render_pass_submit(p)) return;
+		t = i->niveaux[n] = wlr_texture_from_buffer(rendu, i->reduits[n]);
+	}
+}
+static void liberer(struct image *i) {
+	oublier_niveaux(i);
+	if (i->texture) wlr_texture_destroy(i->texture);
+	if (i->tampon) wlr_buffer_drop(i->tampon);
+	for (int n = 1; n < NIVEAUX; n++) if (i->reduits[n]) wlr_buffer_drop(i->reduits[n]);
 }
 
 static struct wlr_texture *lire_png(const char *chemin, const struct wlr_box *partie) {
@@ -191,12 +227,14 @@ static void tirer(struct wlr_scene_node *n, int x, int y, void *d) {
 		.transform = wlr_output_transform_invert(b->transform)});
 }
 
+static double duree(const struct anim *a);
 static bool photographier(struct anim *a) {
 	struct image *i = &a->photo;
 	if (!i->tampon) {
 		i->l = ceil(a->ext.width * a->echelle); i->h = ceil(a->ext.height * a->echelle);
 		if (!(i->tampon = tampon(a->sortie, i->l, i->h))) return false;
 	}
+	oublier_niveaux(i);
 	if (i->texture) { wlr_texture_destroy(i->texture); i->texture = NULL; }     /* relue après chaque nouveau dessin */
 	struct tirage t = {.e = a->echelle, .ext = a->ext};
 	if (!(t.p = wlr_renderer_begin_buffer_pass(rendu, i->tampon, NULL))) return false;
@@ -207,43 +245,170 @@ static bool photographier(struct anim *a) {
 	bool ok = wlr_render_pass_submit(t.p);
 	while (t.n) wlr_texture_destroy(t.aliberer[--t.n]);
 	if (ok) i->texture = wlr_texture_from_buffer(rendu, i->tampon);
-	return ok && i->texture;
+	if (!ok || !i->texture) return false;
+	/* les petits niveaux ne servent que tant que la fenêtre est petite */
+	if (!a->ouvre || maintenant() - a->debut < .45 * duree(a)) reduire(i, a->sortie);
+	return true;
 }
 
 /* ---------- dessin incliné, ligne par ligne ---------- */
 struct pose { double x, y, s, sy, biais, bascule; };         /* centre à l'écran, échelles, angles */
-struct decoupe { double cote, rayon; bool coins; };           /* bord retiré à gauche et à droite, arrondi */
+struct decoupe { double cote, rayon; bool coins; const double *trou; double marge; };  /* bord retiré, arrondi, partie cachée */
+
+/* Sans carte graphique, wlroots arrondit au pixel entier la partie lue de chaque ligne : les bords tremblent.
+ * On écrit alors les pixels nous-mêmes. La fenêtre ne penchant qu'en avant ou en arrière, une ligne de l'écran
+ * correspond à une seule ligne de l'image : c'est exact, lissé, et bien plus rapide qu'une projection complète. */
+bool wlr_buffer_begin_data_ptr_access(struct wlr_buffer *, uint32_t, void **, uint32_t *, size_t *);
+void wlr_buffer_end_data_ptr_access(struct wlr_buffer *);
+
+/* deux couleurs ARGB prémultipliées : (a*(256-f) + b*f) / 256, les quatre composantes à la fois */
+static inline uint32_t entre(uint32_t a, uint32_t b, uint32_t f) {
+	const uint32_t rb = ((a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f) >> 8;
+	const uint32_t ag = ((a >> 8) & 0xff00ff) * (256 - f) + ((b >> 8) & 0xff00ff) * f;
+	return (rb & 0xff00ff) | (ag & 0xff00ff00);
+}
+static inline uint32_t voile(uint32_t c, uint32_t f) { return entre(0, c, f); }       /* c * f / 256 */
+
+__attribute__((optimize("O3")))
+static void plaquer_pixman(struct anim *a, const struct image *source, int niveau, struct wlr_texture *t,
+                           const double rect[4], const double img[4], struct pose q, struct decoupe d, double opacite) {
+	const double P = 1280, e = a->echelle, co = cos(q.bascule), si = sin(q.bascule), ta = tan(q.biais);
+	const double cx = (q.x - a->zone.x) * e, cy = (q.y - a->zone.y) * e, sx = q.s * e, sy = q.sy * e;
+	const double gauche = rect[0] + d.cote, droite = rect[0] + rect[2] - d.cote, haut = rect[1], bas = rect[1] + rect[3];
+	const double r = d.coins ? fmax(0, fmin(d.rayon, fmin((droite - gauche) / 2, rect[3] / 2))) : 0;
+	const uint32_t force = lround(borne(opacite) * 256);
+	if (droite - gauche < .5 || sx <= 0 || sy <= 0 || !force) return;
+
+	struct wlr_buffer *lu = niveau ? source->reduits[niveau] : source->tampon;    /* NULL : image lue d'un fichier */
+	void *donnees;
+	uint32_t format;
+	size_t pas;
+	if (lu && !wlr_buffer_begin_data_ptr_access(lu, 1, &donnees, &format, &pas)) return;
+	pixman_image_t *tex = wlr_pixman_texture_get_image(t), *dst = wlr_pixman_renderer_get_buffer_image(rendu, a->dessin);
+	const uint32_t *in = tex ? pixman_image_get_data(tex) : NULL;
+	uint32_t *out = dst ? pixman_image_get_data(dst) : NULL;
+	if (in && out && PIXMAN_FORMAT_BPP(pixman_image_get_format(tex)) == 32
+	    && PIXMAN_FORMAT_BPP(pixman_image_get_format(dst)) == 32) {
+		const int tl = pixman_image_get_width(tex), th = pixman_image_get_height(tex);
+		const int large = pixman_image_get_width(dst), hauteur = pixman_image_get_height(dst);
+		const int tp = pixman_image_get_stride(tex) / 4, dp = pixman_image_get_stride(dst) / 4;
+		const uint32_t plein = PIXMAN_FORMAT_A(pixman_image_get_format(tex)) ? 0 : 0xff000000;
+		const double kx = tl / img[2], ky = th / img[3];
+#define PROJ(v) (cy + sy * (v) * co / (1 - (v) * si / P))
+#define INV(j) ({ double y_ = ((j) - cy) / sy; y_ / (co + y_ * si / P); })
+		const double yh = PROJ(haut), yb = PROJ(bas);
+		for (int j = fmax(0, floor(yh)); j < fmin(hauteur, ceil(yb)); j++) {
+			/* quatre sous-lignes : bords gauche et droit, y compris dans les arrondis */
+			double g[4], f[4];
+			int n = 0;
+			double gmin = 1e9, gmax = -1e9, dmin = 1e9, dmax = -1e9;
+			for (int k = 0; k < 4; k++) {
+				const double y = j + (k + .5) / 4;
+				if (y < yh || y > yb) continue;
+				const double v = INV(y), bord = fmin(v - haut, bas - v), dec = ta * v * co, z = 1 - v * si / P;
+				double creux = 0;
+				if (bord < r) { const double h = r - fmax(0, bord); creux = r - sqrt(fmax(0, r * r - h * h)); }
+				g[n] = cx + sx * (gauche + creux + dec) / z;
+				f[n] = cx + sx * (droite - creux + dec) / z;
+				gmin = fmin(gmin, g[n]); gmax = fmax(gmax, g[n]); dmin = fmin(dmin, f[n]); dmax = fmax(dmax, f[n]);
+				n++;
+			}
+			if (!n) continue;
+			const int x0 = fmax(0, floor(gmin)), x1 = fmin(large, ceil(dmax));
+			const int plein0 = ceil(gmax), plein1 = floor(dmin);       /* entre les deux : entièrement couvert */
+			if (x1 <= x0) continue;
+			const double v = INV(j + .5), z = 1 - v * si / P, dec = ta * v * co;
+			const double ty = fmin(fmax((v - img[1]) * ky - .5, 0), th - 1);
+			const int y0 = ty, fy = (ty - y0) * 256;
+			const uint32_t *l0 = in + y0 * tp, *l1 = in + (y0 + 1 < th ? y0 + 1 : y0) * tp;
+			const double du = z / sx * kx;
+			int64_t u = llround((((x0 + .5 - cx) * z / sx - dec - img[0]) * kx - .5) * 65536);
+			const int64_t pasu = llround(du * 65536), umax = (int64_t)(tl - 1) << 16;
+			uint32_t *ligne = out + j * dp;
+			/* ce que la fenêtre opaque va recouvrir n'est pas dessiné deux fois */
+			int t0 = x1, t1 = x1;
+			if (d.trou && v > d.trou[1] + d.marge && v < d.trou[1] + d.trou[3] - d.marge) {
+				t0 = fmax(x0, ceil(cx + sx * (d.trou[0] + d.marge + dec) / z));
+				t1 = fmin(x1, floor(cx + sx * (d.trou[0] + d.trou[2] - d.marge + dec) / z));
+				if (t1 <= t0) t0 = t1 = x1;
+			}
+			for (int x = x0; x < x1; x++, u += pasu) {
+				if (x == t0) { u += pasu * (t1 - t0); x = t1; if (x >= x1) break; }
+				uint32_t a_ = force;
+				if (n < 4 || x < plein0 || x >= plein1) {
+					double couvert = 0;
+					for (int k = 0; k < n; k++) couvert += fmax(0, fmin(x + 1, f[k]) - fmax(x, g[k]));
+					a_ = force * fmin(1, couvert / 4);
+					if (!a_) continue;
+				}
+				const int64_t w = u < 0 ? 0 : u > umax ? umax : u;
+				const int i = w >> 16, i1 = i + 1 < tl ? i + 1 : i;
+				const uint32_t fx = (w >> 8) & 0xff;
+				uint32_t c = entre(entre(l0[i] | plein, l0[i1] | plein, fx), entre(l1[i] | plein, l1[i1] | plein, fx), fy);
+				if (a_ < 256) c = voile(c, a_);
+				const uint32_t o = c >> 24;
+				ligne[x] = o == 255 ? c : c + voile(ligne[x], 256 - o - (o >> 7));
+			}
+		}
+#undef PROJ
+#undef INV
+	}
+	if (lu) wlr_buffer_end_data_ptr_access(lu);
+}
 
 /* rect : la partie dessinée, autour du centre de la fenêtre ; image : la surface couverte par la texture. */
-static void plaquer(struct anim *a, struct wlr_render_pass *p, struct wlr_texture *t, const double rect[4],
+static void plaquer(struct anim *a, struct wlr_render_pass *p, const struct image *source, const double rect[4],
                     const double img[4], struct pose q, struct decoupe d, double opacite) {
-	if (!t || opacite <= .003) return;
+	if (!source->texture || opacite <= .003) return;
 	const double P = 1280, e = a->echelle, co = cos(q.bascule), si = sin(q.bascule), ta = tan(q.biais);
 	const double cx = (q.x - a->zone.x) * e, cy = (q.y - a->zone.y) * e, sx = q.s * e, sy = q.sy * e;
 	const double haut = rect[1], bas = rect[1] + rect[3], gauche = rect[0] + d.cote, droite = rect[0] + rect[2] - d.cote;
+	/* plus l'image est réduite à l'écran, plus on prend un niveau petit */
+	int niveau = floor(log2(fmax(1, source->texture->width / img[2] / fmax(sx, 1e-3))) + .25);
+	if (niveau >= NIVEAUX) niveau = NIVEAUX - 1;
+	while (niveau > 0 && !source->niveaux[niveau]) niveau--;
+	struct wlr_texture *t = niveau ? source->niveaux[niveau] : source->texture;
+	if (wlr_renderer_is_pixman(rendu)) {
+		plaquer_pixman(a, source, niveau, t, rect, img, q, d, opacite);
+		return;
+	}
 #define PROJ(v) (cy + sy * (v) * co / (1 - (v) * si / P))
 #define INV(j) ({ double y_ = ((j) - cy) / sy; y_ / (co + y_ * si / P); })
+	const int large = a->zone.width * e;
 	const int fin = fmin(lround(PROJ(bas)), a->zone.height * e);
 	const double r = fmin(d.rayon, fmin((droite - gauche) / 2, rect[3] / 2));
 	const float alpha = borne(opacite);
 	const double kx = t->width / img[2], ky = t->height / img[3];
+	const bool penche = fabs(ta * co) > 1e-4 || fabs(si) > 1e-4;
 	for (int j = fmax(0, lround(PROJ(haut))); j < fin;) {
-		double v = INV(j + .5), bord = fmin(v - haut, bas - v), creux = 0;
-		if (d.coins && bord < r) { double k = r - fmax(0, bord); creux = r - sqrt(fmax(0, r * r - k * k)); }
-		int n = d.coins && bord < r + 3 / sy ? 1 : 2;           /* lignes fines dans les arrondis */
+		double v = INV(j + .5), bord = fmin(v - haut, bas - v);
+		/* une seule ligne là où le bord bouge (incliné ou arrondi), deux ailleurs */
+		int n = penche || (d.coins && bord < r + 3 / sy) ? 1 : 2;
 		if (j + n > fin) n = fin - j;
-		v = INV(j + n * .5);
+		v = INV(j + n * .5); bord = fmin(v - haut, bas - v);
+		double creux = 0;
+		if (d.coins && bord < r) { double k = r - fmax(0, bord); creux = r - sqrt(fmax(0, r * r - k * k)); }
 		const double f = 1 / (1 - v * si / P), dec = ta * v * co;
-		const int x0 = fmax(0, lround(cx + sx * f * (gauche + creux + dec)));
-		const int x1 = fmin(a->zone.width * e, lround(cx + sx * f * (droite - creux + dec)));
-		if (x1 > x0) {
-			double u0 = ((x0 - cx) / (sx * f) - dec - img[0]) * kx, u1 = ((x1 - cx) / (sx * f) - dec - img[0]) * kx;
-			double v0 = (INV(j) - img[1]) * ky, v1 = (INV(j + n) - img[1]) * ky;
-			u0 = fmin(fmax(u0, 0), t->width - 1); u1 = fmin(fmax(u1, u0 + .5), t->width);
-			v0 = fmin(fmax(v0, 0), t->height - 1); v1 = fmin(fmax(v1, v0 + .5), t->height);
-			wlr_render_pass_add_texture(p, &(struct wlr_render_texture_options){.texture = t, .alpha = &alpha,
-				.src_box = {u0, v0, u1 - u0, v1 - v0}, .dst_box = {x0, j, x1 - x0, n}});
+		const double g = cx + sx * f * (gauche + creux + dec), dr = cx + sx * f * (droite - creux + dec);
+		double v0 = (INV(j) - img[1]) * ky, v1 = (INV(j + n) - img[1]) * ky;
+		v0 = fmin(fmax(v0, 0), t->height - 1); v1 = fmin(fmax(v1, v0 + .5), t->height);
+#define BANDE(x0, x1, part) do { \
+	const int de = fmax(0, (x0)), a_ = fmin(large, (x1)); \
+	const float voile = alpha * (part); \
+	if (a_ > de && voile > .003f) { \
+		double u0 = ((de - cx) / (sx * f) - dec - img[0]) * kx, u1 = ((a_ - cx) / (sx * f) - dec - img[0]) * kx; \
+		u0 = fmin(fmax(u0, 0), t->width - 1); u1 = fmin(fmax(u1, u0 + .5), t->width); \
+		wlr_render_pass_add_texture(p, &(struct wlr_render_texture_options){.texture = t, .alpha = &voile, \
+			.src_box = {u0, v0, u1 - u0, v1 - v0}, .dst_box = {de, j, a_ - de, n}}); \
+	} } while (0)
+		/* au milieu plein, et un pixel de chaque côté à moitié couvert : pas d'escalier sur les bords */
+		const int i0 = ceil(g - .02), i1 = floor(dr + .02);
+		if (i1 >= i0) {
+			BANDE(i0 - 1, i0, borne(i0 - g));
+			BANDE(i0, i1, 1);
+			BANDE(i1, i1 + 1, borne(dr - i1));
 		}
+#undef BANDE
 		j += n;
 	}
 #undef PROJ
@@ -257,7 +422,7 @@ static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
 	const double l = a->fen.width, h = a->fen.height, mx = a->fen.x + l / 2, my = a->fen.y + h / 2;
 	if (a->fondu) {
 		const double image[4] = {a->ext.x - mx, a->ext.y - my, a->ext.width, a->ext.height};
-		plaquer(a, p, a->photo.texture, image, image, (struct pose){mx, my, 1, 1, 0, 0}, (struct decoupe){0}, 1 - doux(t));
+		plaquer(a, p, &a->photo, image, image, (struct pose){mx, my, 1, 1, 0, 0}, (struct decoupe){0}, 1 - doux(t));
 		return;
 	}
 	const double dx = a->ix - mx, dy = a->iy - my, tuile = a->it * TUILE, start = tuile / h;
@@ -293,11 +458,15 @@ static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
 			.dst_box = {lround((a->fond.x - a->zone.x) * a->echelle), lround((a->fond.y - a->zone.y) * a->echelle),
 			            lround(a->fond.width * a->echelle), lround(a->fond.height * a->echelle)}});
 	}
-	plaquer(a, p, a->photo.texture, image, image, q, (struct decoupe){0}, ombre * corps);
-	plaquer(a, p, a->photo.texture, rect, image, q, d, corps);
+	/* l'ombre : inutile sous la fenêtre quand celle-ci est opaque (au-delà de ses arrondis) */
+	struct decoupe sous = {.trou = corps >= 1 ? rect : NULL, .marge = d.rayon + 2};
+	const double cache[4] = {rect[0] + d.cote, rect[1], rect[2] - 2 * d.cote, rect[3]};
+	if (sous.trou) sous.trou = cache;
+	plaquer(a, p, &a->photo, image, image, q, sous, ombre * corps);
+	plaquer(a, p, &a->photo, rect, image, q, d, corps);
 	if (a->ouvre) {
 		const double c = h / TUILE, carre[4] = {-c / 2, -c / 2, c, c};
-		plaquer(a, p, a->icone, carre, carre, q, (struct decoupe){0}, 1 - doux((t - .135) / .145));
+		plaquer(a, p, &a->icone, carre, carre, q, (struct decoupe){0}, 1 - doux((t - .135) / .145));
 	} else {
 		const double ms = t * FERME_MS, c = a->it, carre[4] = {-c / 2, -c / 2, c, c};
 		int i = 1;
@@ -305,7 +474,7 @@ static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
 		const double *A = TAILLES[i - 1], *B = TAILLES[i], m = borne((ms - A[0]) / (B[0] - A[0]));
 		q.s = A[1] + (B[1] - A[1]) * m; q.sy = A[2] + (B[2] - A[2]) * m;
 		q.bascule = 0; q.biais *= .75;
-		plaquer(a, p, a->icone, carre, carre, q, (struct decoupe){0},
+		plaquer(a, p, &a->icone, carre, carre, q, (struct decoupe){0},
 			doux((fmin(1, ms / 360) - .25) / .112) * (a->epingle ? 1 : 1 - doux((t - .7) / .3)));
 	}
 }
@@ -315,10 +484,9 @@ static void finir(struct anim *a) {
 	struct vue *v = a->vue;
 	if (v) { v->anim = NULL; if (a->ouvre && v->montree) activer(v, true); }
 	if (a->noeud) wlr_scene_node_destroy(&a->noeud->node);
-	if (a->photo.texture) wlr_texture_destroy(a->photo.texture);
-	if (a->icone) wlr_texture_destroy(a->icone);
+	liberer(&a->photo);
+	liberer(&a->icone);
 	if (a->vide) wlr_texture_destroy(a->vide);
-	if (a->photo.tampon) wlr_buffer_drop(a->photo.tampon);
 	for (int i = 0; i < 3; i++) if (a->tampons[i]) wlr_buffer_drop(a->tampons[i]);
 	wl_list_remove(&a->lien);
 	free(a);
@@ -328,7 +496,11 @@ static void tout_finir(void) {
 	wl_list_for_each_safe(a, b, &anims, lien) finir(a);
 }
 
-static double duree(const struct anim *a) { return a->fondu ? FONDU_MS : a->ouvre ? OUVRE_MS : FERME_MS; }
+static double duree(const struct anim *a) {
+	const char *l = getenv("PONTIS_LENTEUR");        /* pour les essais : ralentit tout */
+	const double f = l && atof(l) >= 1 ? atof(l) : 1;
+	return f * (a->fondu ? FONDU_MS : a->ouvre ? OUVRE_MS : FERME_MS);
+}
 static bool image(struct anim *a) {
 	const double t = borne((maintenant() - a->debut) / duree(a));
 	if (a->ouvre && a->vue) {               /* l'application continue de se dessiner pendant qu'elle grandit */
@@ -348,6 +520,7 @@ static bool image(struct anim *a) {
 	struct wlr_render_pass *p = wlr_renderer_begin_buffer_pass(rendu, *b, NULL);
 	if (!p) return false;
 	wlr_render_pass_add_rect(p, &(struct wlr_render_rect_options){.box = {0, 0, l, h}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+	a->dessin = *b;
 	composer(a, p, t);
 	if (!wlr_render_pass_submit(p)) return false;
 	wlr_scene_buffer_set_buffer(a->noeud, *b);
@@ -396,14 +569,14 @@ static bool trouver(struct vue *v, struct anim *a) {
 		strcpy(fichier, portrait);
 	}
 	if (!fichier[0] || a->it < 8 || a->fen.width < 40 || a->fen.height < 40) return false;
-	a->icone = lire_png(fichier, NULL);
+	a->icone.texture = lire_png(fichier, NULL);
 	const int c = a->it + 2;
 	a->fond = (struct wlr_box){a->ix - c / 2., a->iy - c / 2., c, c};
 	if (a->epingle) {
 		snprintf(chemin, sizeof chemin, "%s/fond.png", dossier);
 		a->vide = lire_png(chemin, &(struct wlr_box){a->fond.x - fx, a->fond.y - fy, c, c});
 	}
-	return a->icone;
+	return a->icone.texture;
 }
 
 static void fondre(struct vue *v);
@@ -437,6 +610,7 @@ static void lancer(struct vue *v, bool ouvre) {
 	}
 	if (!a->sortie) goto non;
 	a->echelle = a->sortie->scale;
+	reduire(&a->icone, a->sortie);
 	if (!v->xdg) a->ext = (struct wlr_box){a->fen.x - 90, a->fen.y - 70, a->fen.width + 180, a->fen.height + 180};
 	a->zone = a->ext;
 	unir(&a->zone, a->ix - a->it * 2, a->iy - a->it * 2, a->it * 4, a->it * 3);
