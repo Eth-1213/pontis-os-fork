@@ -604,13 +604,15 @@ def interface():
 
         def bouton_corbeille(self, taille):
             b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            b.add(corbeille.creer(taille))
+            dessin = corbeille.creer(taille)
+            b.add(dessin)
             point = Gtk.Box(halign=Gtk.Align.CENTER)
             point.set_size_request(5, 5)
             point.get_style_context().add_class("ferme")
             b.add(point)
 
             def ouvrir(*options):
+                self.sortir_de_la_corbeille(dessin)
                 try:
                     Gio.Subprocess.new(["pontis-fichiers", *options], Gio.SubprocessFlags.NONE)
                 except GLib.Error as erreur:
@@ -628,6 +630,30 @@ def interface():
             bouton.connect("button-press-event", clic_droit)
             corbeille.cible(bouton)
             return bouton
+
+        def sortir_de_la_corbeille(self, dessin):
+            """La fenêtre qui arrive grandit depuis la corbeille, dont le couvercle se soulève."""
+            boite = self.bas.get_child()
+            place = boite and dessin.translate_coordinates(boite, 0, 0)
+            if not place:
+                return
+            l, h, t = boite.get_allocated_width(), boite.get_allocated_height(), dessin.get_allocated_height()
+            nom = "pontis-corbeille-pleine" if corbeille.mouvement.pleine else "pontis-corbeille-a6"
+            clic = self.clic = (round(time.monotonic() * 1000) + 8000,
+                                self.origine[0] + round((self.largeur - l) / 2) + place[0] + dessin.get_allocated_width() / 2,
+                                self.origine[1] + self.hauteur - 12 - h + place[1] + t / 2, t,
+                                self.portrait(Gio.ThemedIcon.new(nom)))
+            self.noter_places(boite)
+            corbeille.viser(True)
+            GLib.timeout_add(700, lambda: corbeille.viser(False))
+
+            def oublier():
+                if self.clic == clic:
+                    self.clic = None
+                    if self.bas.get_child():
+                        self.noter_places(self.bas.get_child())
+                return False
+            GLib.timeout_add_seconds(8, oublier)
 
         def noter_places(self, boite):
             """Donne à l'animation des fenêtres (pontis-fenetres.c) la place et l'image de chaque icône."""

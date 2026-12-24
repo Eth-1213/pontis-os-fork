@@ -987,6 +987,7 @@ class Fichiers(Gtk.ApplicationWindow):
     def dialogue(self, titre, boutons):
         d = Gtk.Dialog(title=titre, transient_for=self, modal=True)
         d.get_style_context().add_class("dialogue-fichiers")
+        d.set_titlebar(Gtk.Box(no_show_all=True))     # comme la fenêtre : pas de barre de titre du système
         for i, cle in enumerate(boutons):
             d.add_button(self.t[cle], i)
         d.set_default_response(len(boutons) - 1)

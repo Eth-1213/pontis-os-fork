@@ -93,12 +93,12 @@ class Corbeille:
         self.mouvement = Mouvement(corbeille_pleine())
         self.animer, self.dessin, self.minuterie, self.avant = animer, None, None, 0
         self.images = {}
-        self.suivi = None
-        for uri in ("trash:///", "file://" + GLib.get_user_data_dir() + "/Trash/files"):
+        self.suivis = []           # la corbeille de la session, et le dossier lui-même si le service manque
+        for uri in ("trash:///", GLib.filename_to_uri(GLib.get_user_data_dir() + "/Trash/files", None)):
             try:
-                self.suivi = Gio.File.new_for_uri(uri).monitor_directory(Gio.FileMonitorFlags.NONE, None)
-                self.suivi.connect("changed", lambda *_: self.relire())
-                break
+                suivi = Gio.File.new_for_uri(uri).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+                suivi.connect("changed", lambda *_: self.relire())
+                self.suivis.append(suivi)
             except GLib.Error:
                 pass
 
