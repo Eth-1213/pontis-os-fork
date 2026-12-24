@@ -636,16 +636,42 @@ non:
 	finir(a);
 }
 
+/* L'icône qui s'envole ne reste pas dans la fenêtre : on pose sur la photo la même place, sans elle. */
+static void vider_place(struct anim *a, double cx, double cy, double taille) {
+	const char *base = getenv("XDG_RUNTIME_DIR");
+	char chemin[300];
+	if (!base || snprintf(chemin, sizeof chemin, "%s/pontis-dock/clic.png", base) >= (int)sizeof chemin) return;
+	struct wlr_texture *t = lire_png(chemin, NULL);
+	if (!t) return;
+	struct image *i = &a->photo;
+	const double c = taille + 2, e = a->echelle;
+	struct wlr_render_pass *p = wlr_renderer_begin_buffer_pass(rendu, i->tampon, NULL);
+	if (p) {
+		wlr_render_pass_add_texture(p, &(struct wlr_render_texture_options){.texture = t,
+			.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
+			.dst_box = {lround((cx - c / 2 - a->ext.x) * e), lround((cy - c / 2 - a->ext.y) * e), lround(c * e), lround(c * e)}});
+		if (wlr_render_pass_submit(p)) {
+			oublier_niveaux(i);
+			wlr_texture_destroy(i->texture);
+			i->texture = wlr_texture_from_buffer(rendu, i->tampon);
+			reduire(i, a->sortie);
+		}
+	}
+	wlr_texture_destroy(t);
+}
+
 static void fondre(struct vue *v) {
 	const char *base = getenv("XDG_RUNTIME_DIR");
 	char chemin[300], ligne[1200];
-	double x = 0, y = 0, l = 0, h = 0;
+	double x = 0, y = 0, l = 0, h = 0, fin_clic = 0, cx = 0, cy = 0, ct = 0;
 	if (v->anim) finir(v->anim);
 	if (!base || snprintf(chemin, sizeof chemin, "%s/pontis-dock/liste", base) >= (int)sizeof chemin) return;
 	FILE *f = fopen(chemin, "re");
 	if (!f) return;
-	while (fgets(ligne, sizeof ligne, f))
-		if (sscanf(ligne, "carte %lf %lf %lf %lf", &x, &y, &l, &h) == 4) break;
+	while (fgets(ligne, sizeof ligne, f)) {
+		if (sscanf(ligne, "carte %lf %lf %lf %lf", &x, &y, &l, &h) == 4) continue;
+		sscanf(ligne, "clic %lf %lf %lf %lf", &fin_clic, &cx, &cy, &ct);
+	}
 	fclose(f);
 	if (l < 40 || h < 40) return;
 	struct anim *a = calloc(1, sizeof *a);
@@ -662,7 +688,9 @@ static void fondre(struct vue *v) {
 	}
 	if (!a->sortie) goto non;
 	a->echelle = a->sortie->scale;
-	if (!photographier(a) || !(a->noeud = wlr_scene_buffer_create(&scene->tree, NULL))) goto non;
+	if (!photographier(a)) goto non;
+	if (maintenant() < fin_clic && ct >= 8) vider_place(a, cx, cy, ct);
+	if (!(a->noeud = wlr_scene_buffer_create(&scene->tree, NULL))) goto non;
 	a->noeud->point_accepts_input = sans_souris;
 	wlr_scene_node_set_position(&a->noeud->node, a->zone.x, a->zone.y);
 	wlr_scene_buffer_set_dest_size(a->noeud, a->zone.width, a->zone.height);

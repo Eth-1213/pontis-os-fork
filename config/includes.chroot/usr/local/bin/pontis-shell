@@ -777,8 +777,24 @@ def interface():
                 self.clic = (round(time.monotonic() * 1000) + 8000, self.origine[0] + place[0] + image.get_allocated_width() / 2,
                              self.origine[1] + place[1] + t / 2, t, self.portrait(self.infos[cle].get_icon()))
                 self.noter_places(self.bas.get_child())
+                self.noter_vide(image, place, t)
             self.ouverture = GLib.timeout_add_seconds(8, self.fermer_panneau)     # app sans fenêtre, ou en panne
             self.lancer(cle)
+
+        def noter_vide(self, image, place, t):
+            """La fenêtre Applications sans l'icône cliquée : sa place se vide quand l'icône s'envole, comme dans le dock."""
+            c = t + 2
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, c, c)
+            cr = cairo.Context(surface)
+            cr.translate(c / 2 - place[0] - image.get_allocated_width() / 2, c / 2 - place[1] - t / 2)
+            image.set_opacity(0)
+            self.panneau.draw(cr)          # dessin hors écran : rien ne clignote
+            image.set_opacity(1)
+            try:
+                surface.write_to_png(str(PLACES / "clic.neuf"))
+                (PLACES / "clic.neuf").replace(PLACES / "clic.png")
+            except (OSError, cairo.Error) as erreur:
+                print(erreur, file=sys.stderr)
 
         def fermer_panneau(self):
             if self.panneau:
