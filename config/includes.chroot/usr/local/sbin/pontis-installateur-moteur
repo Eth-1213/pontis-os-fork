@@ -1,0 +1,296 @@
+#!/usr/bin/python3
+"""Installe Pontis OS sur un disque entier (lancé en root par pontis-installateur). GPL-3.0.
+
+Lit les choix en JSON sur l'entrée standard (le mot de passe ne passe ni par la ligne de commande
+ni par un fichier), écrit « ETAPE <pourcentage> <nom> » au fur et à mesure, puis « TERMINE » ou
+« ERREUR <message> ». Journal détaillé : /var/log/pontis-installation.log."""
+import json, os, re, subprocess, sys, tempfile
+from pathlib import Path
+
+MEDIUM = os.environ.get("PONTIS_MEDIUM", "/run/live/medium")
+SQUASHFS = MEDIUM + "/live/filesystem.squashfs"
+JOURNAL = os.environ.get("PONTIS_JOURNAL", "/var/log/pontis-installation.log")
+TAILLE_MIN = 12 * 1000 ** 3
+# langue de l'installateur -> (langue du système, formats des dates et des nombres)
+LANGUES = {"en": ("en_US.UTF-8", "en_GB.UTF-8"), "fr": ("fr_CH.UTF-8", "fr_CH.UTF-8"),
+           "de": ("de_CH.UTF-8", "de_CH.UTF-8"), "it": ("it_CH.UTF-8", "it_CH.UTF-8")}
+FORMATS = ("LC_TIME", "LC_NUMERIC", "LC_MONETARY", "LC_PAPER", "LC_MEASUREMENT")
+CLAVIERS = {("ch", "fr"), ("ch", ""), ("fr", ""), ("us", ""), ("gb", ""), ("it", ""), ("de", "")}
+GROUPES = ["users", "cdrom", "floppy", "sudo", "audio", "dip", "video", "plugdev", "netdev",
+           "lpadmin", "scanner", "bluetooth"]
+PAQUETS_CLE = ["live-boot", "live-boot-doc", "live-boot-initramfs-tools", "live-config", "live-config-doc",
+               "live-config-systemd", "live-tools", "calamares-settings-debian", "calamares"]
+NOMS_RESERVES = {"root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail", "news", "proxy",
+                 "backup", "list", "nobody", "sddm", "user"} | set(GROUPES)
+
+
+class Erreur(Exception):
+    pass
+
+
+# ---------- disques ----------
+def _lsblk():
+    sortie = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,TRAN,RM,RO,MODEL,MOUNTPOINTS"],
+                            capture_output=True, text=True, check=True).stdout
+    return json.loads(sortie)["blockdevices"]
+
+
+def _contient_la_cle(appareil):
+    points = [p for p in appareil.get("mountpoints") or [] if p]
+    return any(p == MEDIUM or p.startswith(MEDIUM + "/") for p in points) \
+        or any(_contient_la_cle(e) for e in appareil.get("children") or [])
+
+
+def disques(appareils=None):
+    """Disques où l'on peut installer : entiers, inscriptibles, assez grands, et jamais la clé de démarrage."""
+    liste = []
+    for d in appareils if appareils is not None else _lsblk():
+        if d["type"] != "disk" or d.get("ro") in (True, "1") or int(d["size"]) < TAILLE_MIN:
+            continue
+        if re.match(r"(zram|loop|sr|fd|ram)", d["name"]) or _contient_la_cle(d):
+            continue
+        liste.append({"chemin": d["path"], "taille": int(d["size"]), "modele": (d.get("model") or "").strip(),
+                      "externe": d.get("tran") == "usb" or d.get("rm") in (True, "1")})
+    return liste
+
+
+def partition(disque, numero):
+    return f"{disque}{'p' if disque[-1].isdigit() else ''}{numero}"
+
+
+# ---------- choix de la personne ----------
+def verifier(choix, disponibles):
+    if choix.get("disque") not in [d["chemin"] for d in disponibles]:
+        raise Erreur("disque non disponible")
+    nom = choix.get("identifiant", "")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", nom) or nom in NOMS_RESERVES:
+        raise Erreur("nom de compte refusé")
+    complet = choix.get("nom", "")
+    if not complet.strip() or any(c in complet for c in ":,=\n\r") or len(complet) > 64:
+        raise Erreur("nom refusé")
+    passe = choix.get("mot_de_passe", "")
+    if not passe or "\n" in passe or "\r" in passe:
+        raise Erreur("mot de passe refusé")
+    if choix.get("langue") not in LANGUES:
+        raise Erreur("langue inconnue")
+    if tuple(choix.get("clavier") or ()) not in CLAVIERS:
+        raise Erreur("clavier inconnu")
+
+
+# ---------- exécution ----------
+def etape(pourcent, nom):
+    print(f"ETAPE {pourcent} {nom}", flush=True)
+
+
+class Systeme:
+    """Les commandes réellement lancées ; les tests en fournissent une autre."""
+
+    def __init__(self, journal):
+        self.journal = journal
+
+    def __call__(self, *commande, entree=None, facultatif=False):
+        self.journal.write(f"$ {' '.join(commande)}\n")
+        self.journal.flush()
+        code = subprocess.run(commande, input=entree, text=True, stdout=self.journal, stderr=self.journal).returncode
+        if code and not facultatif:
+            raise Erreur(f"« {commande[0]} » a échoué (code {code})")
+        return code == 0
+
+    def lire(self, *commande):
+        return subprocess.run(commande, capture_output=True, text=True, check=True).stdout.strip()
+
+    def copier(self, cible, debut, fin):
+        commande = ["unsquashfs", "-f", "-percentage", "-d", cible, SQUASHFS]
+        self.journal.write(f"$ {' '.join(commande)}\n")
+        self.journal.flush()
+        p = subprocess.Popen(commande, stdout=subprocess.PIPE, stderr=self.journal, text=True)
+        dernier = debut
+        for ligne in p.stdout:
+            if ligne.strip().isdigit():
+                pourcent = debut + (fin - debut) * min(int(ligne), 100) // 100
+                if pourcent != dernier:
+                    dernier = pourcent
+                    etape(pourcent, "copie")
+        if p.wait():
+            raise Erreur(f"la copie des fichiers a échoué (code {p.returncode})")
+
+
+def ecrire(cible, chemin, texte, mode=0o644):
+    f = Path(cible) / chemin
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if f.is_symlink():
+        f.unlink()
+    f.write_text(texte)
+    f.chmod(mode)
+
+
+def configurer(cible, choix, uuid_racine, uuid_efi):
+    """Fichiers du système installé qui dépendent des choix."""
+    lignes = [f"UUID={uuid_racine} / ext4 noatime,errors=remount-ro 0 1"]
+    if uuid_efi:
+        lignes.append(f"UUID={uuid_efi} /boot/efi vfat umask=0077 0 1")
+    ecrire(cible, "etc/fstab", "\n".join(lignes) + "\n")
+
+    machine = f"{choix['identifiant']}-pontis".replace("_", "-")[:63].strip("-")
+    ecrire(cible, "etc/hostname", machine + "\n")
+    ecrire(cible, "etc/hosts", f"127.0.0.1\tlocalhost\n127.0.1.1\t{machine}\n\n"
+           "::1\tlocalhost ip6-localhost ip6-loopback\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\n")
+
+    langue, formats = LANGUES[choix["langue"]]
+    nom = langue.split(".")[0]
+    texte = [f"LANG={langue}", f"LANGUAGE={nom}:{nom.split('_')[0]}"] + [f"{c}={formats}" for c in FORMATS]
+    ecrire(cible, "etc/locale.conf", "\n".join(texte) + "\n")
+    lien = Path(cible) / "etc/default/locale"
+    if not lien.is_symlink():
+        ecrire(cible, "etc/default/locale", "\n".join(texte) + "\n")
+
+    disposition, variante = choix["clavier"]
+    ecrire(cible, "etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{disposition}"\n'
+           f'XKBVARIANT="{variante}"\nXKBOPTIONS=""\nBACKSPACE="guess"\n')
+
+    ecrire(cible, "etc/timezone", "Europe/Zurich\n")
+    fuseau = Path(cible) / "etc/localtime"
+    if fuseau.is_symlink() or fuseau.exists():
+        fuseau.unlink()
+    fuseau.parent.mkdir(parents=True, exist_ok=True)
+    fuseau.symlink_to("/usr/share/zoneinfo/Europe/Zurich")
+
+    grub = Path(cible) / "etc/default/grub"
+    if grub.exists():                                  # voir les autres systèmes des autres disques
+        ecrire(cible, "etc/default/grub",
+               grub.read_text().replace("#GRUB_DISABLE_OS_PROBER=false", "GRUB_DISABLE_OS_PROBER=false"))
+
+
+def creer_compte(lancer, cible, choix):
+    dans = ("chroot", cible)
+    groupes = Path(cible, "etc/group")
+    existants = {l.split(":")[0] for l in groupes.read_text().splitlines()} if groupes.exists() else set(GROUPES)
+    lancer(*dans, "useradd", "-m", "-s", "/bin/bash", "-c", choix["nom"].strip(),
+           "-G", ",".join(g for g in GROUPES if g in existants), choix["identifiant"])
+    lancer(*dans, "chpasswd", entree=f"{choix['identifiant']}:{choix['mot_de_passe']}\n")
+    lancer(*dans, "passwd", "-l", "root")
+
+
+def installer(choix, lancer, efi, architecture, cible):
+    disque = choix["disque"]
+    dans = ("chroot", cible)
+    apt = (*dans, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y")
+    montes = []
+
+    def monter(*args):
+        Path(args[-1]).mkdir(parents=True, exist_ok=True)
+        lancer("mount", *args)
+        montes.append(args[-1])
+
+    try:
+        etape(1, "disque")
+        for p in lancer.lire("lsblk", "-ln", "-o", "PATH", disque).splitlines()[1:]:
+            lancer("swapoff", p, facultatif=True)
+            lancer("umount", p, facultatif=True)
+        lancer("wipefs", "-a", "-f", disque)
+        lancer("sgdisk", "--zap-all", disque)
+        if efi:
+            lancer("sgdisk", "-n", "1:0:+512M", "-t", "1:ef00", "-c", "1:EFI",
+                   "-n", "2:0:0", "-t", "2:8300", "-c", "2:Pontis", disque)
+        else:
+            lancer("sgdisk", "-n", "1:0:+1M", "-t", "1:ef02",
+                   "-n", "2:0:0", "-t", "2:8300", "-c", "2:Pontis", disque)
+        lancer("partprobe", disque, facultatif=True)
+        lancer("udevadm", "settle")
+        if efi:
+            lancer("mkfs.vfat", "-F", "32", "-n", "EFI", partition(disque, 1))
+        lancer("mkfs.ext4", "-F", "-q", "-L", "Pontis", partition(disque, 2))
+        lancer("udevadm", "settle")
+
+        monter(partition(disque, 2), cible)
+        if efi:
+            monter(partition(disque, 1), cible + "/boot/efi")
+        etape(5, "copie")
+        lancer.copier(cible, 5, 75)
+
+        etape(76, "reglages")
+        monter("--bind", "/dev", cible + "/dev")
+        monter("--bind", "/dev/pts", cible + "/dev/pts")
+        monter("-t", "proc", "proc", cible + "/proc")
+        monter("-t", "sysfs", "sys", cible + "/sys")
+        monter("-t", "tmpfs", "tmpfs", cible + "/run")
+        monter("--bind", "/run/udev", cible + "/run/udev")
+        if efi and os.path.isdir("/sys/firmware/efi/efivars"):
+            monter("-t", "efivarfs", "efivarfs", cible + "/sys/firmware/efi/efivars")
+        uuid = lambda n: lancer.lire("blkid", "-s", "UUID", "-o", "value", partition(disque, n))
+        configurer(cible, choix, uuid(2), uuid(1) if efi else None)
+        ecrire(cible, "etc/machine-id", "")
+        lancer(*dans, "systemd-machine-id-setup")
+        lancer(*dans, "locale-gen", facultatif=True)
+        creer_compte(lancer, cible, choix)
+        if os.path.isdir("/etc/NetworkManager/system-connections"):           # les réseaux déjà connus
+            lancer("cp", "-a", "/etc/NetworkManager/system-connections/.",
+                   cible + "/etc/NetworkManager/system-connections/", facultatif=True)
+
+        etape(80, "nettoyage")
+        ecrire(cible, "etc/dpkg/dpkg.cfg.d/pontis-installation", "force-unsafe-io\n")
+        presents = lancer.lire(*dans, "dpkg-query", "-W", "-f", "${Package} ${db:Status-Abbrev}\n")
+        presents = {l.split()[0] for l in presents.splitlines() if l.split()[1:2] == ["ii"]}
+        retirer = [p for p in PAQUETS_CLE if p in presents]
+        if retirer:
+            lancer(*apt, "purge", *retirer)
+        Path(cible, "etc/apt/sources.list.d/base.list").unlink(missing_ok=True)
+        if Path(cible, "usr/local/sbin/pontis-sources").exists():
+            lancer(*dans, "/usr/local/sbin/pontis-sources")
+        if architecture == "amd64":
+            lancer(*dans, "/usr/local/sbin/pontis-nvidia", facultatif=True)
+        Path(cible, "etc/dpkg/dpkg.cfg.d/pontis-installation").unlink(missing_ok=True)
+
+        etape(86, "demarrage")
+        lancer(*dans, "update-initramfs", "-u", "-k", "all")
+        if efi:
+            cible_grub = {"arm64": "arm64-efi", "amd64": "x86_64-efi"}[architecture]
+            grub = (*dans, "grub-install", f"--target={cible_grub}", "--efi-directory=/boot/efi",
+                    "--uefi-secure-boot", "--recheck")
+            # l'entrée habituelle, puis le chemin de secours (certaines machines oublient l'entrée)
+            inscrit = lancer(*grub, "--bootloader-id=debian", facultatif=True)
+            secours = lancer(*grub, "--removable", "--no-nvram", facultatif=True)
+            if not (inscrit or secours):
+                raise Erreur("le chargeur de démarrage n'a pas pu être installé")
+        else:
+            lancer(*dans, "grub-install", "--target=i386-pc", disque)
+        lancer(*dans, "update-grub")
+        lancer("hwclock", "--systohc", "--utc", facultatif=True)
+
+        etape(96, "ecriture")
+        lancer("sync")
+    finally:
+        # umount sans limite de temps : sur un disque lent l'écriture peut durer longtemps
+        for point in reversed(montes):
+            if not lancer("umount", point, facultatif=True):
+                lancer("umount", "-R", "-l", point, facultatif=True)
+        lancer("sync", facultatif=True)
+    etape(100, "fini")
+
+
+def main():
+    if os.geteuid() != 0:
+        print("ERREUR doit être lancé en root", flush=True)
+        return 1
+    os.environ["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    os.environ["LC_ALL"] = "C.UTF-8"
+    with open(JOURNAL, "a") as journal:
+        try:
+            choix = json.loads(sys.stdin.readline())
+            if not os.path.exists(SQUASHFS):
+                raise Erreur("image du système introuvable : démarrez sur la clé d'installation")
+            verifier(choix, disques())
+            lancer = Systeme(journal)
+            architecture = lancer.lire("dpkg", "--print-architecture")
+            cible = tempfile.mkdtemp(prefix="pontis-cible-", dir="/tmp")
+            installer(choix, lancer, os.path.isdir("/sys/firmware/efi"), architecture, cible)
+        except Exception as erreur:                      # tout échec doit arriver jusqu'à l'écran
+            journal.write(f"ERREUR {erreur!r}\n")
+            print(f"ERREUR {erreur}", flush=True)
+            return 1
+    print("TERMINE", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
