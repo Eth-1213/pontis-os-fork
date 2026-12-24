@@ -102,5 +102,5 @@ reste obligatoire après chaque changement du moteur.
 
 - `usr/local/src/pontis-fenetres.c` : bibliothèque chargée dans labwc par `pontis-bureau` (LD_PRELOAD), mouvement du prototype V7.
   Elle suit l'ouverture, la réduction, le retour et la fermeture. Compilée par le hook 0100 avec `pontis-fenetres.sh`.
-- `pontis-shell` écrit la place des icônes dans `$XDG_RUNTIME_DIR/pontis-dock/`. Si labwc plante, `pontis-bureau` le relance sans l'animation.
+- `pontis-shell` écrit la place des icônes dans `$XDG_RUNTIME_DIR/pontis-dock/` (et la ligne « clic » : une app lancée depuis la fenêtre Applications sort de l’icône cliquée, et la fenêtre s’efface). Si labwc plante, `pontis-bureau` le relance sans l'animation.
 - Testé avec labwc 0.8.3 et wlroots 0.18.2 de Debian 13, rendu logiciel (pixman), échelles 1 et 2, valgrind. Pas encore testé avec une carte graphique.

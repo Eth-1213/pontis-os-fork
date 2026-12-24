@@ -37,6 +37,7 @@
 #define VRAI(f) ({ static __typeof__(f) *v; if (!v) v = (__typeof__(f) *)dlsym(RTLD_NEXT, #f); v; })
 #define OUVRE_MS 500.
 #define FERME_MS 560.
+#define FONDU_MS 220.              /* la fenêtre Applications s'efface quand une app sort d'une de ses icônes */
 #define TUILE (171. / 192.)             /* part de l'image occupée par la tuile d'une icône */
 #define DEG (M_PI / 180.)
 
@@ -45,7 +46,7 @@ struct vue {
 	struct wlr_scene_tree *arbre;       /* toute la fenêtre, barre de titre comprise */
 	struct wlr_surface *surface;
 	struct wlr_xdg_surface *xdg;        /* NULL pour la fenêtre Applications */
-	bool montree, attente;
+	bool montree, attente, sans_retour;
 	struct anim *anim;
 	struct wl_event_source *differe;
 	struct wl_listener map, unmap, destroy;
@@ -56,7 +57,7 @@ struct image { struct wlr_buffer *tampon; struct wlr_texture *texture; int l, h;
 struct anim {
 	struct wl_list lien;
 	struct vue *vue;                    /* NULL dès que la fenêtre part */
-	bool ouvre, epingle;
+	bool ouvre, epingle, fondu, depuis_clic;
 	double debut, echelle;
 	struct wlr_output *sortie;
 	struct wlr_box zone;                /* partie de l'écran redessinée */
@@ -254,6 +255,11 @@ static const double TAILLES[][3] = {{0, 4, 4}, {100, 2.5, 2.65}, {135, 1.55, 1.8
 
 static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
 	const double l = a->fen.width, h = a->fen.height, mx = a->fen.x + l / 2, my = a->fen.y + h / 2;
+	if (a->fondu) {
+		const double image[4] = {a->ext.x - mx, a->ext.y - my, a->ext.width, a->ext.height};
+		plaquer(a, p, a->photo.texture, image, image, (struct pose){mx, my, 1, 1, 0, 0}, (struct decoupe){0}, 1 - doux(t));
+		return;
+	}
 	const double dx = a->ix - mx, dy = a->iy - my, tuile = a->it * TUILE, start = tuile / h;
 	const double pente = fmax(-600, fmin(600, dx));
 	const double rect[4] = {-l / 2, -h / 2, l, h};
@@ -322,8 +328,9 @@ static void tout_finir(void) {
 	wl_list_for_each_safe(a, b, &anims, lien) finir(a);
 }
 
+static double duree(const struct anim *a) { return a->fondu ? FONDU_MS : a->ouvre ? OUVRE_MS : FERME_MS; }
 static bool image(struct anim *a) {
-	const double t = borne((maintenant() - a->debut) / (a->ouvre ? OUVRE_MS : FERME_MS));
+	const double t = borne((maintenant() - a->debut) / duree(a));
 	if (a->ouvre && a->vue) {               /* l'application continue de se dessiner pendant qu'elle grandit */
 		struct timespec n;
 		clock_gettime(CLOCK_MONOTONIC, &n);
@@ -362,8 +369,15 @@ static bool trouver(struct vue *v, struct anim *a) {
 	int fixe, fx = 0, fy = 0;
 	bool exact = false;
 	a->rayon = 12;
+	double cx = 0, cy = 0, ct = 0, fin_clic;
+	char portrait[1024] = "";
 	while (fgets(ligne, sizeof ligne, f)) {
 		if (sscanf(ligne, "fond %d %d", &fx, &fy) == 2) continue;
+		/* app lancée depuis la fenêtre Applications : elle sort de l'icône cliquée (pour la fermeture : le dock) */
+		if (sscanf(ligne, "clic %lf %lf %lf %lf %1023[^\n]", &fin_clic, &x, &y, &t, chemin) == 5) {
+			if (a->ouvre && v->xdg && maintenant() < fin_clic) { cx = x; cy = y; ct = t; strcpy(portrait, chemin); }
+			continue;
+		}
 		if (!v->xdg && sscanf(ligne, "carte %lf %lf %lf %lf %lf", &x, &y, &l, &h, &t) == 5) {
 			a->fen = (struct wlr_box){x, y, l, h};
 			a->rayon = t;
@@ -377,6 +391,10 @@ static bool trouver(struct vue *v, struct anim *a) {
 		strcpy(fichier, chemin);
 	}
 	fclose(f);
+	if (portrait[0]) {
+		a->ix = cx; a->iy = cy; a->it = ct; a->epingle = false; a->depuis_clic = true;
+		strcpy(fichier, portrait);
+	}
 	if (!fichier[0] || a->it < 8 || a->fen.width < 40 || a->fen.height < 40) return false;
 	a->icone = lire_png(fichier, NULL);
 	const int c = a->it + 2;
@@ -388,6 +406,7 @@ static bool trouver(struct vue *v, struct anim *a) {
 	return a->icone;
 }
 
+static void fondre(struct vue *v);
 static void lancer(struct vue *v, bool ouvre) {
 	if (v->anim) { v->anim->ouvre = false; finir(v->anim); }
 	if (!scene || !rendu || verrou || wl_list_length(&anims) >= 8) return;
@@ -428,12 +447,58 @@ static void lancer(struct vue *v, bool ouvre) {
 	wlr_scene_node_set_position(&a->noeud->node, a->zone.x, a->zone.y);
 	wlr_scene_buffer_set_dest_size(a->noeud, a->zone.width, a->zone.height);
 	a->debut = maintenant();
+	if (a->depuis_clic) {           /* la fenêtre Applications s'efface sous l'app qui grandit */
+		struct vue *w;
+		wl_list_for_each(w, &vues, lien)
+			if (!w->xdg && w->montree && w->surface->mapped) fondre(w);
+		wlr_scene_node_raise_to_top(&a->noeud->node);
+	}
 	if (!image(a)) goto non;
 	if (ouvre) activer(v, false);
 	else { a->vue = NULL; v->anim = NULL; }
 	return;
 non:
 	a->ouvre = false;
+	finir(a);
+}
+
+static void fondre(struct vue *v) {
+	const char *base = getenv("XDG_RUNTIME_DIR");
+	char chemin[300], ligne[1200];
+	double x = 0, y = 0, l = 0, h = 0;
+	if (v->anim) finir(v->anim);
+	if (!base || snprintf(chemin, sizeof chemin, "%s/pontis-dock/liste", base) >= (int)sizeof chemin) return;
+	FILE *f = fopen(chemin, "re");
+	if (!f) return;
+	while (fgets(ligne, sizeof ligne, f))
+		if (sscanf(ligne, "carte %lf %lf %lf %lf", &x, &y, &l, &h) == 4) break;
+	fclose(f);
+	if (l < 40 || h < 40) return;
+	struct anim *a = calloc(1, sizeof *a);
+	if (!a) return;
+	wl_list_insert(&anims, &a->lien);
+	a->vue = v; a->fondu = true; v->anim = a;
+	a->fen = (struct wlr_box){x, y, l, h};
+	a->ext = a->zone = (struct wlr_box){x - 90, y - 70, l + 180, h + 180};
+	struct ecran *e;
+	wl_list_for_each(e, &ecrans, lien) {
+		int el, eh;
+		wlr_output_effective_resolution(e->so->output, &el, &eh);
+		if (x >= e->so->x && x < e->so->x + el && y >= e->so->y && y < e->so->y + eh) a->sortie = e->so->output;
+	}
+	if (!a->sortie) goto non;
+	a->echelle = a->sortie->scale;
+	if (!photographier(a) || !(a->noeud = wlr_scene_buffer_create(&scene->tree, NULL))) goto non;
+	a->noeud->point_accepts_input = sans_souris;
+	wlr_scene_node_set_position(&a->noeud->node, a->zone.x, a->zone.y);
+	wlr_scene_buffer_set_dest_size(a->noeud, a->zone.width, a->zone.height);
+	a->debut = maintenant();
+	if (!image(a)) goto non;
+	v->sans_retour = true;
+	activer(v, false);
+	a->vue = NULL; v->anim = NULL;      /* la photo continue seule : la fenêtre est détruite dès que le bureau la ferme */
+	return;
+non:
 	finir(a);
 }
 
@@ -448,6 +513,7 @@ static void ouvrir(void *d) {
 static void montrer(struct vue *v) {        /* on attend que labwc ait fini de placer la fenêtre */
 	if (v->montree) return;
 	v->montree = v->attente = true;
+	v->sans_retour = false;
 	struct wl_display *ecran = wl_client_get_display(wl_resource_get_client(v->surface->resource));
 	v->differe = wl_event_loop_add_idle(wl_display_get_event_loop(ecran), ouvrir, v);
 }
@@ -455,6 +521,7 @@ static void cacher(struct vue *v) {
 	if (!v->montree) return;
 	v->montree = false;
 	if (v->attente) { wl_event_source_remove(v->differe); v->attente = false; return; }
+	if (v->sans_retour) return;          /* elle s'est déjà effacée */
 	lancer(v, false);
 }
 
@@ -533,7 +600,7 @@ static void a_frame(struct wl_listener *l, void *d) {
 	struct anim *a, *b;
 	wl_list_for_each_safe(a, b, &anims, lien) {
 		if (a->sortie != e->so->output || !a->noeud) continue;
-		if (maintenant() - a->debut >= (a->ouvre ? OUVRE_MS : FERME_MS) || !image(a)) finir(a);
+		if (maintenant() - a->debut >= duree(a) || !image(a)) finir(a);
 	}
 }
 static void a_fin_ecran(struct wl_listener *l, void *d) {

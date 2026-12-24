@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import time
 import unicodedata
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
@@ -158,6 +159,7 @@ def interface():
             super().__init__(application_id="org.pontis.Bureau", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
             self.verre, self.css = Verre(), Gtk.CssProvider()
             self.carte_place, self.places, self.libres = None, [], set()
+            self.clic = self.ouverture = None
             self.pret = self.actif = self.panneau = self.attente = self.menu = None
             self.clair, self.onglet, self.index, self.vus, self.boutons = False, "toutes", 0, [], []
 
@@ -313,6 +315,8 @@ def interface():
 
         # -- fenêtres ouvertes
         def fenetres_changees(self, *_):
+            if self.ouverture:          # l'app attendue est là : la fenêtre Applications peut partir
+                GLib.idle_add(self.fermer_panneau)
             for f in self.ecran.get_windows():
                 if not getattr(f, "suivie", False):
                     f.suivie = True
@@ -592,6 +596,8 @@ def interface():
                 lignes += [f"app {n.replace(' ', '_')} {int(cle not in self.libres)} {x0 + x:g} {y0 + y:g} {t} {fichier}" for n in sorted(noms)]
             if self.carte_place:
                 lignes.append("carte " + " ".join(map(str, self.carte_place)))
+            if self.clic:
+                lignes.append("clic " + " ".join(map(str, self.clic)))
             surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, l, h)
             self.verre.dessiner(cairo.Context(surface), l, h, 26, x0 - self.origine[0], y0 - self.origine[1], self.clair)
             try:
@@ -670,6 +676,7 @@ def interface():
             tete = Gtk.Box(name="tete", spacing=14)
             tete.pack_start(self.trace("recherche", 24), False, False, 0)
             self.champ = Gtk.Entry(has_frame=False)
+            f.connect("hide", self.panneau_cache)
             self.indice = Gtk.Label(label=txt["applications"], xalign=0, name="indice")
             pile = Gtk.Overlay()
             pile.add(self.champ)
@@ -722,9 +729,11 @@ def interface():
             recherche = self.champ.get_text()
             self.indice.set_visible(not recherche)
             self.vus, self.boutons, self.index = filtrer(self.apps, recherche, self.onglet), [], 0
+            self.images = []
             for i, (nom, _mots, _onglet, cle) in enumerate(self.vus):
                 b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-                b.add(self.icone(self.infos[cle].get_icon(), 72))
+                self.images.append(self.icone(self.infos[cle].get_icon(), 72))
+                b.add(self.images[-1])
                 b.add(Gtk.Label(label=nom, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True))
                 bouton = self.bouton(b, lambda _b, i=i: self.ouvrir_choix(i), nom)
                 self.boutons.append(bouton)
@@ -737,11 +746,39 @@ def interface():
                 self.boutons[0].set_name("vise")
 
         def ouvrir_choix(self, i):
-            if i < len(self.vus):
-                cle = self.vus[i][3]
-                self.panneau.hide()
+            if i >= len(self.vus) or self.ouverture:
+                return
+            cle = self.vus[i][3]
+            if cle == "pontis-capture":
                 # la fenêtre Applications est refermée avant : la capture d'écran ne doit pas la montrer
+                self.panneau.hide()
                 GLib.timeout_add(60, lambda: self.lancer(cle) and False)
+                return
+            # Elle reste affichée jusqu'à l'arrivée de l'app, qui sort de l'icône cliquée (pontis-fenetres.c).
+            image = self.images[i]
+            place = image.translate_coordinates(self.panneau, 0, 0)
+            if place:
+                t = image.get_allocated_height()
+                self.clic = (round(time.monotonic() * 1000) + 8000, self.origine[0] + place[0] + image.get_allocated_width() / 2,
+                             self.origine[1] + place[1] + t / 2, t, self.portrait(self.infos[cle].get_icon()))
+                self.noter_places(self.bas.get_child())
+            self.ouverture = GLib.timeout_add_seconds(8, self.fermer_panneau)     # app sans fenêtre, ou en panne
+            self.lancer(cle)
+
+        def fermer_panneau(self):
+            if self.panneau:
+                self.panneau.hide()
+            return False
+
+        def panneau_cache(self, _f):
+            if self.ouverture:
+                if GLib.MainContext.default().find_source_by_id(self.ouverture):
+                    GLib.source_remove(self.ouverture)
+                self.ouverture = None
+            if self.clic:
+                self.clic = None
+                if self.bas.get_child():
+                    self.noter_places(self.bas.get_child())
 
         def clavier(self, _f, ev):
             if ev.keyval == Gdk.KEY_Escape:
