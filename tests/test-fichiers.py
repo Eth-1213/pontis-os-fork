@@ -135,6 +135,16 @@ assert (racine / "a" / "un.txt").exists() and (racine / "a" / "deux.txt").exists
 
 # la corbeille n'est plus dans la barre de côté : elle est dans le dock
 assert "corbeille" not in fen.lieux
+# Les favoris : toujours là, et protégés
+import dossiers
+proteges = [c for _cle, c in dossiers.favoris()]
+assert all(c.is_dir() and str(c) in fen.lieux for c in proteges) and dossiers.protege(perso)
+assert not dossiers.protege(racine)
+messages = []
+fen.erreur = messages.append
+fen.supprimer([str(proteges[0])]); fen.donner_nom(str(proteges[1]), "autre"); fen.transferer([proteges[2]], racine, True)
+assert all(c.is_dir() for c in proteges) and messages == [fen.t["protege"]] * 3
+del fen.erreur
 assert any(e[0] for e in fen.entrees_tri() if e)
 
 

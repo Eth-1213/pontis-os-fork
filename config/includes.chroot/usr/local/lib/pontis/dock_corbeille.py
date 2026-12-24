@@ -7,6 +7,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+import dossiers
+
 GONFLE = .18            # grossissement quand on la vise
 OUVERTURE = ("", "-a1", "-a2", "-a3", "-a4", "-a5", "-a6")      # a5 dépasse un peu, a6 se pose
 PAPIERS = ("-a6", "-p1", "-p2", "-p3", "-pleine")
@@ -76,7 +78,8 @@ def jeter(uris):
     """Met à la corbeille. Renvoie le nombre de fichiers partis."""
     partis = 0
     for uri in uris:
-        if uri.startswith("trash:"):
+        chemin = Gio.File.new_for_uri(uri).get_path()
+        if uri.startswith("trash:") or (chemin and dossiers.protege(chemin)):
             continue
         try:
             Gio.File.new_for_uri(uri).trash(None)

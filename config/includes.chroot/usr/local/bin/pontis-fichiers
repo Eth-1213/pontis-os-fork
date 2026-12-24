@@ -23,6 +23,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 from apps import CACHEES
 import fichiers_dessin as dessin
 import traductions_fichiers as traductions
+import dossiers
 
 CONFIG = Path(GLib.get_user_config_dir()) / "pontis"
 ARCHIVES = (".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst", ".7z", ".rar")
@@ -726,11 +727,12 @@ class Fichiers(Gtk.ApplicationWindow):
         self.ajouter_lieu("recents", self.t["recents"], "clock")
         self.intertitre("favoris")
         self.ajouter_lieu("apps", self.t["applications"], "square_grid_2x2")
-        for cle, nom, icone in (("download", "telechargements", "arrow_down_circle"),
-                                ("desktop", "bureau", "desktopcomputer"), ("documents", "documents", "doc")):
-            chemin = special(cle)
-            if chemin and chemin.is_dir():
-                self.ajouter_lieu(str(chemin), self.t[nom], icone)
+        dossiers.creer()
+        noms = {"download": ("telechargements", "arrow_down_circle"), "desktop": ("bureau", "desktopcomputer"),
+                "documents": ("documents", "doc")}
+        for cle, chemin in dossiers.favoris():
+            if chemin.is_dir():
+                self.ajouter_lieu(str(chemin), self.t[noms[cle][0]], noms[cle][1])
         for chemin in self.favoris():
             if str(chemin) not in self.lieux:
                 self.ajouter_lieu(str(chemin), chemin.name, "doc")
@@ -1080,6 +1082,8 @@ class Fichiers(Gtk.ApplicationWindow):
 
     def donner_nom(self, chemin, nom):
         ancien = Path(chemin)
+        if dossiers.protege(ancien):
+            return self.erreur(self.t["protege"])
         neuf = ancien.with_name(nom) if "/" not in nom and nom not in (".", "..") else None
         if neuf is None:
             return self.erreur(self.t["nom_invalide"])
@@ -1114,6 +1118,8 @@ class Fichiers(Gtk.ApplicationWindow):
 
     def transferer(self, sources, destination, deplacer, ligne=None):
         """Copie ou déplace dans un fil ; « ligne » (barre latérale) montre l'avancement."""
+        if deplacer and any(dossiers.protege(s) for s in sources):
+            return self.erreur(self.t["protege"])
         barre, etat = None, {"fait": 0, "total": 1}
         if ligne and not deplacer:
             barre = Gtk.ProgressBar(tooltip_text=self.t["copie_en_cours"])
@@ -1148,8 +1154,12 @@ class Fichiers(Gtk.ApplicationWindow):
             self.transferer(sources, self.dossier, False)
 
     def supprimer(self, chemins=None):
+        refus = False
         for c in chemins or self.selection():
             if c.startswith(("trash:", "app:")):
+                continue
+            if dossiers.protege(c):
+                refus = True
                 continue
             try:
                 Gio.File.new_for_path(c).trash(None)
@@ -1157,6 +1167,8 @@ class Fichiers(Gtk.ApplicationWindow):
                 self.erreur(e.message)
                 break
         self.recharger(True)
+        if refus:
+            self.erreur(self.t["protege"])
 
     def restaurer(self):
         for c in self.selection():
@@ -1363,10 +1375,11 @@ class Fichiers(Gtk.ApplicationWindow):
         self.montrer_menu([
             ("nouveau_dossier", self.nouveau_dossier if ici else None, "folder_badge_plus"), None,
             ("infos", lambda: self.infos(e.chemin if e else None), "info_circle"),
-            ("renommer", self.renommer if e and not e.app else None, "pencil"),
+            ("renommer", self.renommer if e and not e.app and not dossiers.protege(e.chemin) else None, "pencil"),
             ("dupliquer", self.dupliquer if choix and ici else None, "square_on_square"),
             ("afficher_caches", self.basculer_caches, "eye", self.caches), None,
-            ("mettre_corbeille", self.supprimer if choix and self.lieu != "apps" else None, "trash")], bouton=bouton)
+            ("mettre_corbeille", self.supprimer if choix and self.lieu != "apps"
+             and not any(map(dossiers.protege, choix)) else None, "trash")], bouton=bouton)
 
     def basculer_caches(self):
         self.caches = not self.caches
@@ -1391,6 +1404,7 @@ class Fichiers(Gtk.ApplicationWindow):
                     ("afficher_caches", self.basculer_caches, "eye", self.caches), None,
                     ("infos", lambda: self.infos(), "info_circle")]
         un = e is not None
+        fixe = any(map(dossiers.protege, choix))
         entrees = [("ouvrir", (lambda: self.activer(e.chemin)) if un else None, "arrow_up_right_square")]
         if un and e.dossier:
             entrees.append(("ouvrir_fenetre", lambda: self.nouvelle_fenetre(e.chemin), "macwindow"))
@@ -1400,18 +1414,18 @@ class Fichiers(Gtk.ApplicationWindow):
                       for a in Gio.AppInfo.get_recommended_for_type(genre)[:8]]
             entrees.append(("ouvrir_avec", autres or None, "square_grid_2x2"))
         entrees += [None, ("infos", (lambda: self.infos(e.chemin)) if un else None, "info_circle"),
-                    ("renommer", self.renommer if un else None, "pencil"),
+                    ("renommer", self.renommer if un and not fixe else None, "pencil"),
                     ("dupliquer", self.dupliquer if self.lieu == "dossier" else None, "square_on_square")]
         if un and e.nom.lower().endswith(ARCHIVES):
             entrees.append(("extraire", lambda: self.archives("--extraire", e.chemin), "archivebox"))
         entrees += [("compresser", lambda: self.archives("--compresser", *choix), "archivebox"), None,
-                    ("couper", lambda: self.mettre_en_presse(True), None),
+                    ("couper", None if fixe else lambda: self.mettre_en_presse(True), None),
                     ("copier", lambda: self.mettre_en_presse(False), "doc_on_doc")]
         if un and e.dossier:
             entrees.append(("coller", (lambda: self.coller(e.chemin)) if Fichiers.presse else None,
                             "doc_on_clipboard"))
         entrees += self.vers_usb(choix)
-        return entrees + [None, ("mettre_corbeille", self.supprimer, "trash")]
+        return entrees + [None, ("mettre_corbeille", None if fixe else self.supprimer, "trash")]
 
     def menu_contexte(self, ev):
         entrees = self.entrees_contexte()
@@ -1455,7 +1469,7 @@ class Fichiers(Gtk.ApplicationWindow):
                 return "interdit", None
         if not copie and all(Path(s).parent.resolve() == cible for s in g["sources"]):
             return None, None
-        if not os.access(cible, os.W_OK):
+        if not os.access(cible, os.W_OK) or (not copie and any(map(dossiers.protege, g["sources"]))):
             return "interdit", None
         try:
             autre_disque = os.stat(cible).st_dev != os.stat(g["sources"][0]).st_dev
