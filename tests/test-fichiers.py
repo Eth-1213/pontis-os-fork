@@ -162,4 +162,12 @@ def repondre(geste):
 assert repondre(Gdk.KEY_Escape) is False and repondre(0) is False
 assert repondre(Gdk.KEY_Return) is True and repondre(1) is True
 assert fen.question is None
+# Le bouton « Vider » : seulement dans la corbeille, et seulement si elle contient quelque chose
+try:
+    fen.aller(None, lieu="corbeille")
+    assert fen.groupe_vider.get_visible() == bool(fen.elements)
+except OSError as e:
+    print("corbeille indisponible ici :", e)
+fen.aller(racine)
+assert not fen.groupe_vider.get_visible()
 print("Application Fichiers : OK")

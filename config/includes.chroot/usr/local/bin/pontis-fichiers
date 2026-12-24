@@ -174,6 +174,11 @@ def melange(a, b, p):
     return a + (b - a) * borne(p)
 
 
+def ressort(x):
+    """De 0 à 1 en dépassant un peu avant de se poser (la carte de confirmation)."""
+    return 1 if x >= 1 else 1 - math.exp(-4.34 * x) * math.cos(1.45 * math.pi * x) * (1 - x ** 3)
+
+
 def elan(a, b, p, rebond=.35):
     """Arrive avec un très léger dépassement."""
     u = borne(p) - 1
@@ -623,6 +628,12 @@ class Fichiers(Gtk.ApplicationWindow):
         self.titre = Gtk.Label(xalign=0, ellipsize=3)
         self.titre.get_style_context().add_class("titre")
         barre.pack_start(self.titre, True, True, 4)
+        self.bouton_vider = Gtk.Button(label=self.t["vider"], can_focus=False, visible=True)
+        self.bouton_vider.connect("clicked", lambda *_: self.effacer([e.chemin for e in self.elements], True))
+        self.groupe_vider = self.groupe(self.bouton_vider)
+        self.groupe_vider.get_style_context().add_class("vider")
+        self.groupe_vider.set_no_show_all(True)
+        barre.pack_start(self.groupe_vider, False, False, 0)
         self.boutons_vue = {}
         for vue, icone in zip(VUES, ("square_grid_2x2", "list_bullet", "rectangle_split_3x1", "slideshow")):
             self.boutons_vue[vue] = self.bouton(icone, "vue_" + vue, lambda _b, v=vue: self.changer_vue(v))
@@ -811,7 +822,11 @@ class Fichiers(Gtk.ApplicationWindow):
         self.arriere.set_sensitive(self.position > 0)
         self.avant.set_sensitive(self.position < len(self.historique) - 1)
         self.marquer_lieu()
+        self.montrer_vider()
         self.changer_vue(self.vue)
+
+    def montrer_vider(self):
+        self.groupe_vider.set_visible(self.lieu == "corbeille" and bool(self.elements))
 
     def recharger(self, anime=False):
         if self.lieu == "recherche":
@@ -822,6 +837,7 @@ class Fichiers(Gtk.ApplicationWindow):
         except (OSError, GLib.Error):
             return self.aller(Path.home())
         self.choix &= {e.chemin for e in self.elements}
+        self.montrer_vider()
         self.toile.disposer()
         if anime and self.animer:
             self.toile.faire_glisser()
@@ -882,6 +898,7 @@ class Fichiers(Gtk.ApplicationWindow):
         self.lieu = "recherche"
         self.titre.set_text(self.t["rechercher"])
         self.marquer_lieu()
+        self.montrer_vider()
 
         def fin(trouves):
             if generation == self.generation:
@@ -1155,7 +1172,7 @@ class Fichiers(Gtk.ApplicationWindow):
 
     def confirmer_effacement(self, nombre, tout):
         """La question avant une suppression définitive : une carte arrondie sur la fenêtre assombrie."""
-        voile = Gtk.EventBox()                          # prend les clics : rien derrière ne réagit
+        voile = Gtk.EventBox(visible_window=False)      # prend les clics : rien derrière ne réagit
         voile.get_style_context().add_class("voile")
         fond = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         fond.get_style_context().add_class("carte")
@@ -1173,10 +1190,49 @@ class Fichiers(Gtk.ApplicationWindow):
             carte.add(ligne)
         rangee = Gtk.Box(spacing=10, homogeneous=True, margin_top=12)
         boucle, reponse = GLib.MainLoop(), []
+        etat = {"noir": 0, "taille": .72}               # assombrissement et taille de la carte
+
+        def poser(noir, taille):
+            etat.update(noir=noir, taille=taille)
+            fond.set_opacity(noir)
+            voile.queue_draw()
+
+        def peindre_voile(w, cr):
+            l, h, r = w.get_allocated_width(), w.get_allocated_height(), 0 if self.is_maximized() else 22
+            for x, y, angle in ((l - r, r, -.5), (l - r, h - r, 0), (r, h - r, .5), (r, r, 1)):
+                cr.arc(x, y, r, angle * math.pi, (angle + .5) * math.pi)
+            cr.set_source_rgba(0, 0, 0, .34 * etat["noir"])
+            cr.fill()
+
+        def agrandir(w, cr):
+            l, h = w.get_allocated_width() / 2, w.get_allocated_height() / 2
+            cr.translate(l, h)
+            cr.scale(etat["taille"], etat["taille"])
+            cr.translate(-l, -h)
+        voile.connect("draw", peindre_voile)
+        fond.connect("draw", agrandir)
+
+        def animer(duree, pas, fin=None):
+            debut = GLib.get_monotonic_time()
+
+            def image():
+                if etat.get("fini") or (fin is None and reponse):
+                    return False
+                x = min(1, (GLib.get_monotonic_time() - debut) / 1e6 / duree)
+                poser(*pas(x))
+                if x >= 1 and fin:
+                    fin()
+                return x < 1
+            GLib.timeout_add(15, image)
 
         def repondre(oui):
+            if reponse:
+                return
             reponse.append(oui)
-            boucle.quit()
+            if not self.animer:
+                return boucle.quit()
+            noir, taille = etat["noir"], etat["taille"]
+            animer(.14, lambda x: (noir * (1 - x), taille - .1 * x), boucle.quit)
         boutons = []
         for oui, cle in ((False, "annuler"), (True, "vider" if tout else "supprimer_definitif")):
             bouton = Gtk.Button(label=self.t[cle])
@@ -1194,12 +1250,21 @@ class Fichiers(Gtk.ApplicationWindow):
             elif ev.keyval in (Gdk.KEY_Tab, Gdk.KEY_Left, Gdk.KEY_Right):
                 boutons[boutons[1].is_focus() is False].grab_focus()
             return True
-        signaux = [self.connect("key-press-event", touche), self.connect("delete-event", lambda *_: repondre(False))]
+        def fermeture(*_):
+            reponse.append(False)
+            boucle.quit()
+        signaux = [self.connect("key-press-event", touche), self.connect("delete-event", fermeture)]
         self.total.add_overlay(voile)
+        if self.animer:
+            poser(0, .72)
+            animer(.36, lambda x: (min(1, 1.6 * x), .72 + .28 * ressort(x)))
+        else:
+            poser(1, 1)
         voile.show_all()
         boutons[1].grab_focus()
         self.question = voile
         boucle.run()
+        etat["fini"] = True
         self.question = None
         for signal in signaux:
             self.disconnect(signal)
@@ -1825,7 +1890,8 @@ menu.menu-fichiers separator { background: alpha(@ink,.12); margin: 4px 8px; min
 .dialogue-fichiers button { background: alpha(@ink,.08); color: @ink; border: none; border-radius: 10px;
                             box-shadow: none; text-shadow: none; padding: 6px 16px; margin: 4px; }
 .dialogue-fichiers button:hover { background: alpha(@accent,.35); }
-#fichiers .voile { background-color: rgba(0,0,0,.34); border-radius: 22px; }
+#fichiers .vider button { padding: 0 14px; min-height: 32px; border-radius: 16px; }
+#fichiers .vider button label { font-weight: 600; font-size: 13px; }
 #fichiers .voile box { background: transparent; }
 #fichiers .voile box.carte { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 26px;
                              box-shadow: 0 24px 60px rgba(0,0,0,.6); }
