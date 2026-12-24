@@ -142,4 +142,24 @@ try:
 except OSError as e:
     print("corbeille indisponible ici :", e)
 assert any(e[0] for e in fen.entrees_tri() if e)
+
+
+# La question avant de supprimer : Échap et « Annuler » gardent, Entrée et « Empty Trash » suppriment
+def repondre(geste):
+    def agir():
+        boutons = fen.question.get_child().get_children()[0].get_children()[-1].get_children()
+        if geste < 2:                              # 0 ou 1 : clic sur ce bouton ; sinon une touche
+            boutons[geste].clicked()
+        else:
+            ev = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+            ev.key.keyval = geste
+            fen.emit("key-press-event", ev)
+        return False
+    f.GLib.timeout_add(150, agir)
+    return fen.confirmer_effacement(3, True)
+
+
+assert repondre(Gdk.KEY_Escape) is False and repondre(0) is False
+assert repondre(Gdk.KEY_Return) is True and repondre(1) is True
+assert fen.question is None
 print("Application Fichiers : OK")

@@ -538,6 +538,7 @@ class Fichiers(Gtk.ApplicationWindow):
         self.set_title(self.t["fichiers"])
         self.couleurs = lire_couleurs()
         self.synchrone = synchrone          # pour les tests : ni fil ni animation
+        self.question = None
         self.animer = not synchrone and Gtk.Settings.get_default().get_property("gtk-enable-animations")
         self.historique, self.position, self.caches = [], -1, False
         self.lieu, self.dossier = "dossier", Path.home()
@@ -1152,9 +1153,62 @@ class Fichiers(Gtk.ApplicationWindow):
                     self.erreur(e.message)
         self.recharger(True)
 
-    def effacer(self, chemins):
+    def confirmer_effacement(self, nombre, tout):
+        """La question avant une suppression définitive : une carte arrondie sur la fenêtre assombrie."""
+        voile = Gtk.EventBox()                          # prend les clics : rien derrière ne réagit
+        voile.get_style_context().add_class("voile")
+        fond = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        fond.get_style_context().add_class("carte")
+        carte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=20)
+        carte.set_size_request(264, -1)
+        fond.add(carte)
+        voile.add(fond)
+        image = Gtk.Image.new_from_icon_name("pontis-corbeille-pleine", Gtk.IconSize.DIALOG)
+        image.set_pixel_size(76)
+        carte.add(image)
+        for texte, classe in ((self.t["vider_question" if tout else "supprimer_question"], "question"),
+                              (self.t["efface_un"] if nombre == 1 else self.t["efface_plusieurs"].format(nombre), "pale")):
+            ligne = Gtk.Label(label=texte, wrap=True, max_width_chars=34, justify=Gtk.Justification.CENTER)
+            ligne.get_style_context().add_class(classe)
+            carte.add(ligne)
+        rangee = Gtk.Box(spacing=10, homogeneous=True, margin_top=12)
+        boucle, reponse = GLib.MainLoop(), []
+
+        def repondre(oui):
+            reponse.append(oui)
+            boucle.quit()
+        boutons = []
+        for oui, cle in ((False, "annuler"), (True, "vider" if tout else "supprimer_definitif")):
+            bouton = Gtk.Button(label=self.t[cle])
+            bouton.connect("clicked", lambda _b, o=oui: repondre(o))
+            rangee.pack_start(bouton, True, True, 0)
+            boutons.append(bouton)
+        boutons[1].get_style_context().add_class("oui")
+        carte.add(rangee)
+
+        def touche(_w, ev):                             # la fenêtre ne doit rien faire d'autre pendant la question
+            if ev.keyval == Gdk.KEY_Escape:
+                repondre(False)
+            elif ev.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                repondre(not boutons[0].is_focus())
+            elif ev.keyval in (Gdk.KEY_Tab, Gdk.KEY_Left, Gdk.KEY_Right):
+                boutons[boutons[1].is_focus() is False].grab_focus()
+            return True
+        signaux = [self.connect("key-press-event", touche), self.connect("delete-event", lambda *_: repondre(False))]
+        self.total.add_overlay(voile)
+        voile.show_all()
+        boutons[1].grab_focus()
+        self.question = voile
+        boucle.run()
+        self.question = None
+        for signal in signaux:
+            self.disconnect(signal)
+        voile.destroy()
+        return reponse[0]
+
+    def effacer(self, chemins, tout=False):
         """Suppression définitive depuis la corbeille."""
-        if self.message(self.t["vider_question"], ("annuler", "ok")) != 1:
+        if not self.confirmer_effacement(len(chemins), tout):
             return
         for c in chemins:
             try:
@@ -1258,7 +1312,7 @@ class Fichiers(Gtk.ApplicationWindow):
         choix = self.selection()
         return [("restaurer", self.restaurer if choix else None, "arrow_counterclockwise"),
                 ("supprimer_definitif", (lambda: self.effacer(choix)) if choix else None, "xmark"), None,
-                ("vider", (lambda: self.effacer([e.chemin for e in self.elements])) if self.elements else None, "trash")]
+                ("vider", (lambda: self.effacer([e.chemin for e in self.elements], True)) if self.elements else None, "trash")]
 
     def entrees_contexte(self):
         choix, e = self.selection(), self.seul()
@@ -1682,6 +1736,8 @@ class Fichiers(Gtk.ApplicationWindow):
         self.etendre(cible) if etendre else self.choisir([cible])
 
     def touche(self, _w, ev):
+        if self.question:                    # une question est posée : elle seule reçoit les touches
+            return False
         ctrl = bool(ev.state & Gdk.ModifierType.CONTROL_MASK)
         alt = bool(ev.state & Gdk.ModifierType.MOD1_MASK)
         maj = bool(ev.state & Gdk.ModifierType.SHIFT_MASK)
@@ -1769,6 +1825,19 @@ menu.menu-fichiers separator { background: alpha(@ink,.12); margin: 4px 8px; min
 .dialogue-fichiers button { background: alpha(@ink,.08); color: @ink; border: none; border-radius: 10px;
                             box-shadow: none; text-shadow: none; padding: 6px 16px; margin: 4px; }
 .dialogue-fichiers button:hover { background: alpha(@accent,.35); }
+#fichiers .voile { background-color: rgba(0,0,0,.34); border-radius: 22px; }
+#fichiers .voile box { background: transparent; }
+#fichiers .voile box.carte { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 26px;
+                             box-shadow: 0 24px 60px rgba(0,0,0,.6); }
+#fichiers .voile label { color: @ink; }
+#fichiers .voile label.question { font-size: 16px; font-weight: 700; margin-top: 6px; }
+#fichiers .voile label.pale { opacity: .62; }
+#fichiers .voile button { background: alpha(@ink,.11); border: none; box-shadow: none; text-shadow: none; outline: none;
+                          border-radius: 19px; padding: 0 18px; min-height: 38px; }
+#fichiers .voile button label { font-weight: 600; }
+#fichiers .voile button:hover { background: alpha(@ink,.18); }
+#fichiers .voile button.oui { background: @accent; }
+#fichiers .voile button.oui label { color: #000000; }
 """
 
 
@@ -1799,7 +1868,7 @@ def principal(argv):
         if option:
             fen.aller(None, lieu="corbeille")
         if option == "--vider" and fen.elements:
-            GLib.idle_add(lambda: fen.effacer([e.chemin for e in fen.elements]))
+            GLib.idle_add(lambda: fen.effacer([e.chemin for e in fen.elements], True))
     app.connect("activate", ouvrir_fenetre)
     return app.run([argv[0]])
 
