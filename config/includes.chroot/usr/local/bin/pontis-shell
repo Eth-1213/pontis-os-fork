@@ -43,6 +43,10 @@ def categorie(categories):
     return next((nom for nom, groupe in CATEGORIES if presentes & groupe), "autres")
 
 
+# Venues de Linux : toujours installées, mais absentes de la fenêtre Applications et de la recherche.
+CACHEES = {"zutty", "Waydroid", "gparted", "nm-connection-editor", "systemsettings", "kdesystemsettings", "vim"}
+
+
 def filtrer(apps, recherche, onglet="toutes"):
     """apps : [(nom, mots, onglet, …)]. Avec une recherche, on cherche partout, les débuts de mot d'abord."""
     mot = simple(recherche.strip())
@@ -296,7 +300,7 @@ def interface():
                 self.infos[cle] = a
                 for nom in (cle, cle.lower(), a.get_startup_wm_class() or cle):
                     self.connus.setdefault(nom, cle)
-                if a.should_show():
+                if a.should_show() and cle not in CACHEES:
                     mots = " ".join([a.get_name() or "", a.get_generic_name() or "", *(a.get_keywords() or [])])
                     self.apps.append((a.get_display_name(), mots, categorie(a.get_categories()), cle))
             self.apps.sort(key=lambda a: simple(a[0]))

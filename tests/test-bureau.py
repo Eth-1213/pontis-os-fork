@@ -69,6 +69,8 @@ chargeur = importlib.machinery.SourceFileLoader("shell", str(C / "usr/local/bin/
 shell = importlib.util.module_from_spec(importlib.util.spec_from_loader("shell", chargeur))
 chargeur.exec_module(shell)
 apps = [("Écran", "affichage", "systeme"), ("Notes", "texte", "outils"), ("Pense-bête", "note", "outils"), ("Mes notes", "", "outils")]
+assert {"zutty", "Waydroid", "gparted", "nm-connection-editor", "systemsettings"} <= shell.CACHEES
+assert not any(c.startswith("pontis-") or c.startswith("calamares") for c in shell.CACHEES)
 assert [a[0] for a in shell.filtrer(apps, "not")] == ["Notes", "Mes notes", "Pense-bête"]
 assert [a[0] for a in shell.filtrer(apps, " ECR ", "outils")] == ["Écran"]
 assert [a[0] for a in shell.filtrer(apps, "", "systeme")] == ["Écran"] and len(shell.filtrer(apps, "")) == 4
