@@ -60,7 +60,11 @@ for outil in shell style widgets quicksearch session; do test -x "/usr/local/bin
 test ! -e /usr/bin/plasmashell
 test -x /usr/local/bin/pontis-installation
 test -f /usr/share/pontis/installation/b0.png
-test -x /usr/bin/calamares-install-debian
+test -x /usr/local/bin/pontis-installateur
+test -x /usr/local/sbin/pontis-installateur-moteur
+test -f /usr/share/pontis/installation/carte.png
+test -f /usr/share/pontis/installation/r54.png
+for outil in unsquashfs sgdisk wipefs mkfs.vfat mkfs.ext4 partprobe grub-install systemd-inhibit; do command -v "$outil" >/dev/null; done
 gtk-update-icon-cache -f /usr/share/icons/Pontis || true
 plymouth-set-default-theme pontis
 # Notre moteur d'animation est compilé sur place, puis les outils de compilation ajoutés sont retirés.

@@ -27,7 +27,7 @@ page = m.Page()
 fenetre = m.fenetre_de_fond(page)
 fenetre.resize(1280, 800)
 fenetre.show_all()
-assert len(page.film) == 72 + 55
+assert len(page.film) == 72 + 55 and all("/b" in c or "/c" in c for c, _ in page.film)
 assert all(Path(chemin).is_file() for chemin, _ in page.film)
 
 
@@ -50,7 +50,7 @@ tourner(5)
 assert page.prete
 for nom in m.ZONES:
     assert page.bouton(*centre(nom)) == nom
-assert page.agir("installer") and lancees == [["calamares-install-debian"]]
+assert page.agir("installer") and lancees == [["pontis-installateur"]]
 assert page.bouton(*centre("eteindre")) is None and not page.agir("eteindre")        # installateur ouvert
 page.installateur.code = 0
 assert page.agir("redemarrer") and lancees[-1] == ["systemctl", "reboot"]

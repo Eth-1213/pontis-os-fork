@@ -17,7 +17,7 @@ IPS = 30
 # positions sur un écran de 1280×800, comme les images
 ATTENTE_CADRE, BOUTONS_CADRE = (280, 200), (280, 150)
 ZONES = {"installer": (500, 616, 780, 676), "redemarrer": (512, 718, 628, 754), "eteindre": (680, 718, 764, 754)}
-COMMANDES = {"installer": ["calamares-install-debian"],
+COMMANDES = {"installer": ["pontis-installateur"],
              "redemarrer": ["systemctl", "reboot"], "eteindre": ["systemctl", "poweroff"]}
 
 
@@ -131,7 +131,7 @@ class Page(Gtk.DrawingArea):
 
 
 def fenetre_de_fond(page):
-    fenetre = Gtk.Window(title="Installer Pontis OS")
+    fenetre = Gtk.Window(title="Pontis OS")
     fenetre.add(page)
     try:
         gi.require_version("GtkLayerShell", "0.1")

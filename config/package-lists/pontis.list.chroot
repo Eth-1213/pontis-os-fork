@@ -106,3 +106,9 @@ network-manager-openvpn
 wl-clipboard
 libnotify-bin
 accountsservice
+squashfs-tools
+gdisk
+dosfstools
+e2fsprogs
+parted
+fonts-inter

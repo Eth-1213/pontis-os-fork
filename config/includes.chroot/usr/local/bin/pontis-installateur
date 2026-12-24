@@ -1,0 +1,578 @@
+#!/usr/bin/python3
+"""L'installateur de Pontis OS : langue, disque, compte, confirmation, puis l'animation.
+
+La carte du pont à gauche, les questions à droite. Au lancement de l'installation le P de la carte
+glisse au centre, la boule du démarrage sort de lui, et à la fin elle forme le bouton Restart.
+Le disque est écrit par pontis-installateur-moteur (en root). GPL-3.0."""
+import importlib.machinery, importlib.util, json, os, re, shlex, subprocess, sys, threading, unicodedata
+from pathlib import Path
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo
+
+THEME = os.environ.get("PONTIS_THEME", "/usr/share/plymouth/themes/pontis")
+IMAGES = os.environ.get("PONTIS_IMAGES", "/usr/share/pontis/installation")
+MOTEUR = os.environ.get("PONTIS_MOTEUR", "/usr/local/sbin/pontis-installateur-moteur")
+COMMANDE = shlex.split(os.environ.get("PONTIS_COMMANDE", "")) or [
+    "sudo", "-n", "systemd-inhibit", "--what=sleep:idle:handle-lid-switch", "--who=Pontis",
+    "--why=Installation", MOTEUR]
+IPS = 30
+CADRE_BOULE, CADRE_BOUTON = (280, 200), (280, 150)       # où poser les images sur un écran 1280x800
+P_CARTE = (264.5, 602, 335.5, 690)                       # le P sur la carte, puis au centre (image c0)
+P_CENTRE = (506, 228, 783, 572)
+BOUTON = (500, 616, 780, 676)                            # le bouton formé à la fin
+TRAJET = 1.6
+TURQUOISE = (46 / 255, 196 / 255, 182 / 255)
+
+LANGUES = [("en", "English"), ("fr", "Français"), ("de", "Deutsch"), ("it", "Italiano")]
+CLAVIERS = [(("ch", "fr"), {"en": "Swiss French", "fr": "Suisse romand", "de": "Schweiz (Französisch)", "it": "Svizzero francese"}),
+            (("ch", ""), {"en": "Swiss German", "fr": "Suisse alémanique", "de": "Schweiz (Deutsch)", "it": "Svizzero tedesco"}),
+            (("fr", ""), {"en": "French", "fr": "Français", "de": "Französisch", "it": "Francese"}),
+            (("us", ""), {"en": "US", "fr": "Américain", "de": "US", "it": "Americano"}),
+            (("gb", ""), {"en": "British", "fr": "Britannique", "de": "Britisch", "it": "Britannico"}),
+            (("de", ""), {"en": "German", "fr": "Allemand", "de": "Deutsch", "it": "Tedesco"}),
+            (("it", ""), {"en": "Italian", "fr": "Italien", "de": "Italienisch", "it": "Italiano"})]
+
+T = {
+    "en": dict(bonjour="Hello", bonjour_d="Choose your language.", clavier="Keyboard", continuer="Continue",
+               retour="Back", ou="Where to install?", ou_d="The disk you choose will be completely erased.",
+               interne="Internal disk", externe="External disk", aucun="No disk of at least 12 GB was found.",
+               compte="Your account", compte_d="This name and password will open your computer.",
+               nom="Your name", passe="Password", repeter="Repeat the password",
+               court="At least 4 characters.", differents="The passwords do not match.",
+               effacer="Erase everything?", effacer_d="All files on this disk will be lost.",
+               langue="Language", disque="Disk", lancer="Erase and install",
+               installation="Installing Pontis OS", installe="Pontis OS is installed",
+               retirer="Remove the USB key, then restart.", redemarrer="Restart",
+               echec="Installation failed", eteindre="Shut down", journal="Details: /var/log/pontis-installation.log"),
+    "fr": dict(bonjour="Bonjour", bonjour_d="Choisissez votre langue.", clavier="Clavier", continuer="Continuer",
+               retour="Retour", ou="Où installer ?", ou_d="Le disque choisi sera entièrement effacé.",
+               interne="Disque interne", externe="Disque externe", aucun="Aucun disque d’au moins 12 Go.",
+               compte="Votre compte", compte_d="Ce nom et ce mot de passe ouvriront l’ordinateur.",
+               nom="Votre nom", passe="Mot de passe", repeter="Répéter le mot de passe",
+               court="Au moins 4 caractères.", differents="Les mots de passe sont différents.",
+               effacer="Tout effacer ?", effacer_d="Tous les fichiers de ce disque seront perdus.",
+               langue="Langue", disque="Disque", lancer="Effacer et installer",
+               installation="Installation de Pontis OS", installe="Pontis OS est installé",
+               retirer="Retirez la clé USB, puis redémarrez.", redemarrer="Redémarrer",
+               echec="L’installation a échoué", eteindre="Éteindre", journal="Détails : /var/log/pontis-installation.log"),
+    "de": dict(bonjour="Hallo", bonjour_d="Wähle deine Sprache.", clavier="Tastatur", continuer="Weiter",
+               retour="Zurück", ou="Wohin installieren?", ou_d="Der gewählte Datenträger wird vollständig gelöscht.",
+               interne="Interne Festplatte", externe="Externe Festplatte", aucun="Kein Datenträger mit mindestens 12 GB.",
+               compte="Dein Konto", compte_d="Mit diesem Namen und Passwort öffnest du den Computer.",
+               nom="Dein Name", passe="Passwort", repeter="Passwort wiederholen",
+               court="Mindestens 4 Zeichen.", differents="Die Passwörter sind verschieden.",
+               effacer="Alles löschen?", effacer_d="Alle Dateien auf diesem Datenträger gehen verloren.",
+               langue="Sprache", disque="Datenträger", lancer="Löschen und installieren",
+               installation="Pontis OS wird installiert", installe="Pontis OS ist installiert",
+               retirer="Entferne den USB-Stick und starte neu.", redemarrer="Neu starten",
+               echec="Installation fehlgeschlagen", eteindre="Ausschalten", journal="Details: /var/log/pontis-installation.log"),
+    "it": dict(bonjour="Ciao", bonjour_d="Scegli la tua lingua.", clavier="Tastiera", continuer="Continua",
+               retour="Indietro", ou="Dove installare?", ou_d="Il disco scelto sarà cancellato completamente.",
+               interne="Disco interno", externe="Disco esterno", aucun="Nessun disco di almeno 12 GB.",
+               compte="Il tuo account", compte_d="Questo nome e questa password apriranno il computer.",
+               nom="Il tuo nome", passe="Password", repeter="Ripeti la password",
+               court="Almeno 4 caratteri.", differents="Le password non coincidono.",
+               effacer="Cancellare tutto?", effacer_d="Tutti i file di questo disco andranno persi.",
+               langue="Lingua", disque="Disco", lancer="Cancella e installa",
+               installation="Installazione di Pontis OS", installe="Pontis OS è installato",
+               retirer="Rimuovi la chiavetta USB, poi riavvia.", redemarrer="Riavvia",
+               echec="Installazione non riuscita", eteindre="Spegni", journal="Dettagli: /var/log/pontis-installation.log"),
+}
+
+CSS = """
+window {{ background: #ffffff; }}
+label {{ color: #000000; font-family: Inter, "Noto Sans", sans-serif; font-size: {t15}px; }}
+label.titre {{ font-size: {t40}px; font-weight: bold; }}
+label.doux {{ color: #666666; }}
+label.erreur {{ color: #c0392b; }}
+button {{ background: #f4f4f4; background-image: none; border: {b2}px solid transparent; border-radius: {r18}px;
+          box-shadow: none; text-shadow: none; padding: 0 {m24}px; }}
+button.choisi {{ border-color: #2ec4b6; }}
+button.principal {{ background: #2ec4b6; border-radius: {r26}px; padding: 0 {m40}px; }}
+button.principal label {{ font-weight: bold; font-size: {t17}px; }}
+button.principal:disabled {{ background: #a9e3dd; }}
+button.lien {{ background: transparent; border-color: transparent; padding: 0; }}
+button.lien label {{ font-weight: bold; }}
+entry {{ background: #f4f4f4; background-image: none; color: #000000; border: {b2}px solid transparent;
+         border-radius: {r16}px; box-shadow: none; padding: 0 {m22}px; font-size: {t16}px;
+         caret-color: #000000; }}
+entry:focus {{ border-color: #2ec4b6; }}
+combobox button {{ border-radius: {r16}px; min-height: {h36}px; }}
+"""
+
+
+def charger_moteur():
+    charge = importlib.machinery.SourceFileLoader("moteur", MOTEUR)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("moteur", charge))
+    charge.exec_module(module)
+    return module
+
+
+def identifiant(nom, reserves):
+    """« Élise Martin » -> « elise » : le premier mot, sans accents."""
+    plat = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode().lower()
+    mot = re.sub(r"[^a-z0-9_-]", "", (plat.split() or [""])[0])[:30].lstrip("0123456789_-") or "pontis"
+    return mot + "1" if mot in reserves else mot
+
+
+def taille_disque(octets):
+    return f"{octets / 1e12:.1f} TB" if octets >= 1e12 else f"{octets / 1e9:.0f} GB"
+
+
+def appliquer_clavier(disposition, variante):
+    """Le clavier de la session suit le choix, pour que le mot de passe tapé soit le bon."""
+    dossier = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "labwc"
+    fichier = dossier / "environment"
+    lignes = fichier.read_text().splitlines() if fichier.exists() else []
+    lignes = [l for l in lignes if not l.startswith(("XKB_DEFAULT_LAYOUT=", "XKB_DEFAULT_VARIANT="))]
+    lignes += [f"XKB_DEFAULT_LAYOUT={disposition}", f"XKB_DEFAULT_VARIANT={variante}"]
+    dossier.mkdir(parents=True, exist_ok=True)
+    fichier.write_text("\n".join(lignes) + "\n")
+    try:
+        subprocess.Popen(["labwc", "--reconfigure"])
+    except OSError:
+        pass
+
+
+def lisse(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * x * (x * (6 * x - 15) + 10)
+
+
+class Installateur(Gtk.Window):
+    def __init__(self, disques=None):
+        super().__init__(title="Pontis OS")
+        self.moteur = charger_moteur()
+        essai = os.environ.get("PONTIS_DISQUES")
+        self.disques = disques if disques is not None else json.loads(essai) if essai else self.moteur.disques()
+        self.langue, self.disque, self.clavier = "en", None, CLAVIERS[0][0]
+        self.nom, self.passe, self.passe2 = "", "", ""
+        self.page = "langue"
+        self.phase = "questions"                 # puis trajet, installation, fin, echec
+        self.depart = 0.0
+        self.pourcent, self.affiche, self.termine, self.erreur = 0, 0.0, False, ""
+        self.debut_fin = None
+        self.images = {}
+        self.textes = []
+
+        ecran = Gdk.Screen.get_default()
+        moniteur = ecran.get_display().get_primary_monitor() or ecran.get_display().get_monitor(0)
+        geo = moniteur.get_geometry()
+        self.k = min(geo.width / 1280, geo.height / 800)
+        px = lambda v: round(v * self.k)
+        style = Gtk.CssProvider()
+        style.load_from_data(CSS.format(t15=px(15), t16=px(16), t17=px(17), t40=px(40), b2=max(1, px(2)),
+                                        r16=px(16), r18=px(18), r26=px(26), m22=px(22), m24=px(24), m40=px(40),
+                                        h36=px(36)).encode())
+        Gtk.StyleContext.add_provider_for_screen(ecran, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        dessus = Gtk.Overlay()
+        self.add(dessus)
+        self.toile = Gtk.DrawingArea()
+        self.toile.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.toile.connect("draw", self.dessiner)
+        self.toile.connect("button-press-event", self.clic)
+        self.toile.connect("motion-notify-event", self.survol)
+        dessus.add(self.toile)
+        self.colonne = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.colonne.set_halign(Gtk.Align.START)
+        self.colonne.set_valign(Gtk.Align.CENTER)
+        self.colonne.set_size_request(px(520), -1)
+        dessus.add_overlay(self.colonne)
+        dessus.connect("size-allocate", self.placer)
+        self.connect("delete-event", lambda *_: self.phase != "questions")
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("key-press-event", self.touche)
+        self.set_default_size(geo.width, geo.height)
+        self.fullscreen()
+        self.montrer("langue")
+
+    def px(self, v):
+        return round(v * self.k)
+
+    def t(self, cle):
+        return T[self.langue][cle]
+
+    def placer(self, _w, a):
+        marge = max(0, (a.width - self.px(1280)) // 2 + self.px(660))
+        if self.colonne.get_margin_start() != marge:
+            GLib.idle_add(lambda: self.colonne.set_margin_start(marge))
+
+    # ---------- les pages de questions ----------
+    def etiquette(self, texte, classe=None, haut=0):
+        e = Gtk.Label(label=texte, xalign=0)
+        e.set_line_wrap(True)
+        e.set_max_width_chars(52)
+        e.set_margin_top(self.px(haut))
+        if classe:
+            e.get_style_context().add_class(classe)
+        return e
+
+    def bouton(self, texte, action, classe=None, haut=None, hauteur=52):
+        b = Gtk.Button(label=texte)
+        b.set_size_request(-1, self.px(hauteur))
+        b.set_margin_top(self.px(haut or 0))
+        if classe:
+            b.get_style_context().add_class(classe)
+        b.connect("clicked", lambda _b: action())
+        return b
+
+    def ligne(self, gauche, droite, choisi, action=None, haut=14, hauteur=66):
+        b = self.bouton(None, action or (lambda: None), "choisi" if choisi else None, haut, hauteur)
+        boite = Gtk.Box()
+        g = self.etiquette(gauche)
+        g.set_markup(f"<b>{GLib.markup_escape_text(gauche)}</b>")
+        boite.pack_start(g, False, False, 0)
+        boite.pack_end(self.etiquette(droite), False, False, 0)
+        b.add(boite)
+        return b
+
+    def points(self, rang):
+        zone = Gtk.DrawingArea()
+        zone.set_size_request(self.px(120), self.px(8))
+
+        def dessine(_z, c):
+            c.scale(self.k, self.k)
+            x = 0
+            for i in range(4):
+                large = 24 if i == rang else 8
+                c.set_source_rgb(*(TURQUOISE if i == rang else (.8, .8, .8)))
+                c.new_sub_path()
+                c.arc(x + large - 4, 4, 4, -1.5708, 1.5708)
+                c.arc(x + 4, 4, 4, 1.5708, 4.7124)
+                c.fill()
+                x += large + 10
+
+        zone.connect("draw", dessine)
+        zone.set_halign(Gtk.Align.START)
+        return zone
+
+    def entete(self, rang, titre, detail):
+        self.colonne.pack_start(self.points(rang), False, False, 0)
+        self.colonne.pack_start(self.etiquette(self.t(titre), "titre", 28), False, False, 0)
+        self.colonne.pack_start(self.etiquette(self.t(detail), "doux", 10), False, False, 0)
+
+    def pied(self, texte_retour, retour, texte_suite, suite, actif=True):
+        boite = Gtk.Box()
+        boite.set_margin_top(self.px(40))
+        if texte_retour:
+            boite.pack_start(self.bouton(texte_retour, retour, "lien"), False, False, 0)
+        self.suite = self.bouton(texte_suite, suite, "principal")
+        self.suite.set_sensitive(actif)
+        boite.pack_end(self.suite, False, False, 0)
+        self.colonne.pack_start(boite, False, False, 0)
+
+    def montrer(self, page):
+        self.page = page
+        for enfant in self.colonne.get_children():
+            enfant.destroy()
+        getattr(self, "page_" + page)()
+        self.colonne.show_all()
+        self.rafraichir()
+
+    def page_langue(self):
+        self.entete(0, "bonjour", "bonjour_d")
+        for i, (code, nom) in enumerate(LANGUES):
+            self.colonne.pack_start(self.ligne(nom, "", code == self.langue, lambda c=code: self.choisir_langue(c),
+                                               32 if i == 0 else 10, 58), False, False, 0)
+        rang = Gtk.Box(spacing=self.px(12))
+        rang.set_margin_top(self.px(18))
+        rang.pack_start(self.etiquette(self.t("clavier"), "doux"), False, False, 0)
+        choix = Gtk.ComboBoxText()
+        for i, (_code, noms) in enumerate(CLAVIERS):
+            choix.append_text(noms[self.langue])
+        choix.set_active([c for c, _ in CLAVIERS].index(self.clavier))
+        choix.connect("changed", lambda c: self.choisir_clavier(CLAVIERS[c.get_active()][0]))
+        rang.pack_start(choix, False, False, 0)
+        self.colonne.pack_start(rang, False, False, 0)
+        self.pied(self.t("eteindre"), lambda: subprocess.Popen(["systemctl", "poweroff"]), self.t("continuer"),
+                  lambda: self.montrer("disque"))
+
+    def choisir_langue(self, code):
+        self.langue = code
+        self.montrer("langue")
+
+    def choisir_clavier(self, clavier):
+        self.clavier = clavier
+        appliquer_clavier(*clavier)
+
+    def nom_disque(self, d):
+        return self.t("externe" if d["externe"] else "interne")
+
+    def page_disque(self):
+        self.entete(1, "ou", "ou_d")
+        if not any(d["chemin"] == self.disque for d in self.disques):
+            self.disque = self.disques[0]["chemin"] if len(self.disques) == 1 else None
+        for i, d in enumerate(self.disques[:4]):
+            nom = self.nom_disque(d) + (f" · {d['modele']}" if d["modele"] else "")
+            self.colonne.pack_start(self.ligne(nom, taille_disque(d["taille"]), d["chemin"] == self.disque,
+                                               lambda c=d["chemin"]: self.choisir_disque(c),
+                                               36 if i == 0 else 14, 80), False, False, 0)
+        if not self.disques:
+            self.colonne.pack_start(self.etiquette(self.t("aucun"), "erreur", 36), False, False, 0)
+        self.pied(self.t("retour"), lambda: self.montrer("langue"), self.t("continuer"),
+                  lambda: self.montrer("compte"), self.disque is not None)
+
+    def choisir_disque(self, chemin):
+        self.disque = chemin
+        self.montrer("disque")
+
+    def champ(self, indice, valeur, secret, haut):
+        e = Gtk.Entry()
+        e.set_placeholder_text(self.t(indice))
+        e.set_text(valeur)
+        e.set_visibility(not secret)
+        e.set_max_length(64)
+        e.set_size_request(-1, self.px(60))
+        e.set_margin_top(self.px(haut))
+        e.connect("changed", lambda _e: self.verifier_compte())
+        e.connect("activate", lambda _e: self.suite.get_sensitive() and self.suite.clicked())
+        return e
+
+    def page_compte(self):
+        self.entete(2, "compte", "compte_d")
+        self.champs = [self.champ("nom", self.nom, False, 32), self.champ("passe", self.passe, True, 14),
+                       self.champ("repeter", self.passe2, True, 14)]
+        for c in self.champs:
+            self.colonne.pack_start(c, False, False, 0)
+        self.avis = self.etiquette("", "erreur", 10)
+        self.colonne.pack_start(self.avis, False, False, 0)
+        self.pied(self.t("retour"), lambda: self.montrer("disque"), self.t("continuer"),
+                  lambda: self.montrer("confirmer"), False)
+        self.verifier_compte()
+        GLib.idle_add(lambda: self.champs[0].grab_focus())
+
+    def verifier_compte(self):
+        if not hasattr(self, "avis") or not hasattr(self, "suite") or len(self.champs) < 3:
+            return
+        self.nom, self.passe, self.passe2 = (c.get_text() for c in self.champs)
+        avis = ""
+        if self.passe and len(self.passe) < 4:
+            avis = self.t("court")
+        elif self.passe2 and not self.passe.startswith(self.passe2):
+            avis = self.t("differents")
+        self.avis.set_text(avis)
+        nom_bon = bool(self.nom.strip()) and not any(c in self.nom for c in ":,=")
+        self.suite.set_sensitive(nom_bon and len(self.passe) >= 4 and self.passe == self.passe2)
+
+    def page_confirmer(self):
+        d = next(d for d in self.disques if d["chemin"] == self.disque)
+        self.colonne.pack_start(self.points(2), False, False, 0)
+        self.colonne.pack_start(self.etiquette(self.t("effacer"), "titre", 28), False, False, 0)
+        detail = self.etiquette("", "doux", 10)
+        detail.set_markup(f"<b>{GLib.markup_escape_text(self.nom_disque(d))}, {taille_disque(d['taille'])}.</b> "
+                          f"{GLib.markup_escape_text(self.t('effacer_d'))}")
+        self.colonne.pack_start(detail, False, False, 0)
+        for i, (cle, valeur) in enumerate((("langue", dict(LANGUES)[self.langue]), ("compte", self.nom.strip()))):
+            ligne = self.ligne(self.t(cle), valeur, False, None, 32 if i == 0 else 14)
+            ligne.set_can_focus(False)
+            self.colonne.pack_start(ligne, False, False, 0)
+        self.pied(self.t("retour"), lambda: self.montrer("compte"), self.t("lancer"), self.lancer)
+
+    # ---------- l'installation ----------
+    def choix(self):
+        return {"disque": self.disque, "langue": self.langue, "clavier": list(self.clavier),
+                "nom": self.nom.strip(), "identifiant": identifiant(self.nom, self.moteur.NOMS_RESERVES),
+                "mot_de_passe": self.passe}
+
+    def lancer(self):
+        if self.phase != "questions":
+            return
+        self.phase = "trajet"
+        self.depart = GLib.get_monotonic_time() / 1e6
+        choix = json.dumps(self.choix()) + "\n"
+        self.passe = self.passe2 = ""
+        threading.Thread(target=self.suivre, args=(choix,), daemon=True).start()
+        self.toile.add_tick_callback(self.battement)
+
+    def suivre(self, choix):
+        """Dans un fil à part : lit ce que raconte le moteur."""
+        fini, erreur = False, ""
+        try:
+            p = subprocess.Popen(COMMANDE, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            p.stdin.write(choix)
+            p.stdin.close()
+            for ligne in p.stdout:
+                mot = ligne.split()
+                if len(mot) >= 2 and mot[0] == "ETAPE" and mot[1].isdigit():
+                    GLib.idle_add(self.avancer, int(mot[1]))
+                elif mot[:1] == ["TERMINE"]:
+                    fini = True
+                elif mot[:1] == ["ERREUR"]:
+                    erreur = ligne[7:].strip()
+            fini = p.wait() == 0 and fini
+        except OSError as e:
+            erreur = str(e)
+        GLib.idle_add(self.conclure, fini, erreur)
+
+    def avancer(self, pourcent):
+        self.pourcent = max(self.pourcent, min(100, pourcent))
+
+    def conclure(self, fini, erreur):
+        if fini:
+            self.termine, self.pourcent = True, 100
+        else:
+            self.erreur = erreur or "?"
+
+    def battement(self, _zone, _horloge):
+        maintenant = GLib.get_monotonic_time() / 1e6
+        t = maintenant - self.depart
+        if self.phase == "trajet":
+            self.colonne.set_opacity(1 - lisse(t / (TRAJET * .6)))
+            if t >= TRAJET:
+                self.phase, self.depart = "installation", maintenant
+                self.colonne.hide()
+        elif self.phase == "installation":
+            # le chiffre avance au plus de 30 points par seconde : pas de saut
+            self.affiche = min(float(self.pourcent), self.affiche + 1.0)
+            image = int(t * IPS)
+            if self.erreur:
+                self.phase, self.depart = "echec", maintenant
+            elif self.termine and self.affiche >= 100 and image >= 72 and (image - 72) % 72 == 0:
+                self.phase, self.depart = "fin", maintenant       # la boule est à sa place de départ
+        self.toile.queue_draw()
+        fini = self.phase == "echec" or (self.phase == "fin" and t > 6)
+        return not fini
+
+    def rafraichir(self):
+        """Certains écrans (machine virtuelle) affichent avec une image de retard."""
+        self.queue_draw()
+        for delai in (150, 600):
+            GLib.timeout_add(delai, lambda: self.queue_draw())
+
+    # ---------- le dessin ----------
+    def image(self, chemin):
+        if chemin not in self.images:
+            self.images[chemin] = cairo.ImageSurface.create_from_png(chemin)
+        return self.images[chemin]
+
+    def repere(self):
+        a = self.toile.get_allocation()
+        k = min(a.width / 1280, a.height / 800)
+        return k, (a.width - 1280 * k) / 2, (a.height - 800 * k) / 2
+
+    def texte(self, c, texte, y, taille, gras, gris, opacite=1.0, x=640):
+        if opacite <= 0:
+            return
+        mise = PangoCairo.create_layout(c)
+        police = Pango.FontDescription("Inter")
+        police.set_absolute_size(taille * Pango.SCALE)
+        police.set_weight(Pango.Weight.BOLD if gras else Pango.Weight.NORMAL)
+        mise.set_font_description(police)
+        mise.set_text(texte, -1)
+        large, haut = mise.get_pixel_size()
+        c.move_to(x - large / 2, y - haut / 2)
+        c.set_source_rgba(gris, gris, gris, opacite)
+        PangoCairo.show_layout(c, mise)
+
+    def poser_p(self, c, boite):
+        logo = self.image(os.path.join(THEME, "logo.png"))
+        if not hasattr(self, "bords"):
+            self.bords = bords(logo)
+        x1, y1, x2, y2 = self.bords
+        c.save()
+        c.translate(boite[0], boite[1])
+        c.scale((boite[2] - boite[0]) / (x2 - x1), (boite[3] - boite[1]) / (y2 - y1))
+        c.set_source_surface(logo, -x1, -y1)
+        c.paint()
+        c.restore()
+
+    def dessiner(self, _zone, c):
+        t = GLib.get_monotonic_time() / 1e6 - self.depart
+        noir = {"questions": 0.0, "trajet": lisse(t / (TRAJET * .75))}.get(self.phase, 1.0)
+        c.set_source_rgb(1 - noir, 1 - noir, 1 - noir)
+        c.paint()
+        k, x, y = self.repere()
+        c.translate(x, y)
+        c.scale(k, k)
+        if self.phase in ("questions", "trajet"):
+            if noir < 1:
+                c.set_source_surface(self.image(os.path.join(IMAGES, "carte.png")), 0, 0)
+                c.paint_with_alpha(1 - noir)
+            m = lisse(t / TRAJET) if self.phase == "trajet" else 0.0
+            self.poser_p(c, [a + (b - a) * m for a, b in zip(P_CARTE, P_CENTRE)])
+        elif self.phase == "installation":
+            n = int(t * IPS)
+            n = n if n < 144 else 72 + (n - 72) % 72
+            c.set_source_surface(self.image(os.path.join(THEME, f"c{n}.png")), *CADRE_BOULE)
+            c.paint()
+            vu = lisse((t - .6) / .6)
+            self.texte(c, f"{int(self.affiche)} %", 650, 40, True, 1.0, vu)
+            self.texte(c, self.t("installation"), 698, 17, False, .59, vu)
+        elif self.phase == "fin":
+            n = min(int(t * IPS), 54)
+            c.set_source_surface(self.image(os.path.join(IMAGES, f"r{n}.png")), *CADRE_BOUTON)
+            c.paint()
+            self.texte(c, "100 %", 650, 40, True, 1.0, 1 - lisse(t / .5))
+            vu = lisse((t - 1.35) / .7)
+            self.texte(c, self.t("redemarrer"), 646, 21, True, 0.0, lisse((t - 1.5) / .3))
+            self.texte(c, self.t("installe"), 718, 22, True, 1.0, vu)
+            self.texte(c, self.t("retirer"), 752, 16, False, .59, vu)
+        else:
+            self.poser_p(c, (582, 130, 698, 274))
+            self.texte(c, self.t("echec"), 360, 34, True, 1.0)
+            self.texte(c, self.erreur[:90], 420, 16, False, .75)
+            self.texte(c, self.t("journal"), 450, 15, False, .5)
+            pilule(c, BOUTON)
+            c.set_source_rgb(*TURQUOISE)
+            c.fill()
+            self.texte(c, self.t("eteindre"), 646, 21, True, 0.0)
+        return True
+
+    # ---------- les clics ----------
+    def bouton_dessine(self, x, y):
+        pret = self.phase == "echec" or (self.phase == "fin" and GLib.get_monotonic_time() / 1e6 - self.depart > 1.8)
+        if not pret:
+            return False
+        k, dx, dy = self.repere()
+        x, y = (x - dx) / k, (y - dy) / k
+        return BOUTON[0] <= x <= BOUTON[2] and BOUTON[1] <= y <= BOUTON[3]
+
+    def survol(self, _z, e):
+        fenetre = self.toile.get_window()
+        if fenetre:
+            nom = "pointer" if self.bouton_dessine(e.x, e.y) else "default"
+            fenetre.set_cursor(Gdk.Cursor.new_from_name(self.get_display(), nom))
+
+    def clic(self, _z, e):
+        if e.button == 1 and self.bouton_dessine(e.x, e.y):
+            self.quitter_machine()
+
+    def quitter_machine(self):
+        subprocess.Popen(["systemctl", "reboot" if self.phase == "fin" else "poweroff"])
+
+    def touche(self, _f, e):
+        if e.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and self.phase in ("fin", "echec"):
+            self.quitter_machine()
+            return True
+        return False
+
+
+def bords(surface):
+    """Le rectangle occupé par le dessin dans une image transparente."""
+    l, h, pas = surface.get_width(), surface.get_height(), surface.get_stride()
+    donnees = bytes(surface.get_data())
+    lignes = [y for y in range(h) if max(donnees[y * pas + 3:y * pas + l * 4:4]) > 128]
+    colonnes = [x for x in range(l) if max(donnees[x * 4 + 3:h * pas:pas]) > 128]
+    return colonnes[0], lignes[0], colonnes[-1] + 1, lignes[-1] + 1
+
+
+def pilule(c, boite):
+    x1, y1, x2, y2 = boite
+    r = (y2 - y1) / 2
+    c.new_sub_path()
+    c.arc(x2 - r, y1 + r, r, -1.5708, 1.5708)
+    c.arc(x1 + r, y1 + r, r, 1.5708, 4.7124)
+    c.close_path()
+
+
+if __name__ == "__main__":
+    appliquer_clavier(*CLAVIERS[0][0])
+    Installateur().show_all()
+    Gtk.main()
+    sys.exit(0)

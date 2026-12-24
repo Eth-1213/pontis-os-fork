@@ -79,3 +79,12 @@ pour le démarrage sécurisé l'exige).
 « Installation terminée », connexion avec date en français, assistant sans bureau avant lui, prénom déjà rempli,
 date du bureau en français. Restent : icônes manquantes dans le menu (Android, Applications, Assistant, Mises à
 jour) ; dans QEMU l'affichage a une image de retard (redessins ajoutés dans la page Installer et l'assistant).
+
+## Installateur Pontis (remplace les écrans de Calamares)
+
+`pontis-installateur` (écrans 5B1, anglais par défaut, fr/de/it) et `pontis-installateur-moteur`
+(root, disque entier, jamais la clé de démarrage). Pas de partitionnement manuel ni de double démarrage
+sur le même disque. Images : `artwork/installateur/carte.py`, `artwork/demarrage/boutons.py` (b* et r*).
+Tests : `tests/test-installateur.py` (séquence simulée). Une installation réelle en machine virtuelle
+reste obligatoire après chaque changement du moteur.
+
