@@ -365,6 +365,8 @@ def interface():
             self.vider(self.boite_son)
             if erreur or not (audio["sorties"] or audio["entrees"]):
                 self.boite_son.pack_start(Gtk.Label(label=erreur or "Aucun périphérique audio détecté.", xalign=0), False, False, 0)
+                self.boite_son.show_all()
+                return
             for titre, cle, cible in (("Sortie", "sorties", "@DEFAULT_AUDIO_SINK@"), ("Entrée (microphone)", "entrees", "@DEFAULT_AUDIO_SOURCE@")):
                 if not audio[cle]:
                     continue

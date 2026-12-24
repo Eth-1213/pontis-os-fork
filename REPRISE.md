@@ -97,3 +97,10 @@ reste obligatoire après chaque changement du moteur.
   `pontis-style` pointe `~/.local/share/icons/Pontis/courant` vers la bonne variante. Liste des couleurs : `lib/pontis/couleurs.py`.
 - Le flou du verre est celui du fond d'écran seulement, pas des fenêtres placées derrière.
 - Reste : traduire l'intérieur des apps (encore en français), refaire Fichiers et le reste des Paramètres dans ce style, vrai Store, nouvelle image.
+
+## Animation des fenêtres (24 décembre)
+
+- `usr/local/src/pontis-fenetres.c` : bibliothèque chargée dans labwc par `pontis-bureau` (LD_PRELOAD), mouvement du prototype V7.
+  Elle suit l'ouverture, la réduction, le retour et la fermeture. Compilée par le hook 0100 avec `pontis-fenetres.sh`.
+- `pontis-shell` écrit la place des icônes dans `$XDG_RUNTIME_DIR/pontis-dock/`. Si labwc plante, `pontis-bureau` le relance sans l'animation.
+- Testé avec labwc 0.8.3 et wlroots 0.18.2 de Debian 13, rendu logiciel (pixman), échelles 1 et 2, valgrind. Pas encore testé avec une carte graphique.

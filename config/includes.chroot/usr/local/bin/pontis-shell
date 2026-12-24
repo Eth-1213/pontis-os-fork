@@ -4,6 +4,7 @@
 pontis-shell        démarre le bureau
 pontis-shell apps   ouvre ou ferme la fenêtre Applications du bureau déjà lancé
 """
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 from traductions_bureau import textes
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+PLACES = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "pontis-dock"
 FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
 EPINGLES = ["pontis-fichiers", "pontis-parametres", "pontis-hub", "pontis-visionneuse",
             "pontis-texte", "pontis-calculatrice", "pontis-terminal"]
@@ -155,6 +157,7 @@ def interface():
         def __init__(self):
             super().__init__(application_id="org.pontis.Bureau", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
             self.verre, self.css = Verre(), Gtk.CssProvider()
+            self.carte_place, self.places, self.libres = None, [], set()
             self.pret = self.actif = self.panneau = self.attente = self.menu = None
             self.clair, self.onglet, self.index, self.vus, self.boutons = False, "toutes", 0, [], []
 
@@ -182,7 +185,8 @@ def interface():
             for signal in ("window-opened", "window-closed", "active-window-changed"):
                 self.ecran.connect(signal, self.fenetres_changees)
             self.bas.connect_after("draw", self.bureau_pret)
-            CONFIG.mkdir(parents=True, exist_ok=True)
+            for dossier in (CONFIG, PLACES):
+                dossier.mkdir(parents=True, exist_ok=True)
             self.veille = Gio.File.new_for_path(str(CONFIG)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
             self.veille.connect("changed", self.reglage_change)
             self.guet = Gio.AppInfoMonitor.get()
@@ -225,7 +229,7 @@ def interface():
             self.css.load_from_data((base + couleurs + onglet + CSS).encode())
             self.encre = "#000000" if self.clair else "#ffffff"
             zone = self.moniteur.get_geometry()
-            self.largeur, self.hauteur = zone.width, zone.height
+            self.largeur, self.hauteur, self.origine = zone.width, zone.height, (zone.x, zone.y)
             self.echelle = self.moniteur.get_scale_factor()
             self.verre.charger(self.largeur, self.hauteur)
             # après un changement de thème, GTK garderait sinon les anciennes icônes
@@ -546,10 +550,12 @@ def interface():
                 point.get_style_context().add_class("ouvert" if ouvert else "ferme")
                 b.add(point)
                 boite.add(self.bouton(b, action, aide))
-            ajouter(self.icone(Gio.ThemedIcon.new("pontis-apps"), taille), txt["applications"], lambda _b: self.basculer_apps(), False)
+            images = {"*": self.icone(Gio.ThemedIcon.new("pontis-apps"), taille)}
+            images.update((c, self.icone(self.infos[c].get_icon(), taille)) for c in epingles + autres)
+            ajouter(images["*"], txt["applications"], lambda _b: self.basculer_apps(), False)
             for c in epingles + autres:
                 fs = groupes.get(c, [])
-                ajouter(self.icone(self.infos[c].get_icon(), taille), self.infos[c].get_display_name(),
+                ajouter(images[c], self.infos[c].get_display_name(),
                         lambda _b, c=c, fs=fs: self.cliquer(c, fs), bool(fs))
             for f in inconnues:
                 # pas par f.get_icon() : elle fait planter le bureau quand la fenêtre vient de s'ouvrir
@@ -557,11 +563,65 @@ def interface():
                 ajouter(self.icone(Gio.ThemedIcon.new_from_names(noms), taille), f.get_name() or "Application", lambda _b, f=f: self.cliquer(None, [f]), True)
             self.bas.add(boite)
             boite.show_all()
+            self.places = [("*", None, images["*"])] + [(c, groupes.get(c, []), images[c]) for c in epingles + autres]
+            self.libres = set(autres)
+            boite.connect("size-allocate", lambda *_: GLib.idle_add(self.noter_places, boite))
             self.bas.resize(1, 1)
             Layer.set_margin(self.bas, Bord.BOTTOM, 12)
             self.bas.show()
             # les fenêtres agrandies s'arrêtent un peu au-dessus du dock
             Layer.set_exclusive_zone(self.bas, boite.get_preferred_height()[1] + 8)
+
+        def noter_places(self, boite):
+            """Donne à l'animation des fenêtres (pontis-fenetres.c) la place et l'image de chaque icône."""
+            if boite.get_parent() is None:
+                return
+            l, h = boite.get_allocated_width(), boite.get_allocated_height()
+            x0, y0 = round((self.largeur - l) / 2), self.hauteur - 12 - h
+            x0, y0 = x0 + self.origine[0], y0 + self.origine[1]
+            lignes = [f"fond {x0} {y0}"]
+            for cle, fenetres, image in self.places:
+                place = image.translate_coordinates(boite, 0, 0)
+                if not place:
+                    return
+                t = image.get_allocated_height()
+                x, y = place[0] + image.get_allocated_width() / 2, place[1] + t / 2
+                fichier = self.portrait(self.infos[cle].get_icon() if fenetres is not None else Gio.ThemedIcon.new("pontis-apps"))
+                noms = {cle} if fenetres is None else {cle, self.infos[cle].get_startup_wm_class() or cle,
+                                                       *(n for f in fenetres for n in f.get_class_ids() or [])}
+                lignes += [f"app {n.replace(' ', '_')} {int(cle not in self.libres)} {x0 + x:g} {y0 + y:g} {t} {fichier}" for n in sorted(noms)]
+            if self.carte_place:
+                lignes.append("carte " + " ".join(map(str, self.carte_place)))
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, l, h)
+            self.verre.dessiner(cairo.Context(surface), l, h, 26, x0 - self.origine[0], y0 - self.origine[1], self.clair)
+            try:
+                surface.write_to_png(str(PLACES / "fond.neuf"))
+                (PLACES / "fond.neuf").replace(PLACES / "fond.png")
+                (PLACES / "liste.neuf").write_text("\n".join(lignes) + "\n")
+                (PLACES / "liste.neuf").replace(PLACES / "liste")
+            except (OSError, cairo.Error) as erreur:
+                print(erreur, file=sys.stderr)
+
+        def portrait(self, icone):
+            """Image de 192 points avec la même marge que nos icônes. Jamais réécrite : l'animation peut être en train de la lire."""
+            cote, nous = 192, isinstance(icone, Gio.ThemedIcon) and any(n.startswith("pontis-") for n in icone.get_names())
+            t = cote if nous else round(cote * .86)
+            info = icone and Gtk.IconTheme.get_default().lookup_by_gicon(icone, t, Gtk.IconLookupFlags.FORCE_SIZE)
+            source = os.path.realpath(info.get_filename()) if info and info.get_filename() else str(icone and icone.to_string())
+            fichier = PLACES / (hashlib.sha1(source.encode()).hexdigest()[:16] + ".png")
+            if fichier.exists():
+                return fichier
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, cote, cote)
+            cr = cairo.Context(surface)
+            try:
+                if info:
+                    Gdk.cairo_set_source_pixbuf(cr, info.load_icon(), (cote - t) / 2, (cote - t) / 2)
+                    cr.paint()
+                surface.write_to_png(str(fichier.with_suffix(".neuf")))
+                fichier.with_suffix(".neuf").replace(fichier)
+            except (GLib.Error, OSError, cairo.Error) as erreur:
+                print(erreur, file=sys.stderr)
+            return fichier
 
         def image_dock(self):
             """Fichier de nos icônes : il change avec la couleur."""
@@ -578,6 +638,13 @@ def interface():
             self.champ.set_text("")
             self.remplir_onglets()
             self.montrer_apps()
+            self.carte.show_all()
+            self.vide.set_visible(not self.vus)
+            l = self.carte.get_preferred_width()[1]
+            h = self.carte.get_preferred_height_for_width(l)[1]
+            self.carte_place = (round((self.largeur - l) / 2) + self.origine[0], self.carte.get_margin_top() + self.origine[1], l,
+                                h - self.carte.get_margin_top(), 30)
+            self.noter_places(self.bas.get_child())
             self.panneau.show_all()
             self.vide.set_visible(not self.vus)
             self.champ.grab_focus()

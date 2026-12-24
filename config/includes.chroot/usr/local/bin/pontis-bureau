@@ -1,0 +1,12 @@
+#!/bin/sh
+# Session Pontis : labwc avec l'animation des fenêtres (usr/local/src/pontis-fenetres.c).
+# Si le bureau plante avec elle, il redémarre aussitôt sans elle, jusqu'à la prochaine session.
+animation=${PONTIS_ANIMATION:-/usr/local/lib/pontis/fenetres.so}
+if [ -r "$animation" ]; then
+    LD_PRELOAD=$animation labwc "$@"
+    code=$?
+    [ "$code" -ge 128 ] || exit "$code"         # fin normale
+    [ "$code" -ne 143 ] && [ "$code" -ne 130 ] || exit "$code"      # arrêt demandé
+    echo "pontis-bureau : arrêt inattendu ($code), reprise sans animation" >&2
+fi
+exec labwc "$@"

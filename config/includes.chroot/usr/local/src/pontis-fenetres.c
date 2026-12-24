@@ -1,0 +1,580 @@
+/* Animation des fenêtres : l'icône quitte le dock et devient la fenêtre, puis la fenêtre y retourne.
+ *
+ * Bibliothèque chargée dans labwc par LD_PRELOAD (voir /usr/local/bin/pontis-bureau) :
+ * elle écoute quelques fonctions de wlroots pour savoir quand une fenêtre se montre ou se cache, en fait
+ * une photo hors écran, et dessine cette photo ligne par ligne, inclinée et arrondie.
+ * Au moindre doute (pas de dock, mémoire, session verrouillée), elle ne fait rien : la fenêtre s'affiche normalement.
+ *
+ * Mouvement : artwork/pulsar/Pulsar-v7.html. Positions : $XDG_RUNTIME_DIR/pontis-dock/liste, écrit par pontis-shell.
+ */
+#define _GNU_SOURCE
+#define WLR_USE_UNSTABLE
+#include <cairo.h>
+#include <dlfcn.h>
+#include <drm_fourcc.h>
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#include <wayland-server-core.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/drm_format_set.h>
+#include <wlr/render/pass.h>
+#include <wlr/render/swapchain.h>
+#include <wlr/render/wlr_renderer.h>
+#include <wlr/render/wlr_texture.h>
+#include <wlr/types/wlr_buffer.h>
+#include <wlr/types/wlr_layer_shell_v1.h>
+#include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_scene.h>
+#include <wlr/types/wlr_session_lock_v1.h>
+#include <wlr/types/wlr_xdg_shell.h>
+#include <wlr/util/transform.h>
+
+#define VRAI(f) ({ static __typeof__(f) *v; if (!v) v = (__typeof__(f) *)dlsym(RTLD_NEXT, #f); v; })
+#define OUVRE_MS 500.
+#define FERME_MS 560.
+#define TUILE (171. / 192.)             /* part de l'image occupée par la tuile d'une icône */
+#define DEG (M_PI / 180.)
+
+struct vue {
+	struct wl_list lien;
+	struct wlr_scene_tree *arbre;       /* toute la fenêtre, barre de titre comprise */
+	struct wlr_surface *surface;
+	struct wlr_xdg_surface *xdg;        /* NULL pour la fenêtre Applications */
+	bool montree, attente;
+	struct anim *anim;
+	struct wl_event_source *differe;
+	struct wl_listener map, unmap, destroy;
+};
+
+struct image { struct wlr_buffer *tampon; struct wlr_texture *texture; int l, h; };
+
+struct anim {
+	struct wl_list lien;
+	struct vue *vue;                    /* NULL dès que la fenêtre part */
+	bool ouvre, epingle;
+	double debut, echelle;
+	struct wlr_output *sortie;
+	struct wlr_box zone;                /* partie de l'écran redessinée */
+	struct wlr_box ext, fen;            /* photo avec son ombre ; fenêtre seule */
+	double ix, iy, it, rayon;           /* centre et taille de l'icône du dock */
+	struct wlr_box fond;
+	struct image photo;
+	struct wlr_texture *icone, *vide;
+	struct wlr_buffer *tampons[3];
+	int suivant;
+	struct wlr_scene_buffer *noeud;
+};
+
+struct ecran { struct wl_list lien; struct wlr_scene_output *so; struct wl_listener frame, destroy; };
+
+static struct wlr_scene *scene;
+static struct wlr_renderer *rendu;
+static struct wlr_allocator *alloc;
+static struct wl_list vues, anims, ecrans;
+static bool verrou, verrou_suivi;
+static struct wl_listener verrouille, deverrouille, verrou_detruit, fin_verrous;
+
+__attribute__((constructor)) static void debut(void) {
+	unsetenv("LD_PRELOAD");             /* les applications lancées ensuite ne la chargent pas */
+	wl_list_init(&vues); wl_list_init(&anims); wl_list_init(&ecrans);
+}
+
+static double maintenant(void) {
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1000. + t.tv_nsec / 1e6;
+}
+static void activer(struct vue *v, bool oui) { VRAI(wlr_scene_node_set_enabled)(&v->arbre->node, oui); }
+static double borne(double u) { return u < 0 ? 0 : u > 1 ? 1 : u; }
+static double doux(double u) { u = borne(u); return u * u * (3 - 2 * u); }
+static double elan(double x) { return 1 - (1 + x) * exp(-x); }
+
+/* ---------- images ---------- */
+static struct wlr_buffer *tampon(struct wlr_output *o, int l, int h) {
+	if (!alloc || !o->swapchain || l < 1 || h < 1 || l > 8192 || h > 8192) return NULL;
+	struct wlr_drm_format f = o->swapchain->format;     /* celui de l'écran, avec la transparence */
+	f.format = DRM_FORMAT_ARGB8888;
+	return wlr_allocator_create_buffer(alloc, l, h, &f);
+}
+
+static struct wlr_texture *lire_png(const char *chemin, const struct wlr_box *partie) {
+	cairo_surface_t *s = cairo_image_surface_create_from_png(chemin);
+	struct wlr_texture *t = NULL;
+	int l = cairo_image_surface_get_width(s), h = cairo_image_surface_get_height(s);
+	if (cairo_surface_status(s) == CAIRO_STATUS_SUCCESS && l > 0 && h > 0) {
+		if (partie) { l = partie->width; h = partie->height; }
+		cairo_surface_t *c = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, l, h);
+		cairo_t *cr = cairo_create(c);
+		cairo_set_source_surface(cr, s, partie ? -partie->x : 0, partie ? -partie->y : 0);
+		cairo_paint(cr);
+		cairo_destroy(cr);
+		cairo_surface_flush(c);
+		if (cairo_surface_status(c) == CAIRO_STATUS_SUCCESS)
+			t = wlr_texture_from_pixels(rendu, DRM_FORMAT_ARGB8888, cairo_image_surface_get_stride(c), l, h,
+			                            cairo_image_surface_get_data(c));
+		cairo_surface_destroy(c);
+	}
+	cairo_surface_destroy(s);
+	return t;
+}
+
+/* ---------- photo de la fenêtre ---------- */
+typedef void (*visite)(struct wlr_scene_node *n, int x, int y, void *d);
+static void parcourir(struct wlr_scene_node *n, int x, int y, visite f, void *d) {
+	if (n->type != WLR_SCENE_NODE_TREE) { f(n, x, y, d); return; }
+	struct wlr_scene_tree *arbre = wl_container_of(n, arbre, node);
+	struct wlr_scene_node *e;
+	wl_list_for_each(e, &arbre->children, link)
+		if (e->enabled) parcourir(e, x + e->x, y + e->y, f, d);
+}
+
+static bool taille(struct wlr_scene_node *n, int *l, int *h) {
+	if (n->type == WLR_SCENE_NODE_RECT) {
+		struct wlr_scene_rect *r = wl_container_of(n, r, node);
+		*l = r->width; *h = r->height;
+		return r->color[3] > 0 && *l > 0 && *h > 0;
+	}
+	struct wlr_scene_buffer *b = wlr_scene_buffer_from_node(n);
+	struct wlr_scene_surface *s = wlr_scene_surface_try_from_buffer(b);
+	*l = b->dst_width ? b->dst_width : s ? s->surface->current.width : b->buffer ? b->buffer->width : 0;
+	*h = b->dst_height ? b->dst_height : s ? s->surface->current.height : b->buffer ? b->buffer->height : 0;
+	return *l > 0 && *h > 0;
+}
+
+struct mesure { struct vue *v; struct wlr_box ext, fen; };
+static void unir(struct wlr_box *a, int x, int y, int l, int h) {
+	if (a->width <= 0) { *a = (struct wlr_box){x, y, l, h}; return; }
+	int d = fmax(a->x + a->width, x + l), b = fmax(a->y + a->height, y + h);
+	a->x = fmin(a->x, x); a->y = fmin(a->y, y); a->width = d - a->x; a->height = b - a->y;
+}
+static void mesurer(struct wlr_scene_node *n, int x, int y, void *d) {
+	struct mesure *m = d;
+	int l, h;
+	if (!taille(n, &l, &h)) return;
+	unir(&m->ext, x, y, l, h);
+	bool client = n->type == WLR_SCENE_NODE_BUFFER && wlr_scene_surface_try_from_buffer(wlr_scene_buffer_from_node(n));
+	if (!client) unir(&m->fen, x, y, l, h);         /* barre de titre dessinée par labwc */
+}
+
+struct tirage { struct wlr_render_pass *p; double e; struct wlr_box ext; struct wlr_texture *aliberer[64]; int n; };
+static struct wlr_box a_l_echelle(struct tirage *t, int x, int y, int l, int h) {
+	int x0 = lround((x - t->ext.x) * t->e), y0 = lround((y - t->ext.y) * t->e);
+	return (struct wlr_box){x0, y0, lround((x + l - t->ext.x) * t->e) - x0, lround((y + h - t->ext.y) * t->e) - y0};
+}
+static void tirer(struct wlr_scene_node *n, int x, int y, void *d) {
+	struct tirage *t = d;
+	int l, h;
+	if (!taille(n, &l, &h)) return;
+	struct wlr_box ou = a_l_echelle(t, x, y, l, h);
+	if (n->type == WLR_SCENE_NODE_RECT) {
+		struct wlr_scene_rect *r = wl_container_of(n, r, node);
+		wlr_render_pass_add_rect(t->p, &(struct wlr_render_rect_options){.box = ou,
+			.color = {r->color[0], r->color[1], r->color[2], r->color[3]}});
+		return;
+	}
+	struct wlr_scene_buffer *b = wlr_scene_buffer_from_node(n);
+	struct wlr_scene_surface *s = wlr_scene_surface_try_from_buffer(b);
+	struct wlr_texture *tex = s ? wlr_surface_get_texture(s->surface) : NULL;
+	if (!tex && b->buffer && t->n < 64) {
+		struct wlr_client_buffer *c = wlr_client_buffer_get(b->buffer);
+		tex = c ? c->texture : (t->aliberer[t->n++] = wlr_texture_from_buffer(rendu, b->buffer));
+		if (!tex && !c) t->n--;
+	}
+	if (tex) wlr_render_pass_add_texture(t->p, &(struct wlr_render_texture_options){.texture = tex,
+		.src_box = b->src_box, .dst_box = ou, .alpha = &b->opacity,
+		.transform = wlr_output_transform_invert(b->transform)});
+}
+
+static bool photographier(struct anim *a) {
+	struct image *i = &a->photo;
+	if (!i->tampon) {
+		i->l = ceil(a->ext.width * a->echelle); i->h = ceil(a->ext.height * a->echelle);
+		if (!(i->tampon = tampon(a->sortie, i->l, i->h))) return false;
+	}
+	if (i->texture) { wlr_texture_destroy(i->texture); i->texture = NULL; }     /* relue après chaque nouveau dessin */
+	struct tirage t = {.e = a->echelle, .ext = a->ext};
+	if (!(t.p = wlr_renderer_begin_buffer_pass(rendu, i->tampon, NULL))) return false;
+	wlr_render_pass_add_rect(t.p, &(struct wlr_render_rect_options){.box = {0, 0, i->l, i->h}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+	int x, y;
+	wlr_scene_node_coords(&a->vue->arbre->node, &x, &y);
+	parcourir(&a->vue->arbre->node, x, y, tirer, &t);
+	bool ok = wlr_render_pass_submit(t.p);
+	while (t.n) wlr_texture_destroy(t.aliberer[--t.n]);
+	if (ok) i->texture = wlr_texture_from_buffer(rendu, i->tampon);
+	return ok && i->texture;
+}
+
+/* ---------- dessin incliné, ligne par ligne ---------- */
+struct pose { double x, y, s, sy, biais, bascule; };         /* centre à l'écran, échelles, angles */
+struct decoupe { double cote, rayon; bool coins; };           /* bord retiré à gauche et à droite, arrondi */
+
+/* rect : la partie dessinée, autour du centre de la fenêtre ; image : la surface couverte par la texture. */
+static void plaquer(struct anim *a, struct wlr_render_pass *p, struct wlr_texture *t, const double rect[4],
+                    const double img[4], struct pose q, struct decoupe d, double opacite) {
+	if (!t || opacite <= .003) return;
+	const double P = 1280, e = a->echelle, co = cos(q.bascule), si = sin(q.bascule), ta = tan(q.biais);
+	const double cx = (q.x - a->zone.x) * e, cy = (q.y - a->zone.y) * e, sx = q.s * e, sy = q.sy * e;
+	const double haut = rect[1], bas = rect[1] + rect[3], gauche = rect[0] + d.cote, droite = rect[0] + rect[2] - d.cote;
+#define PROJ(v) (cy + sy * (v) * co / (1 - (v) * si / P))
+#define INV(j) ({ double y_ = ((j) - cy) / sy; y_ / (co + y_ * si / P); })
+	const int fin = fmin(lround(PROJ(bas)), a->zone.height * e);
+	const double r = fmin(d.rayon, fmin((droite - gauche) / 2, rect[3] / 2));
+	const float alpha = borne(opacite);
+	const double kx = t->width / img[2], ky = t->height / img[3];
+	for (int j = fmax(0, lround(PROJ(haut))); j < fin;) {
+		double v = INV(j + .5), bord = fmin(v - haut, bas - v), creux = 0;
+		if (d.coins && bord < r) { double k = r - fmax(0, bord); creux = r - sqrt(fmax(0, r * r - k * k)); }
+		int n = d.coins && bord < r + 3 / sy ? 1 : 2;           /* lignes fines dans les arrondis */
+		if (j + n > fin) n = fin - j;
+		v = INV(j + n * .5);
+		const double f = 1 / (1 - v * si / P), dec = ta * v * co;
+		const int x0 = fmax(0, lround(cx + sx * f * (gauche + creux + dec)));
+		const int x1 = fmin(a->zone.width * e, lround(cx + sx * f * (droite - creux + dec)));
+		if (x1 > x0) {
+			double u0 = ((x0 - cx) / (sx * f) - dec - img[0]) * kx, u1 = ((x1 - cx) / (sx * f) - dec - img[0]) * kx;
+			double v0 = (INV(j) - img[1]) * ky, v1 = (INV(j + n) - img[1]) * ky;
+			u0 = fmin(fmax(u0, 0), t->width - 1); u1 = fmin(fmax(u1, u0 + .5), t->width);
+			v0 = fmin(fmax(v0, 0), t->height - 1); v1 = fmin(fmax(v1, v0 + .5), t->height);
+			wlr_render_pass_add_texture(p, &(struct wlr_render_texture_options){.texture = t, .alpha = &alpha,
+				.src_box = {u0, v0, u1 - u0, v1 - v0}, .dst_box = {x0, j, x1 - x0, n}});
+		}
+		j += n;
+	}
+#undef PROJ
+#undef INV
+}
+
+static const double TAILLES[][3] = {{0, 4, 4}, {100, 2.5, 2.65}, {135, 1.55, 1.86}, {165, 1.15, 1.4}, {200, .86, 1.01},
+	{235, .71, .78}, {260, .70, .73}, {290, .74, .76}, {340, .84, .85}, {400, .94, .94}, {470, .99, .99}, {560, 1, 1}};
+
+static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
+	const double l = a->fen.width, h = a->fen.height, mx = a->fen.x + l / 2, my = a->fen.y + h / 2;
+	const double dx = a->ix - mx, dy = a->iy - my, tuile = a->it * TUILE, start = tuile / h;
+	const double pente = fmax(-600, fmin(600, dx));
+	const double rect[4] = {-l / 2, -h / 2, l, h};
+	const double image[4] = {a->ext.x - mx, a->ext.y - my, a->ext.width, a->ext.height};
+	struct pose q;
+	struct decoupe d = {.coins = true};
+	double ombre, corps = 1, vide;
+	if (a->ouvre) {
+		const double va = elan(7.7 * t) / elan(7.7), croit = elan(9 * fmax(0, t - .115)) / elan(9 * .885);
+		const double k = .14 * va + .86 * croit, plie = 4 * k * (1 - k), s = start + (1 - start) * k;
+		q = (struct pose){mx + dx * (1 - va), my + dy * (1 - va) * (1 - .28 * va), s, s,
+			pente * .012 * plie * DEG, -18 * borne(dy / 320) * plie * DEG};
+		d.cote = fmax(0, (l - h) / 2) * pow(1 - croit, 5);
+		d.rayon = (tuile * .30 * (1 - k) + a->rayon * k + 13 * plie) / s;
+		ombre = doux((t - .5) / .5);
+		vide = 1 - doux((t - .26) / .49);
+	} else {
+		const double c = fmin(1, t * FERME_MS / 360), petit = elan(10 * c) / elan(10);
+		const double va = elan(5.75 * t * FERME_MS / 360) / elan(5.75 * FERME_MS / 360), plie = 4 * va * (1 - va);
+		const double s = 1 - (1 - start) * petit;
+		q = (struct pose){mx + dx * va, my + dy * va - 52 * plie, s, s, -pente * .012 * plie * DEG, 17 * plie * DEG};
+		d.cote = fmax(0, (l - h) / 2) * doux((c - .19) / .31);
+		d.rayon = (a->rayon * (1 - petit) + tuile * .30 * petit + 12 * plie) / s;
+		ombre = 1 - doux(c / .2);
+		corps = 1 - doux((c - .30) / .075);
+		vide = doux(t / .12);
+	}
+	if (a->vide && a->epingle) {
+		const float o = vide;
+		wlr_render_pass_add_texture(p, &(struct wlr_render_texture_options){.texture = a->vide, .alpha = &o,
+			.dst_box = {lround((a->fond.x - a->zone.x) * a->echelle), lround((a->fond.y - a->zone.y) * a->echelle),
+			            lround(a->fond.width * a->echelle), lround(a->fond.height * a->echelle)}});
+	}
+	plaquer(a, p, a->photo.texture, image, image, q, (struct decoupe){0}, ombre * corps);
+	plaquer(a, p, a->photo.texture, rect, image, q, d, corps);
+	if (a->ouvre) {
+		const double c = h / TUILE, carre[4] = {-c / 2, -c / 2, c, c};
+		plaquer(a, p, a->icone, carre, carre, q, (struct decoupe){0}, 1 - doux((t - .135) / .145));
+	} else {
+		const double ms = t * FERME_MS, c = a->it, carre[4] = {-c / 2, -c / 2, c, c};
+		int i = 1;
+		while (i < 11 && TAILLES[i][0] < ms) i++;
+		const double *A = TAILLES[i - 1], *B = TAILLES[i], m = borne((ms - A[0]) / (B[0] - A[0]));
+		q.s = A[1] + (B[1] - A[1]) * m; q.sy = A[2] + (B[2] - A[2]) * m;
+		q.bascule = 0; q.biais *= .75;
+		plaquer(a, p, a->icone, carre, carre, q, (struct decoupe){0},
+			doux((fmin(1, ms / 360) - .25) / .112) * (a->epingle ? 1 : 1 - doux((t - .7) / .3)));
+	}
+}
+
+/* ---------- vie d'une animation ---------- */
+static void finir(struct anim *a) {
+	struct vue *v = a->vue;
+	if (v) { v->anim = NULL; if (a->ouvre && v->montree) activer(v, true); }
+	if (a->noeud) wlr_scene_node_destroy(&a->noeud->node);
+	if (a->photo.texture) wlr_texture_destroy(a->photo.texture);
+	if (a->icone) wlr_texture_destroy(a->icone);
+	if (a->vide) wlr_texture_destroy(a->vide);
+	if (a->photo.tampon) wlr_buffer_drop(a->photo.tampon);
+	for (int i = 0; i < 3; i++) if (a->tampons[i]) wlr_buffer_drop(a->tampons[i]);
+	wl_list_remove(&a->lien);
+	free(a);
+}
+static void tout_finir(void) {
+	struct anim *a, *b;
+	wl_list_for_each_safe(a, b, &anims, lien) finir(a);
+}
+
+static bool image(struct anim *a) {
+	const double t = borne((maintenant() - a->debut) / (a->ouvre ? OUVRE_MS : FERME_MS));
+	if (a->ouvre && a->vue) {               /* l'application continue de se dessiner pendant qu'elle grandit */
+		struct timespec n;
+		clock_gettime(CLOCK_MONOTONIC, &n);
+		wlr_surface_send_frame_done(a->vue->surface, &n);
+		if (!photographier(a)) return false;
+	}
+	const int l = ceil(a->zone.width * a->echelle), h = ceil(a->zone.height * a->echelle);
+	struct wlr_buffer **b = NULL;
+	for (int i = 0; i < 3 && !b; i++) {     /* un tampon que l'écran n'utilise plus */
+		struct wlr_buffer **c = &a->tampons[(a->suivant + i) % 3];
+		if (!*c || !(*c)->n_locks) { b = c; a->suivant = (a->suivant + i + 1) % 3; }
+	}
+	if (!b) return true;
+	if (!*b && !(*b = tampon(a->sortie, l, h))) return false;
+	struct wlr_render_pass *p = wlr_renderer_begin_buffer_pass(rendu, *b, NULL);
+	if (!p) return false;
+	wlr_render_pass_add_rect(p, &(struct wlr_render_rect_options){.box = {0, 0, l, h}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+	composer(a, p, t);
+	if (!wlr_render_pass_submit(p)) return false;
+	wlr_scene_buffer_set_buffer(a->noeud, *b);
+	wlr_output_schedule_frame(a->sortie);
+	return true;
+}
+
+static bool sans_souris(struct wlr_scene_buffer *b, double *x, double *y) { return false; }
+
+/* Place de l'application dans le dock ; à défaut, celle du bouton Applications. */
+static bool trouver(struct vue *v, struct anim *a) {
+	char dossier[256], ligne[1200], chemin[1024], cle[256], fichier[1024] = "";
+	const char *base = getenv("XDG_RUNTIME_DIR"), *id = v->xdg && v->xdg->toplevel ? v->xdg->toplevel->app_id : NULL;
+	if (!base || snprintf(dossier, sizeof dossier, "%s/pontis-dock", base) >= (int)sizeof dossier) return false;
+	snprintf(chemin, sizeof chemin, "%s/liste", dossier);
+	FILE *f = fopen(chemin, "re");
+	if (!f) return false;
+	double x, y, t, l, h;
+	int fixe, fx = 0, fy = 0;
+	bool exact = false;
+	a->rayon = 12;
+	while (fgets(ligne, sizeof ligne, f)) {
+		if (sscanf(ligne, "fond %d %d", &fx, &fy) == 2) continue;
+		if (!v->xdg && sscanf(ligne, "carte %lf %lf %lf %lf %lf", &x, &y, &l, &h, &t) == 5) {
+			a->fen = (struct wlr_box){x, y, l, h};
+			a->rayon = t;
+			continue;
+		}
+		if (sscanf(ligne, "app %255s %d %lf %lf %lf %1023[^\n]", cle, &fixe, &x, &y, &t, chemin) != 6) continue;
+		bool ici = id && !strcasecmp(cle, id);
+		if (exact || (!ici && strcmp(cle, "*"))) continue;
+		exact = ici;
+		a->ix = x; a->iy = y; a->it = t; a->epingle = fixe;
+		strcpy(fichier, chemin);
+	}
+	fclose(f);
+	if (!fichier[0] || a->it < 8 || a->fen.width < 40 || a->fen.height < 40) return false;
+	a->icone = lire_png(fichier, NULL);
+	const int c = a->it + 2;
+	a->fond = (struct wlr_box){a->ix - c / 2., a->iy - c / 2., c, c};
+	if (a->epingle) {
+		snprintf(chemin, sizeof chemin, "%s/fond.png", dossier);
+		a->vide = lire_png(chemin, &(struct wlr_box){a->fond.x - fx, a->fond.y - fy, c, c});
+	}
+	return a->icone;
+}
+
+static void lancer(struct vue *v, bool ouvre) {
+	if (v->anim) { v->anim->ouvre = false; finir(v->anim); }
+	if (!scene || !rendu || verrou || wl_list_length(&anims) >= 8) return;
+	if (v->xdg && (!v->xdg->toplevel || v->xdg->toplevel->parent)) return;         /* boîte de dialogue */
+	struct mesure m = {.v = v};
+	int x, y;
+	wlr_scene_node_coords(&v->arbre->node, &x, &y);
+	if (v->xdg) {
+		struct wlr_box g;
+		wlr_xdg_surface_get_geometry(v->xdg, &g);
+		m.fen = (struct wlr_box){x, y, g.width, g.height};
+	}
+	parcourir(&v->arbre->node, x, y, mesurer, &m);
+	if (m.ext.width <= 0) return;
+
+	struct anim *a = calloc(1, sizeof *a);
+	if (!a) return;
+	wl_list_insert(&anims, &a->lien);
+	a->vue = v; a->ouvre = ouvre; a->ext = m.ext; a->fen = m.fen;
+	v->anim = a;
+	if (!trouver(v, a)) goto non;
+	const double mx = a->fen.x + a->fen.width / 2., my = a->fen.y + a->fen.height / 2.;
+	struct ecran *e;
+	wl_list_for_each(e, &ecrans, lien) {
+		int l, h;
+		wlr_output_effective_resolution(e->so->output, &l, &h);
+		if (mx >= e->so->x && mx < e->so->x + l && my >= e->so->y && my < e->so->y + h) a->sortie = e->so->output;
+	}
+	if (!a->sortie) goto non;
+	a->echelle = a->sortie->scale;
+	if (!v->xdg) a->ext = (struct wlr_box){a->fen.x - 90, a->fen.y - 70, a->fen.width + 180, a->fen.height + 180};
+	a->zone = a->ext;
+	unir(&a->zone, a->ix - a->it * 2, a->iy - a->it * 2, a->it * 4, a->it * 3);
+	a->zone.x -= 50; a->zone.width += 100; a->zone.y -= 60; a->zone.height += 60;
+	if (!photographier(a)) goto non;
+	if (!(a->noeud = wlr_scene_buffer_create(&scene->tree, NULL))) goto non;
+	a->noeud->point_accepts_input = sans_souris;
+	wlr_scene_node_set_position(&a->noeud->node, a->zone.x, a->zone.y);
+	wlr_scene_buffer_set_dest_size(a->noeud, a->zone.width, a->zone.height);
+	a->debut = maintenant();
+	if (!image(a)) goto non;
+	if (ouvre) activer(v, false);
+	else { a->vue = NULL; v->anim = NULL; }
+	return;
+non:
+	a->ouvre = false;
+	finir(a);
+}
+
+/* ---------- fenêtres ---------- */
+static void ouvrir(void *d) {
+	struct vue *v = d;
+	v->attente = false; v->differe = NULL;
+	if (!v->montree || !v->surface->mapped) return;
+	activer(v, true);
+	lancer(v, true);
+}
+static void montrer(struct vue *v) {        /* on attend que labwc ait fini de placer la fenêtre */
+	if (v->montree) return;
+	v->montree = v->attente = true;
+	struct wl_display *ecran = wl_client_get_display(wl_resource_get_client(v->surface->resource));
+	v->differe = wl_event_loop_add_idle(wl_display_get_event_loop(ecran), ouvrir, v);
+}
+static void cacher(struct vue *v) {
+	if (!v->montree) return;
+	v->montree = false;
+	if (v->attente) { wl_event_source_remove(v->differe); v->attente = false; return; }
+	lancer(v, false);
+}
+
+static struct vue *vue_de(struct wlr_scene_node *n) {
+	struct vue *v;
+	wl_list_for_each(v, &vues, lien) if (&v->arbre->node == n) return v;
+	return NULL;
+}
+static void a_map(struct wl_listener *l, void *d) { struct vue *v = wl_container_of(l, v, map); if (!v->xdg) montrer(v); }
+static void a_unmap(struct wl_listener *l, void *d) { struct vue *v = wl_container_of(l, v, unmap); cacher(v); }
+static void a_destroy(struct wl_listener *l, void *d) {
+	struct vue *v = wl_container_of(l, v, destroy);
+	if (v->attente) wl_event_source_remove(v->differe);
+	v->montree = false;
+	if (v->anim) finir(v->anim);
+	wl_list_remove(&v->map.link); wl_list_remove(&v->unmap.link); wl_list_remove(&v->destroy.link);
+	wl_list_remove(&v->lien);
+	free(v);
+}
+/* Écoute avant wlroots et labwc : à la fermeture, la fenêtre est encore entière. */
+static struct vue *suivre(struct wlr_surface *s, struct wl_signal *fin) {
+	struct vue *v = calloc(1, sizeof *v);
+	if (!v) return NULL;
+	v->surface = s;
+	v->map.notify = a_map; wl_signal_add(&s->events.map, &v->map);
+	v->unmap.notify = a_unmap; wl_signal_add(&s->events.unmap, &v->unmap);
+	v->destroy.notify = a_destroy; wl_signal_add(fin, &v->destroy);
+	wl_list_init(&v->lien);
+	return v;
+}
+
+/* ---------- fonctions de wlroots écoutées ---------- */
+struct wlr_scene *wlr_scene_create(void) {
+	struct wlr_scene *s = VRAI(wlr_scene_create)();
+	if (!scene) scene = s;
+	return s;
+}
+struct wlr_renderer *wlr_renderer_autocreate(struct wlr_backend *b) {
+	tout_finir();
+	return rendu = VRAI(wlr_renderer_autocreate)(b);
+}
+struct wlr_allocator *wlr_allocator_autocreate(struct wlr_backend *b, struct wlr_renderer *r) {
+	tout_finir();
+	return alloc = VRAI(wlr_allocator_autocreate)(b, r);
+}
+
+void wlr_scene_node_set_enabled(struct wlr_scene_node *n, bool oui) {
+	struct vue *v = vue_de(n);
+	if (v && v->surface->mapped) {
+		if (oui) {
+			const bool deja = v->montree;
+			montrer(v);
+			if (deja && v->anim) return;        /* elle reste cachée jusqu'à la fin du mouvement */
+		} else cacher(v);
+	}
+	VRAI(wlr_scene_node_set_enabled)(n, oui);
+}
+
+struct wlr_scene_tree *wlr_scene_xdg_surface_create(struct wlr_scene_tree *parent, struct wlr_xdg_surface *x) {
+	struct vue *v = x->role == WLR_XDG_SURFACE_ROLE_TOPLEVEL ? suivre(x->surface, &x->events.destroy) : NULL;
+	struct wlr_scene_tree *t = VRAI(wlr_scene_xdg_surface_create)(parent, x);
+	if (v) { v->xdg = x; v->arbre = parent; wl_list_insert(&vues, &v->lien); }
+	return t;
+}
+
+struct wlr_scene_layer_surface_v1 *wlr_scene_layer_surface_v1_create(struct wlr_scene_tree *parent, struct wlr_layer_surface_v1 *c) {
+	struct vue *v = c->namespace && !strcmp(c->namespace, "pontis-applications") ? suivre(c->surface, &c->events.destroy) : NULL;
+	struct wlr_scene_layer_surface_v1 *s = VRAI(wlr_scene_layer_surface_v1_create)(parent, c);
+	if (v && s) { v->arbre = s->tree; wl_list_insert(&vues, &v->lien); }
+	else if (v) a_destroy(&v->destroy, NULL);
+	return s;
+}
+
+static void a_frame(struct wl_listener *l, void *d) {
+	struct ecran *e = wl_container_of(l, e, frame);
+	struct anim *a, *b;
+	wl_list_for_each_safe(a, b, &anims, lien) {
+		if (a->sortie != e->so->output || !a->noeud) continue;
+		if (maintenant() - a->debut >= (a->ouvre ? OUVRE_MS : FERME_MS) || !image(a)) finir(a);
+	}
+}
+static void a_fin_ecran(struct wl_listener *l, void *d) {
+	struct ecran *e = wl_container_of(l, e, destroy);
+	tout_finir();
+	wl_list_remove(&e->frame.link); wl_list_remove(&e->destroy.link); wl_list_remove(&e->lien);
+	free(e);
+}
+struct wlr_scene_output *wlr_scene_output_create(struct wlr_scene *s, struct wlr_output *o) {
+	struct wlr_scene_output *so = VRAI(wlr_scene_output_create)(s, o);
+	struct ecran *e = so ? calloc(1, sizeof *e) : NULL;
+	if (e) {
+		e->so = so;
+		e->frame.notify = a_frame; wl_signal_add(&o->events.frame, &e->frame);
+		e->destroy.notify = a_fin_ecran; wl_signal_add(&so->events.destroy, &e->destroy);
+		wl_list_insert(&ecrans, &e->lien);
+	}
+	return so;
+}
+
+/* Écran verrouillé : aucune photo de fenêtre ne doit passer par-dessus. */
+static void a_deverrouille(struct wl_listener *l, void *d) { verrou = false; }
+static void a_verrou_detruit(struct wl_listener *l, void *d) {       /* sans « unlock », l'écran reste verrouillé */
+	verrou_suivi = false;
+	wl_list_remove(&deverrouille.link); wl_list_remove(&verrou_detruit.link);
+}
+static void a_verrouille(struct wl_listener *l, void *d) {
+	struct wlr_session_lock_v1 *s = d;
+	verrou = true;
+	if (verrou_suivi) return;
+	verrou_suivi = true;
+	tout_finir();
+	deverrouille.notify = a_deverrouille; wl_signal_add(&s->events.unlock, &deverrouille);
+	verrou_detruit.notify = a_verrou_detruit; wl_signal_add(&s->events.destroy, &verrou_detruit);
+}
+static void a_fin_verrous(struct wl_listener *l, void *d) { wl_list_remove(&verrouille.link); wl_list_remove(&fin_verrous.link); }
+struct wlr_session_lock_manager_v1 *wlr_session_lock_manager_v1_create(struct wl_display *d) {
+	struct wlr_session_lock_manager_v1 *m = VRAI(wlr_session_lock_manager_v1_create)(d);
+	if (m) {
+		verrouille.notify = a_verrouille; wl_signal_add(&m->events.new_lock, &verrouille);
+		fin_verrous.notify = a_fin_verrous; wl_signal_add(&m->events.destroy, &fin_verrous);
+	}
+	return m;
+}
