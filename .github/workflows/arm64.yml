@@ -1,10 +1,16 @@
 name: Pontis ARM64 for UTM
 on:
   workflow_dispatch:
+    inputs:
+      pc:
+        description: "Build the PC (Intel/AMD) image instead of the UTM one"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   iso:
+    if: ${{ !inputs.pc }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
@@ -46,6 +52,27 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pontis-os-arm64
+          path: out/
+          compression-level: 0
+          if-no-files-found: error
+
+  # L'image pour les PC ordinaires (Intel et AMD), pour une clé USB.
+  pc:
+    if: ${{ inputs.pc }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free up disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+      - name: Build for PC
+        run: |
+          docker run --rm --privileged -v "$PWD:/src" debian:trixie bash /src/build.sh
+          cd out
+          sha256sum -c pontis-os-amd64.iso.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pontis-os-pc
           path: out/
           compression-level: 0
           if-no-files-found: error
