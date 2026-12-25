@@ -20,6 +20,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <unistd.h>
 #include <wayland-server-core.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/drm_format_set.h>
@@ -76,6 +77,7 @@ struct anim {
 	struct image photo;
 	struct image icone;
 	struct wlr_texture *vide;
+	char vol[1040];                     /* témoin « l'icône du bureau est en vol » : pontis-icones ne la dessine pas */
 	struct wlr_buffer *tampons[3];
 	int suivant;
 	struct wlr_scene_buffer *noeud;
@@ -476,7 +478,7 @@ static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
 		q.s = A[1] + (B[1] - A[1]) * m; q.sy = A[2] + (B[2] - A[2]) * m;
 		q.bascule = 0; q.biais *= .75;
 		plaquer(a, p, &a->icone, carre, carre, q, (struct decoupe){0},
-			doux((fmin(1, ms / 360) - .25) / .112) * (a->epingle ? 1 : 1 - doux((t - .7) / .3)));
+			doux((fmin(1, ms / 360) - .25) / .112) * (a->epingle || a->vol[0] ? 1 : 1 - doux((t - .7) / .3)));
 	}
 }
 
@@ -488,6 +490,7 @@ static void finir(struct anim *a) {
 	liberer(&a->photo);
 	liberer(&a->icone);
 	if (a->vide) wlr_texture_destroy(a->vide);
+	if (a->vol[0]) unlink(a->vol);
 	for (int i = 0; i < 3; i++) if (a->tampons[i]) wlr_buffer_drop(a->tampons[i]);
 	wl_list_remove(&a->lien);
 	free(a);
@@ -521,6 +524,8 @@ static bool image(struct anim *a) {
 	struct wlr_render_pass *p = wlr_renderer_begin_buffer_pass(rendu, *b, NULL);
 	if (!p) return false;
 	wlr_render_pass_add_rect(p, &(struct wlr_render_rect_options){.box = {0, 0, l, h}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+	/* comme dans le dock : la place reste vide, puis l'icône y revient pendant que la fenêtre finit de grandir */
+	if (a->ouvre && a->vol[0] && t > .45) { unlink(a->vol); a->vol[0] = 0; }
 	a->dessin = *b;
 	composer(a, p, t);
 	if (!wlr_render_pass_submit(p)) return false;
@@ -586,6 +591,7 @@ static bool trouver(struct vue *v, struct anim *a) {
 	if (portrait[0]) {
 		a->ix = cx; a->iy = cy; a->it = ct; a->epingle = false; a->depuis_clic = true;
 		strcpy(fichier, portrait);
+		if (!strcmp(portrait, v->bureau)) snprintf(a->vol, sizeof a->vol, "%s.vol", portrait);
 	}
 	if (!fichier[0] || a->it < 8 || a->fen.width < 40 || a->fen.height < 40) return false;
 	a->icone.texture = lire_png(fichier, NULL);
@@ -639,6 +645,10 @@ static void lancer(struct vue *v, bool ouvre) {
 	a->noeud->point_accepts_input = sans_souris;
 	wlr_scene_node_set_position(&a->noeud->node, a->zone.x, a->zone.y);
 	wlr_scene_buffer_set_dest_size(a->noeud, a->zone.width, a->zone.height);
+	if (a->vol[0]) {
+		FILE *temoin = fopen(a->vol, "we");
+		if (temoin) fclose(temoin);
+	}
 	a->debut = maintenant();
 	if (a->depuis_clic) {           /* la fenêtre Applications s'efface sous l'app qui grandit */
 		struct vue *w;

@@ -75,6 +75,10 @@ assert note.startswith("clic ") and portrait.exists()
 ecrite = Path(f"{portrait}.place")
 icones.poser({"Zoo": (400, 300)}); attendre(.6)
 assert [float(v) for v in ecrite.read_text().split()][:2] == [place("Zoo")[0] + m.CASE_L / 2, place("Zoo")[1] + 34]
+# Comme dans le dock : l'icône quitte sa place pendant le vol, puis revient
+temoin = Path(f"{portrait}.vol")
+temoin.touch(); attendre(.5); assert icones.en_vol == {str(bureau / "Zoo")}
+temoin.unlink(); attendre(.6); assert not icones.en_vol and not icones.retours
 (bureau / "Zoo").rename(perso / "Zoo"); attendre(.8)
 assert not ecrite.exists()
 print("Icônes du bureau : OK")

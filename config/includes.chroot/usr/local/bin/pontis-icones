@@ -108,6 +108,7 @@ class Icones(Gtk.DrawingArea):
         self.dossier, self.t = Path(dossier), traductions.textes()
         self.elements, self.choix, self.arrivees, self.vignettes = [], set(), {}, {}
         self.ouverts = {}                        # fichiers ouverts d'ici : leur fenêtre revient dans l'icône
+        self.en_vol, self.retours, self.suivi_vols = set(), {}, None
         self.appui = self.cadre = self.vise = self.menu = None
         self.animer = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         self.accent = "#2ec4b6"
@@ -166,12 +167,30 @@ class Icones(Gtk.DrawingArea):
             except OSError as erreur:
                 print(erreur, file=sys.stderr)
 
+    def suivre_vols(self, dossier):
+        """L'animation des fenêtres pose un témoin quand une icône s'envole : on ne la dessine plus."""
+        if not self.suivi_vols:
+            self.suivi_vols = Gio.File.new_for_path(str(dossier)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self.suivi_vols.connect("changed", lambda *_: self.voler())
+
+    def voler(self):
+        en_vol = {chemin for chemin, portrait in self.ouverts.items() if Path(f"{portrait}.vol").exists()}
+        if en_vol == self.en_vol:
+            return
+        for chemin in self.en_vol - en_vol:          # elle revient se poser, en fondu
+            self.retours[chemin] = GLib.get_monotonic_time()
+        if self.retours:
+            GLib.timeout_add(16, self.avancer)
+        self.en_vol = en_vol
+        self.queue_draw()
+
     def avancer(self):
         maintenant = GLib.get_monotonic_time()
         self.arrivees = {c: t for c, t in self.arrivees.items() if maintenant - t < 360000}
         self.glissades = {n: g for n, g in self.glissades.items() if maintenant - g[1] < 360000}
+        self.retours = {c: t for c, t in self.retours.items() if maintenant - t < 160000}
         self.queue_draw()
-        return bool(self.arrivees or self.glissades)
+        return bool(self.arrivees or self.glissades or self.retours)
 
     def positions(self):
         return disposer([p.name for p in self.elements], self.poses,
@@ -261,7 +280,9 @@ class Icones(Gtk.DrawingArea):
             choisi = chemin in self.choix
             debut = self.arrivees.get(chemin)
             a = 1 if debut is None else min(1, (maintenant - debut) / 360000)
-            if choisi or chemin == self.vise:
+            partie = chemin in self.en_vol
+            presente = min(1, (maintenant - self.retours[chemin]) / 160000) if chemin in self.retours else 1
+            if (choisi or chemin == self.vise) and not partie:
                 dessin.rectangle(cr, cx - 39, y, 78, 68, 12)
                 cr.set_source_rgba(0, 0, 0, .34)
                 cr.fill_preserve()
@@ -272,11 +293,12 @@ class Icones(Gtk.DrawingArea):
             ex = image.get_device_scale()[0]
             l, h = image.get_width() / ex, image.get_height() / ex
             taille = min(1, 64 / l, 60 / h) * (.6 + .4 * ressort(a)) * (1.08 if chemin == self.vise else 1)
-            if photo:
-                dessin.rectangle(cr, cx - l * taille / 2 - 2, y + 34 - h * taille / 2 - 2, l * taille + 4, h * taille + 4, 8)
-                cr.set_source_rgba(1, 1, 1, a)
-                cr.fill()
-            dessin.peindre(cr, image, cx, y + 34, taille, a, 0, .8)
+            if not partie:
+                if photo:
+                    dessin.rectangle(cr, cx - l * taille / 2 - 2, y + 34 - h * taille / 2 - 2, l * taille + 4, h * taille + 4, 8)
+                    cr.set_source_rgba(1, 1, 1, a * presente)
+                    cr.fill()
+                dessin.peindre(cr, image, cx, y + 34, taille, a * presente, 0, .8)
             self.nom(cr, p.name, cx, y + 74, choisi, a)
         if self.cadre:
             x0, y0, x1, y1 = self.cadre
@@ -440,6 +462,7 @@ class Icones(Gtk.DrawingArea):
         dessin.peindre(cairo.Context(portrait), image, 96, 96, min(192 * ex / image.get_width(), 192 * ex / image.get_height()))
         try:
             dossier.mkdir(exist_ok=True)
+            self.suivre_vols(dossier)
             image_notee = dossier / f"bureau-{hashlib.sha1(os.fsencode(p)).hexdigest()[:16]}.png"
             portrait.write_to_png(str(image_notee))
             self.ouverts[str(p)] = image_notee
