@@ -147,11 +147,13 @@ def interface():
         couche = Layer.is_supported()
     except (ValueError, ImportError):
         Layer, couche = None, False
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+    import verre
 
     STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;\n"
     CSS = """
     #notifications { background: transparent; }
-    #notifications .carte { background: @panel; border: 1px solid alpha(@ink,.24); border-radius: 18px; padding: 12px; }
+    #notifications .carte { background: transparent; border: 1px solid transparent; border-radius: 18px; padding: 12px; }
     #notifications .critique { border-color: #ff6b81; }
     #notifications label { color: @ink; } #notifications .corps { color: alpha(@ink,.8); }
     #notifications button { background: alpha(@ink,.08); color: @ink; border: none; box-shadow: none; border-radius: 10px; padding: 3px 10px; }
@@ -250,8 +252,17 @@ def interface():
                 if moniteur:
                     g = moniteur.get_geometry(); self.fenetre.move(g.x + g.width - 400, g.y + 8)
 
+        def plaque(self, w, cr):
+            """Le verre sous la carte : le fond d'écran flouté, à sa place (en haut à droite, sous la barre)."""
+            largeur, _h = verre.ecran()
+            x, y = w.translate_coordinates(self.fenetre, 0, 0)
+            verre.plaque(cr, verre.fond_ecran(), largeur - self.fenetre.get_allocated_width() - 8 + x, 68 + y,
+                         w.get_allocated_width(), w.get_allocated_height(), 18)
+            return False
+
         def carte(self, n):
             boite = Gtk.Box(spacing=10); boite.get_style_context().add_class("carte")
+            boite.connect("draw", self.plaque)
             if n.urgence == 2:
                 boite.get_style_context().add_class("critique")
             choix = icone_utilisable(n.icone)

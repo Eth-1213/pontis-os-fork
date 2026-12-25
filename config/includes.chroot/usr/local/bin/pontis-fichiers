@@ -20,6 +20,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+import verre
 from apps import CACHEES
 import fichiers_dessin as dessin
 import traductions_fichiers as traductions
@@ -1220,8 +1221,15 @@ class Fichiers(Gtk.ApplicationWindow):
             cr.translate(l, h)
             cr.scale(etat["taille"], etat["taille"])
             cr.translate(-l, -h)
+        flou = verre.contenu_flou(self)                 # ce qu'il y a sous la carte, avant de l'ajouter
+
+        def plaque(w, cr):
+            x, y = w.translate_coordinates(self, 0, 0)
+            verre.plaque(cr, flou, x, y, w.get_allocated_width(), w.get_allocated_height(), 26)
+            return False
         voile.connect("draw", peindre_voile)
         fond.connect("draw", agrandir)
+        fond.connect("draw", plaque)
 
         def animer(duree, pas, fin=None):
             debut = GLib.get_monotonic_time()
@@ -1300,9 +1308,6 @@ class Fichiers(Gtk.ApplicationWindow):
         def construire(liste):
             menu = Gtk.Menu()
             menu.get_style_context().add_class("menu-fichiers")
-            visuel = menu.get_toplevel().get_screen().get_rgba_visual()
-            if visuel:
-                menu.get_toplevel().set_visual(visuel)
             for entree in liste:
                 if entree is None:
                     menu.append(Gtk.SeparatorMenuItem())
@@ -1329,6 +1334,7 @@ class Fichiers(Gtk.ApplicationWindow):
                 else:
                     item.connect("activate", lambda _i, a=action: a())
                 menu.append(item)
+            verre.habiller_menu(menu, self)
             return menu
         self.menu = construire(entrees)
         self.menu.attach_to_widget(self, None)
@@ -1885,14 +1891,8 @@ CSS = """
 #fichiers .puces button.on { background-color: @accent; }
 #fichiers .puces button.on label { color: #06201d; }
 .menu-fichiers, .menu-fichiers decoration { background: transparent; border: none; box-shadow: none; }
-menu.menu-fichiers { background-color: @panel; color: @ink; border: 1px solid alpha(@ink,.16); border-radius: 13px;
-                     padding: 6px; }
+menu.menu-fichiers { padding: 6px; }
 menu.menu-fichiers menuitem { border-radius: 8px; padding: 5px 10px; min-height: 22px; }
-menu.menu-fichiers menuitem label, menu.menu-fichiers menuitem arrow { color: @ink; }
-menu.menu-fichiers menuitem:hover { background-color: @accent; }
-menu.menu-fichiers menuitem:hover label { color: #06201d; }
-menu.menu-fichiers menuitem:disabled label { opacity: .35; }
-menu.menu-fichiers separator { background: alpha(@ink,.12); margin: 4px 8px; min-height: 1px; }
 .dialogue-fichiers, .dialogue-fichiers box { background-color: @panel; color: @ink; }
 .dialogue-fichiers label { color: @ink; }
 .dialogue-fichiers label.pale { opacity: .55; }
@@ -1904,7 +1904,7 @@ menu.menu-fichiers separator { background: alpha(@ink,.12); margin: 4px 8px; min
 #fichiers .vider button { padding: 0 14px; min-height: 32px; border-radius: 16px; }
 #fichiers .vider button label { font-weight: 600; font-size: 13px; }
 #fichiers .voile box { background: transparent; }
-#fichiers .voile box.carte { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 26px;
+#fichiers .voile box.carte { background-color: transparent; border: 1px solid transparent; border-radius: 26px;
                              box-shadow: 0 24px 60px rgba(0,0,0,.6); }
 #fichiers .voile label { color: @ink; }
 #fichiers .voile label.question { font-size: 16px; font-weight: 700; margin-top: 6px; }

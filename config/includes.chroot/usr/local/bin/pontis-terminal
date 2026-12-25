@@ -10,6 +10,9 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Vte", "2.91")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import verre  # noqa: E402
+
 CONFIG = Path(GLib.get_user_config_dir()) / "pontis"
 STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;\n"
 CSS = """
@@ -110,7 +113,9 @@ class Terminal(Gtk.ApplicationWindow):
             e = Gtk.MenuItem(label=titre); e.set_sensitive(actif)
             e.connect("activate", lambda _e, a=action: a(Vte.Format.TEXT) if a == vte.copy_clipboard_format else a())
             menu.append(e)
-        menu.show_all(); menu.popup_at_pointer(evenement)
+        menu.show_all(); menu.attach_to_widget(vte)
+        verre.habiller_menu(menu, vte.get_toplevel())
+        menu.popup_at_pointer(evenement)
         return True
 
     def touche(self, _w, e):

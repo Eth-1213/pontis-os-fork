@@ -1,0 +1,173 @@
+"""Le verre du clic droit, partout pareil : un flou sous un voile, comme les chiffres de l'heure à la connexion.
+
+Hors des applications (barre, dock, notifications…), c'est le fond d'écran qui est flouté. Dans une application
+(menus, cartes), c'est son propre contenu : elle se redessine à part, sans capture de l'écran. GPL-3.0."""
+import os
+import re
+from pathlib import Path
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+
+from fonds import du_theme  # noqa: E402
+
+PAS = 8                                  # la photo floutée est calculée huit fois plus petite
+VOILES = ((0, .30), (1, .66))            # thème clair
+VOILES_SOMBRES = ((0, .30), (.09, .66))  # thème sombre : le même flou, sous un voile foncé
+DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
+_photos, _menus = {}, Gtk.CssProvider()
+
+
+def _config():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+
+
+def sombre():
+    return not (_config() / "light").exists()
+
+
+def accent():
+    try:
+        trouve = re.search(r"@define-color\s+accent\s+(#[0-9a-fA-F]{6})", (_config() / "pulsar.css").read_text())
+    except OSError:
+        trouve = None
+    return trouve.group(1) if trouve else "#2ec4b6"
+
+
+def fond_actuel():
+    try:
+        choix = (_config() / "fond").read_text().strip()
+    except OSError:
+        choix = ""
+    return du_theme(choix if choix and os.path.isfile(choix) else DEFAUT)
+
+
+def photo_floue(chemin, largeur, hauteur):
+    """Le fond d'écran cadré comme à l'écran, très flouté. Gardé en mémoire : le calcul prend un moment."""
+    l, h = max(1, largeur // PAS), max(1, hauteur // PAS)
+    cle = (str(chemin), l, h)
+    if cle in _photos:
+        return _photos[cle]
+    try:
+        p = GdkPixbuf.Pixbuf.new_from_file(str(chemin))
+    except GLib.Error:
+        return None
+    e = max(l / p.get_width(), h / p.get_height())
+    tl, th = max(l, round(p.get_width() * e)), max(h, round(p.get_height() * e))
+    p = p.scale_simple(tl, th, GdkPixbuf.InterpType.BILINEAR).new_subpixbuf((tl - l) // 2, (th - h) // 2, l, h)
+    octets, rang, canaux = p.get_pixels(), p.get_rowstride(), p.get_n_channels()
+    plans = [[[octets[y * rang + x * canaux + c] for x in range(l)] for y in range(h)] for c in range(3)]
+
+    def moyenne(ligne):                  # chaque point avec ses deux voisins
+        g = [ligne[0]] + ligne[:-1]
+        d = ligne[1:] + [ligne[-1]]
+        return [(a + b + c) / 3 for a, b, c in zip(g, ligne, d)]
+    for i, plan in enumerate(plans):
+        for _ in range(4):
+            plan = [moyenne(ligne) for ligne in plan]
+            plan = [list(ligne) for ligne in zip(*[moyenne(list(colonne)) for colonne in zip(*plan)])]
+        plans[i] = plan
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, l, h)
+    cible, pas = surface.get_data(), surface.get_stride()
+    for y in range(h):
+        for x in range(l):
+            r, v, b = (int(plan[y][x]) for plan in plans)
+            cible[y * pas + x * 4:y * pas + x * 4 + 4] = bytes((b, v, r, 255))
+    surface.mark_dirty()
+    if len(_photos) > 4:
+        _photos.clear()
+    _photos[cle] = surface
+    return surface
+
+
+def ecran():
+    affichage = Gdk.Display.get_default()
+    g = (affichage.get_primary_monitor() or affichage.get_monitor(0)).get_geometry()
+    return g.width, g.height
+
+
+def fond_ecran():
+    """Le fond d'écran flouté, à la taille de l'écran."""
+    return photo_floue(fond_actuel(), *ecran())
+
+
+def contenu_flou(widget):
+    """Ce que l'application affiche, redessiné à part puis flouté."""
+    l, h = max(PAS * 2, widget.get_allocated_width()), max(PAS * 2, widget.get_allocated_height())
+    image = cairo.ImageSurface(cairo.FORMAT_ARGB32, l, h)
+    widget.draw(cairo.Context(image))
+    p = Gdk.pixbuf_get_from_surface(image, 0, 0, l, h)
+    lisse = GdkPixbuf.InterpType.BILINEAR
+    pl, ph = l // PAS, h // PAS
+    p = p.scale_simple(pl, ph, lisse)
+    p = p.scale_simple(max(1, pl // 2), max(1, ph // 2), lisse).scale_simple(pl, ph, lisse)
+    return Gdk.cairo_surface_create_from_pixbuf(p, 1, None)
+
+
+def rectangle(cr, x, y, l, h, r):
+    cr.new_sub_path()
+    for cx, cy, a in ((x + l - r, y + r, -1), (x + l - r, y + h - r, 0), (x + r, y + h - r, 1), (x + r, y + r, 2)):
+        cr.arc(cx, cy, r, a * 1.5707963, (a + 1) * 1.5707963)
+    cr.close_path()
+
+
+def plaque(cr, flou, x, y, l, h, r, nuit=None):
+    """La plaque de verre de l × h à l'origine ; x, y : sa place dans l'image floutée."""
+    cr.save()
+    rectangle(cr, 0, 0, l, h, r)
+    cr.clip()
+    if flou:
+        cr.save()
+        cr.translate(-x, -y)
+        cr.scale(PAS, PAS)
+        cr.set_source_surface(flou, 0, 0)
+        cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+        cr.get_source().set_extend(cairo.EXTEND_PAD)
+        cr.paint()
+        cr.restore()
+    for gris, force in VOILES_SOMBRES if (sombre() if nuit is None else nuit) else VOILES:
+        cr.set_source_rgba(gris, gris, gris, force)
+        cr.paint()
+    cr.restore()
+
+
+CSS_MENU = """
+.verre-fond, .verre-fond decoration { background: transparent; border: none; box-shadow: none; margin: 0; padding: 0; }
+menu.verre-menu { background: transparent; border: none; box-shadow: none; border-radius: 18px; padding: 6px; }
+menu.verre-menu menuitem { border-radius: 12px; border: none; }
+menu.verre-menu menuitem label, menu.verre-menu menuitem arrow { color: #000000; text-shadow: none; }
+menu.verre-menu menuitem:hover { background: ACCENT; }
+menu.verre-menu menuitem:disabled label { opacity: .4; }
+menu.verre-menu separator { background: alpha(black,.14); min-height: 1px; margin: 4px 8px; }
+menu.verre-menu.nuit menuitem label, menu.verre-menu.nuit menuitem arrow { color: #ffffff; }
+menu.verre-menu.nuit menuitem:hover label, menu.verre-menu.nuit menuitem:hover arrow { color: #000000; }
+menu.verre-menu.nuit separator { background: alpha(white,.14); }
+"""
+
+
+def habiller_menu(menu, fenetre=None):
+    """Met un Gtk.Menu en verre. `fenetre` : l'application sous le menu ; sans elle, c'est le fond d'écran."""
+    _menus.load_from_data(CSS_MENU.replace("ACCENT", accent()).encode())
+    haut = menu.get_toplevel()
+    Gtk.StyleContext.add_provider_for_screen(haut.get_screen(), _menus, 900)     # passe avant les styles des applis
+    haut.get_style_context().add_class("verre-fond")
+    menu.get_style_context().add_class("verre-menu")
+    if sombre():
+        menu.get_style_context().add_class("nuit")
+    visuel = haut.get_screen().get_rgba_visual()
+    if visuel and not haut.get_realized():
+        haut.set_visual(visuel)
+    flou = contenu_flou(fenetre) if fenetre else fond_ecran()
+
+    def dessiner(m, cr):
+        ici = m.get_toplevel().get_window()
+        x, y = ici.get_origin()[1:] if ici else (0, 0)          # là où le menu a vraiment été posé
+        if fenetre and fenetre.get_window():
+            fx, fy = fenetre.get_window().get_origin()[1:]
+            x, y = x - fx, y - fy
+        plaque(cr, flou, x, y, m.get_allocated_width(), m.get_allocated_height(), 18)
+        return False
+    menu.connect("draw", dessiner)

@@ -107,60 +107,24 @@ def interface():
     from gi.repository import Libxfce4windowing as Windows
     Bord = Layer.Edge
     import dock_corbeille
+    import verre
     txt = textes()
     txt_fichiers = traductions_fichiers.textes()
     corbeille = dock_corbeille.Corbeille(Gtk.Settings.get_default().get_property("gtk-enable-animations"))
 
-    def rond(cr, x, y, l, h, r):
-        cr.new_sub_path()
-        for cx, cy, a in ((x + l - r, y + r, -90), (x + l - r, y + h - r, 0), (x + r, y + h - r, 90), (x + r, y + r, 180)):
-            cr.arc(cx, cy, r, math.radians(a), math.radians(a + 90))
-        cr.close_path()
-
     class Verre:
-        """Fond d'écran flouté, dessiné sous les barres : c'est l'effet de verre."""
-        PAS = 8
+        """Le verre du clic droit sous la barre, le dock et la fenêtre Applications."""
 
         def __init__(self):
             self.image = None
 
         def charger(self, l, h):
             """Même cadrage que swaybg en mode « fill » : l'image couvre l'écran, centrée."""
-            self.image = None
-            pl, ph = max(1, l // self.PAS), max(1, h // self.PAS)
-            try:
-                p = GdkPixbuf.Pixbuf.new_from_file(fond_actuel())
-            except GLib.Error:
-                return
-            e = max(pl / p.get_width(), ph / p.get_height())
-            tl, th = max(pl, round(p.get_width() * e)), max(ph, round(p.get_height() * e))
-            lisse = GdkPixbuf.InterpType.BILINEAR
-            p = p.scale_simple(tl, th, lisse).new_subpixbuf((tl - pl) // 2, (th - ph) // 2, pl, ph)
-            for division in (3, 5):
-                p = p.scale_simple(max(1, pl // division), max(1, ph // division), lisse).scale_simple(pl, ph, lisse)
-            self.image = Gdk.cairo_surface_create_from_pixbuf(p, 1, None)
+            self.image = verre.photo_floue(fond_actuel(), l, h)
 
         def dessiner(self, cr, l, h, r, x, y, clair):
             """Plaque de l × h à l'origine ; x, y : sa place sur l'écran."""
-            cr.save()
-            rond(cr, 0, 0, l, h, r)
-            cr.clip()
-            if self.image:
-                cr.save()
-                cr.translate(-x, -y)
-                cr.scale(self.PAS, self.PAS)
-                cr.set_source_surface(self.image, 0, 0)
-                cr.get_source().set_filter(cairo.FILTER_BILINEAR)
-                cr.get_source().set_extend(cairo.EXTEND_PAD)
-                cr.paint()
-                cr.restore()
-            cr.set_source_rgba(*((1, 1, 1, .72) if clair else (29 / 255, 29 / 255, 30 / 255, .77)))
-            cr.paint()
-            cr.restore()
-            rond(cr, .5, .5, l - 1, h - 1, r - .5)
-            cr.set_source_rgba(1, 1, 1, .6 if clair else .13)
-            cr.set_line_width(1)
-            cr.stroke()
+            verre.plaque(cr, self.image, x, y, l, h, r, nuit=not clair)
 
     class Bureau(Gtk.Application):
         def __init__(self):
@@ -486,6 +450,7 @@ def interface():
                 m.append(ligne)
             m.show_all()
             m.attach_to_widget(bouton)
+            verre.habiller_menu(m)
 
             def ferme(_m):
                 bouton.unset_state_flags(Gtk.StateFlags.PRELIGHT | Gtk.StateFlags.ACTIVE)   # sinon il reste grisé
@@ -940,13 +905,11 @@ CSS = """
 #grille button label { font-size: 13px; }
 #vide { padding: 40px 0; color: alpha(@ink,.62); }
 .menu-pontis, .menu-pontis decoration { background: transparent; border: none; box-shadow: none; }
-#menu-pontis { background: @panel; border: 1px solid alpha(@ink,.14); border-radius: 14px; padding: 6px; }
+#menu-pontis { padding: 6px; }
 #menu-pontis menuitem { padding: 6px 12px; border-radius: 8px; min-width: 170px; }
-#menu-pontis menuitem label { color: @ink; font-family: Inter, sans-serif; font-size: 14px; text-shadow: none; }
-#menu-pontis menuitem .raccourci { color: alpha(@ink,.5); font-size: 12px; }
-#menu-pontis menuitem:hover { background: @accent; }
-#menu-pontis menuitem:hover label { color: @accentink; }
-#menu-pontis separator { background: alpha(@ink,.12); min-height: 1px; margin: 5px 10px; }
+#menu-pontis menuitem label { font-family: Inter, sans-serif; font-size: 14px; text-shadow: none; }
+#menu-pontis menuitem .raccourci { opacity: .55; font-size: 12px; }
+#menu-pontis separator { min-height: 1px; margin: 5px 10px; }
 """
 if __name__ == "__main__":
     sys.exit(interface()().run(sys.argv))

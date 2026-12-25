@@ -18,6 +18,7 @@ import threading
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 import couleurs
 import credits
+import verre
 import systeme
 import traductions_parametres
 from fonds import du_theme, mode as mode_fond, noter_connexion
@@ -189,7 +190,7 @@ def interface():
     #parametres .vignette > box { padding: 10px 9px; }
     #parametres .vignette .gauche { border-radius: 14px 0 0 14px; } #parametres .vignette .droite { border-radius: 0 14px 14px 0; }
     #parametres .voile box, #parametres .voile scrolledwindow, #parametres .voile viewport { background: transparent; }
-    #parametres .voile box.carte { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 26px;
+    #parametres .voile box.carte { background-color: transparent; border: 1px solid transparent; border-radius: 26px;
                                    box-shadow: 0 22px 54px alpha(black,.42); }
     #parametres .voile label.question { font-size: 16px; font-weight: 700; }
     #parametres .voile label.pale { color: alpha(@ink,.64); font-size: 12px; }
@@ -388,8 +389,15 @@ def interface():
             def agrandir(w, cr):
                 l, h = w.get_allocated_width() / 2, w.get_allocated_height() / 2
                 cr.translate(l, h); cr.scale(etat["taille"], etat["taille"]); cr.translate(-l, -h)
+            flou = verre.contenu_flou(self)             # ce qu'il y a sous la carte, avant de l'ajouter
+
+            def plaque(w, cr):
+                x, y = w.translate_coordinates(self, 0, 0)
+                verre.plaque(cr, flou, x, y, w.get_allocated_width(), w.get_allocated_height(), 26)
+                return False
             voile.connect("draw", peindre_voile)
             fond.connect("draw", agrandir)
+            fond.connect("draw", plaque)
             voile.connect("button-press-event", lambda _w, ev: self.clic_voile(fond, ev))
 
             def animer(duree, pas, fin=None):

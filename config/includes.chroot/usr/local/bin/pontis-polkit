@@ -106,13 +106,28 @@ def interface():
     import gi
     gi.require_version("Gtk", "3.0"); gi.require_version("Polkit", "1.0"); gi.require_version("PolkitAgent", "1.0")
     from gi.repository import Gtk, GLib, Gio, Polkit, PolkitAgent  # noqa
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+    import verre
+    style = Gtk.CssProvider()
 
     class Fenetre(Gtk.Window):
         def __init__(self, message, icone, action, details, identites, demande_cb):
             super().__init__(title="Authentification requise")
             self.set_modal(True); self.set_keep_above(True); self.set_resizable(False)
             self.set_position(Gtk.WindowPosition.CENTER); self.set_default_size(420, -1)
-            self.set_border_width(18)
+            self.set_border_width(22)
+            self.set_decorated(False); self.set_app_paintable(True); self.set_name("polkit")
+            visuel = self.get_screen().get_rgba_visual()
+            if visuel:
+                self.set_visual(visuel)
+            encre = "#ffffff" if verre.sombre() else "#000000"
+            style.load_from_data((f"#polkit label, #polkit entry, #polkit button {{ color: {encre}; text-shadow: none; }}"
+                                  f"#polkit entry, #polkit button {{ background: alpha({encre},.10); border: none; box-shadow: none; border-radius: 10px; }}"
+                                  f"#polkit button.suggested-action {{ background: {verre.accent()}; }}"
+                                  "#polkit button.suggested-action label { color: #000000; }"
+                                  "#polkit button:disabled { opacity: .5; }").encode())
+            Gtk.StyleContext.add_provider_for_screen(self.get_screen(), style, 800)
+            self.connect("draw", self._plaque)
             self.rappel = demande_cb
             self.echo = False
             boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10); self.add(boite)
@@ -149,6 +164,13 @@ def interface():
             barre.pack_start(annuler, False, False, 0); barre.pack_start(self.ok, False, False, 0)
             self.connect("delete-event", lambda w, e: (self.rappel("annuler", None), True)[1])
             self.connect("key-press-event", self._touche)
+
+        def _plaque(self, _w, cr):
+            """Le verre : le fond d'écran flouté, la fenêtre étant au milieu de l'écran."""
+            (le, he), l, h = verre.ecran(), self.get_allocated_width(), self.get_allocated_height()
+            cr.save(); cr.set_operator(0); cr.paint(); cr.restore()          # 0 : tout effacer
+            verre.plaque(cr, verre.fond_ecran(), (le - l) // 2, (he - h) // 2, l, h, 26)
+            return False
 
         def _touche(self, _w, ev):
             from gi.repository import Gdk

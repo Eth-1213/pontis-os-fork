@@ -19,6 +19,9 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell as Layer
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import verre  # noqa: E402
+
 CONFIG = Path(GLib.get_user_config_dir()) / "pontis"
 FAVORIS = CONFIG / "favoris.json"
 OPERATIONS = {ast.Add: operator.add, ast.Sub: operator.sub,
@@ -161,6 +164,12 @@ class Recherche(Gtk.Window):
         except (OSError, ValueError, TypeError):
             self.favoris = set()
         panneau = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, name="pulsar")
+
+        def plaque(w, cr):                              # le panneau est au milieu de l'écran
+            (le, he), l, h = verre.ecran(), w.get_allocated_width(), w.get_allocated_height()
+            verre.plaque(cr, verre.fond_ecran(), (le - l) // 2, (he - h) // 2, l, h, 24)
+            return False
+        panneau.connect("draw", plaque)
         self.add(panneau)
         ligne = Gtk.Box(spacing=8)
         self.retour = bouton("←", self.revenir)
@@ -323,7 +332,7 @@ if __name__ == "__main__":
         @define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;
     """
     css.load_from_data((couleurs + """
-        #pulsar { background: @panel; border: 1px solid alpha(@ink,.24); border-radius:24px; padding:18px; }
+        #pulsar { background: transparent; border: none; border-radius:24px; padding:18px; }
         #pulsar label, #pulsar entry { color:@ink; }
         #pulsar entry { font-size:22px; min-height:44px; background:transparent; border:none; box-shadow:none; }
         #pulsar button { background:alpha(@ink,.05); padding:10px; border:none; border-radius:14px; box-shadow:none; }
