@@ -50,4 +50,20 @@ fen.changer_mode_fond("sombre")
 assert p.lire(p.CONFIG / "fond-mode") == "sombre" and Path(fen.cartes_fonds[1].versions[0]).parent.name == "nuit"
 fen.changer_mode_fond("auto"); assert not (p.CONFIG / "fond-mode").exists()
 fen.changer_fond(str(p.MES_FONDS / "moi.png")); assert fen.cartes_modes == []          # pas de nuit : pas de choix
+# Crédits photographiques : un par pont livré, les mêmes que dans CREDITS.txt, et la carte s'ouvre puis se ferme
+texte = (p.FONDS / "CREDITS.txt").read_text(encoding="utf-8")
+assert [c[0] for c in p.credits.PONTS] == [n or "Tower Bridge" for n, _c in p.ponts()]
+for _nom, _titre, auteur, licence, page in p.credits.PONTS:
+    assert auteur in texte and page in texte and licence in texte and licence in p.credits.LICENCES, page
+from gi.repository import GLib
+def attendre(condition):
+    fin = GLib.get_monotonic_time() + 3_000_000
+    while not condition() and GLib.get_monotonic_time() < fin:
+        GLib.MainContext.default().iteration(False)
+    assert condition()
+fen.animer = True
+fen.bouton_credits.clicked()
+assert len(fen.lignes_credits) == 20
+attendre(lambda: fen.etat_credits["taille"] == 1)
+fen.fermer_credits(); attendre(lambda: fen.carte_credits is None)
 print("Paramètres : OK")

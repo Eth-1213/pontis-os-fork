@@ -4,6 +4,7 @@
 `pontis-parametres --appliquer` relance le fond d'écran et la mise en veille d'après la configuration
 (appelé au démarrage de la session et après chaque changement).
 """
+import math
 import os
 from pathlib import Path
 import platform
@@ -16,6 +17,7 @@ import threading
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 import couleurs
+import credits
 import systeme
 import traductions_parametres
 from fonds import du_theme, mode as mode_fond, noter_connexion
@@ -41,6 +43,11 @@ VARIANTES = "/usr/share/icons/Pontis/variantes"
 
 
 # ---------- fonctions pures, testées sans écran ----------
+def ressort(x):
+    """De 0 à 1 en dépassant un peu avant de se poser (comme la carte « vider la corbeille » de Fichiers)."""
+    return 1 if x >= 1 else 1 - math.exp(-4.34 * x) * math.cos(1.45 * math.pi * x) * (1 - x ** 3)
+
+
 def lire(chemin, defaut=""):
     try:
         return Path(chemin).read_text().strip() or defaut
@@ -181,6 +188,13 @@ def interface():
     #parametres .vignette .jour { background: #dcdcde; } #parametres .vignette .nuit { background: #0c0c0d; }
     #parametres .vignette > box { padding: 10px 9px; }
     #parametres .vignette .gauche { border-radius: 14px 0 0 14px; } #parametres .vignette .droite { border-radius: 0 14px 14px 0; }
+    #parametres .voile box, #parametres .voile scrolledwindow, #parametres .voile viewport { background: transparent; }
+    #parametres .voile box.carte { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 26px;
+                                   box-shadow: 0 22px 54px alpha(black,.42); }
+    #parametres .voile label.question { font-size: 16px; font-weight: 700; }
+    #parametres .voile label.pale { color: alpha(@ink,.64); font-size: 12px; }
+    #parametres .voile label.pont { font-weight: 700; }
+    #parametres .voile label link { color: shade(@accent,.72); }
     #parametres scale trough { background: alpha(@ink,.14); } #parametres scale highlight { background: @accent; }
     """
 
@@ -209,10 +223,24 @@ def interface():
                 boite.pack_start(Gtk.Image.new_from_icon_name(icone + "-symbolic", Gtk.IconSize.MENU), False, False, 0)
                 boite.pack_start(Gtk.Label(label=titre, xalign=0), True, True, 0)
                 ligne.add(boite); self.lateral.add(ligne)
-                self.pile.add_named(self.cadre(fabrique()), cle)
+                page_entiere = self.cadre(fabrique())
+                if cle == "fond":                                # le bouton reste en bas, la grille défile au-dessus
+                    colonne = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+                    colonne.pack_start(page_entiere, True, True, 0)
+                    pied = Gtk.Box(margin_start=28, margin_end=28, margin_top=8, margin_bottom=14)
+                    self.bouton_credits = Gtk.Button(label=t["credits"])
+                    self.bouton_credits.connect("clicked", lambda _b: self.montrer_credits())
+                    pied.pack_start(self.bouton_credits, False, False, 0)
+                    colonne.pack_start(pied, False, False, 0)
+                    page_entiere = colonne
+                self.pile.add_named(page_entiere, cle)
             self.lateral.connect("row-selected", lambda l, r: r and self.pile.set_visible_child_name(r.cle))
             boite = Gtk.Box(); boite.pack_start(self.lateral, False, False, 0)
-            boite.pack_start(self.pile, True, True, 0); self.add(boite)
+            boite.pack_start(self.pile, True, True, 0)
+            self.total = Gtk.Overlay(); self.total.add(boite); self.add(self.total)   # les cartes se posent par-dessus
+            self.carte_credits = None
+            self.animer = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+            self.connect("key-press-event", self.touche_credits)
             self.show_all()
             cles = [p[0] for p in self.pages]
             self.lateral.select_row(self.lateral.get_row_at_index(cles.index(page) if page in cles else 0))
@@ -305,6 +333,113 @@ def interface():
         def message(self, texte):
             d = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.CLOSE, text=texte)
             d.run(); d.destroy()
+
+        # -- crédits des photos : une carte sur la fenêtre assombrie, animée comme « vider la corbeille »
+        def montrer_credits(self):
+            if self.carte_credits:
+                return
+            voile = Gtk.EventBox(visible_window=False)          # prend les clics : rien derrière ne réagit
+            voile.get_style_context().add_class("voile")
+            fond = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            fond.get_style_context().add_class("carte")
+            carte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
+            fond.add(carte); voile.add(fond)
+
+            def ligne(contenu, classe=None, lien=False):
+                e = Gtk.Label(xalign=0, wrap=True, max_width_chars=58, width_chars=58)
+                (e.set_markup if lien else e.set_text)(contenu)
+                if classe: e.get_style_context().add_class(classe)
+                return e
+
+            def a(adresse, texte):
+                return f'<a href="{GLib.markup_escape_text(adresse)}">{GLib.markup_escape_text(texte)}</a>'
+            titre = Gtk.Label(label=t["credits"]); titre.get_style_context().add_class("question")
+            carte.add(titre)
+            liste = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=13, margin_end=14)
+            self.lignes_credits = []
+            for nom, oeuvre, auteur, licence, page in credits.PONTS:
+                bloc = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                bloc.add(ligne(nom, "pont"))
+                bloc.add(ligne(f"{oeuvre} — {auteur}", "pale"))
+                bloc.add(ligne(f"{a(credits.LICENCES[licence], licence)}  ·  Wikimedia Commons  ·  "
+                               f"{a(page, t['source'])}", "pale", True))
+                liste.add(bloc); self.lignes_credits.append(nom)
+            liste.add(ligne(t["modifications"], "pale"))
+            defile = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            defile.set_size_request(-1, max(240, min(400, self.total.get_allocated_height() - 190)))
+            defile.add(liste); carte.add(defile)
+            fermer = Gtk.Button(label=t["fermer"], halign=Gtk.Align.CENTER)
+            fermer.connect("clicked", lambda _b: self.fermer_credits())
+            carte.add(fermer)
+            etat = {"noir": 0, "taille": .72, "tour": 0}        # assombrissement et taille de la carte
+
+            def poser(noir, taille):
+                etat.update(noir=noir, taille=taille)
+                fond.set_opacity(noir)
+                voile.queue_draw()
+
+            def peindre_voile(w, cr):
+                cr.set_source_rgba(0, 0, 0, .34 * etat["noir"])
+                cr.rectangle(0, 0, w.get_allocated_width(), w.get_allocated_height()); cr.fill()
+
+            def agrandir(w, cr):
+                l, h = w.get_allocated_width() / 2, w.get_allocated_height() / 2
+                cr.translate(l, h); cr.scale(etat["taille"], etat["taille"]); cr.translate(-l, -h)
+            voile.connect("draw", peindre_voile)
+            fond.connect("draw", agrandir)
+            voile.connect("button-press-event", lambda _w, ev: self.clic_voile(fond, ev))
+
+            def animer(duree, pas, fin=None):
+                etat["tour"] += 1                               # une nouvelle animation remplace la précédente
+                tour, debut = etat["tour"], GLib.get_monotonic_time()
+
+                def image():
+                    if tour != etat["tour"]:
+                        return False
+                    x = min(1, (GLib.get_monotonic_time() - debut) / 1e6 / duree)
+                    poser(*pas(x))
+                    if x >= 1 and fin:
+                        fin()
+                    return x < 1
+                GLib.timeout_add(15, image)
+            self.carte_credits, self.poser_credits, self.animer_credits, self.etat_credits = voile, poser, animer, etat
+            self.total.add_overlay(voile)
+            if self.animer:
+                poser(0, .72)
+                animer(.36, lambda x: (min(1, 1.6 * x), .72 + .28 * ressort(x)))
+            else:
+                poser(1, 1)
+            voile.show_all()
+            fermer.grab_focus()
+
+        def clic_voile(self, carte, ev):
+            """Un clic à côté de la carte la ferme."""
+            zone = carte.get_allocation()
+            dehors = self.carte_credits.translate_coordinates(carte, int(ev.x), int(ev.y))
+            if dehors and not (0 <= dehors[0] <= zone.width and 0 <= dehors[1] <= zone.height):
+                self.fermer_credits()
+            return True
+
+        def fermer_credits(self):
+            voile = self.carte_credits
+            if not voile:
+                return
+
+            def fin():
+                voile.destroy()
+                if self.carte_credits is voile:
+                    self.carte_credits = None
+                    self.bouton_credits.grab_focus()
+            if not self.animer:
+                return fin()
+            noir, taille = self.etat_credits["noir"], self.etat_credits["taille"]
+            self.animer_credits(.14, lambda x: (noir * (1 - x), taille - .1 * x), fin)
+
+        def touche_credits(self, _w, ev):
+            if self.carte_credits and ev.keyval == Gdk.KEY_Escape:
+                self.fermer_credits()
+                return True
+            return False
 
         # -- pages
         def p_apparence(self):
