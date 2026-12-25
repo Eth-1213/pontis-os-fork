@@ -564,6 +564,15 @@ static bool trouver(struct vue *v, struct anim *a) {
 		strcpy(fichier, chemin);
 	}
 	fclose(f);
+	/* app ouverte depuis une icône du bureau (pontis-icones) : elle sort de cette icône */
+	snprintf(chemin, sizeof chemin, "%s/bureau", dossier);
+	if (a->ouvre && v->xdg && (f = fopen(chemin, "re"))) {
+		char source[1024];
+		if (fscanf(f, "clic %lf %lf %lf %lf %1023[^\n]", &fin_clic, &x, &y, &t, source) == 5 && maintenant() < fin_clic) {
+			cx = x; cy = y; ct = t; strcpy(portrait, source);
+		}
+		fclose(f);
+	}
 	if (portrait[0]) {
 		a->ix = cx; a->iy = cy; a->it = ct; a->epingle = false; a->depuis_clic = true;
 		strcpy(fichier, portrait);

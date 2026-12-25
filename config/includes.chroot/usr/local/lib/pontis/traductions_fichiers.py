@@ -12,7 +12,7 @@ CLES = ("fichiers recents favoris applications telechargements bureau documents 
         "deplacer_vers copier_dans ajouter_favoris interdit copie_en_cours "
         "annuler ok fermer vide aucun_resultat vider_question nom_existe nom_invalide dans_lui_meme dimensions "
         "precedent suivant vue_icones vue_liste vue_colonnes vue_galerie partager plus "
-        "supprimer_question efface_un efface_plusieurs protege").split()
+        "supprimer_question efface_un efface_plusieurs protege parametres aligner_grille ranger").split()
 
 _T = {
     "en": "Files|Recents|Favorites|Applications|Downloads|Desktop|Documents|Locations|Home|Pontis Disk|"
@@ -26,7 +26,7 @@ _T = {
           "Move to {}|Copy to {}|Add to Favorites|Can’t drop here|Copying…|"
           "Cancel|OK|Close|This folder is empty|No results|Empty the Trash?|"
           "This name is already taken.|A name cannot contain “/”.|A folder cannot be put inside itself.|Dimensions|"
-          "Back|Forward|Icons|List|Columns|Gallery|Share|More|Delete Forever?|1 item will be permanently deleted.|{} items will be permanently deleted.|This folder belongs to Pontis. It can’t be moved, renamed or deleted.",
+          "Back|Forward|Icons|List|Columns|Gallery|Share|More|Delete Forever?|1 item will be permanently deleted.|{} items will be permanently deleted.|This folder belongs to Pontis. It can’t be moved, renamed or deleted.|Settings…|Snap to Grid|Clean Up",
     "fr": "Fichiers|Récents|Favoris|Applications|Téléchargements|Bureau|Documents|Emplacements|Accueil|Disque Pontis|"
           "Corbeille|Images|Musique|Vidéos|"
           "Nom|Genre|Date de modification|Taille|Dossiers d’abord|Trier par|Emplacement|"
@@ -39,7 +39,7 @@ _T = {
           "Déplacer vers {}|Copier vers {}|Ajouter aux favoris|Impossible de déposer ici|Copie en cours…|"
           "Annuler|OK|Fermer|Ce dossier est vide|Aucun résultat|Vider la corbeille ?|"
           "Ce nom est déjà pris.|Un nom ne peut pas contenir « / ».|Un dossier ne peut pas être mis dans lui-même.|Dimensions|"
-          "Précédent|Suivant|Icônes|Liste|Colonnes|Galerie|Partager|Plus|Supprimer définitivement ?|1 élément sera supprimé définitivement.|{} éléments seront supprimés définitivement.|Ce dossier fait partie de Pontis. Il ne peut pas être déplacé, renommé ni supprimé.",
+          "Précédent|Suivant|Icônes|Liste|Colonnes|Galerie|Partager|Plus|Supprimer définitivement ?|1 élément sera supprimé définitivement.|{} éléments seront supprimés définitivement.|Ce dossier fait partie de Pontis. Il ne peut pas être déplacé, renommé ni supprimé.|Réglages…|Aligner sur la grille|Ranger",
     "de": "Dateien|Zuletzt|Favoriten|Programme|Downloads|Schreibtisch|Dokumente|Orte|Persönlicher Ordner|Pontis-Laufwerk|"
           "Papierkorb|Bilder|Musik|Videos|"
           "Name|Art|Änderungsdatum|Größe|Ordner zuerst|Sortieren nach|Ort|"
@@ -52,7 +52,7 @@ _T = {
           "Nach {} bewegen|Nach {} kopieren|Zu Favoriten hinzufügen|Hier nicht möglich|Wird kopiert …|"
           "Abbrechen|OK|Schließen|Dieser Ordner ist leer|Keine Ergebnisse|Papierkorb leeren?|"
           "Dieser Name ist schon vergeben.|Ein Name darf kein „/“ enthalten.|Ein Ordner kann nicht in sich selbst liegen.|Abmessungen|"
-          "Zurück|Vor|Symbole|Liste|Spalten|Galerie|Teilen|Mehr|Endgültig löschen?|1 Objekt wird endgültig gelöscht.|{} Objekte werden endgültig gelöscht.|Dieser Ordner gehört zu Pontis. Er kann nicht bewegt, umbenannt oder gelöscht werden.",
+          "Zurück|Vor|Symbole|Liste|Spalten|Galerie|Teilen|Mehr|Endgültig löschen?|1 Objekt wird endgültig gelöscht.|{} Objekte werden endgültig gelöscht.|Dieser Ordner gehört zu Pontis. Er kann nicht bewegt, umbenannt oder gelöscht werden.|Einstellungen …|Am Raster ausrichten|Aufräumen",
     "es": "Archivos|Recientes|Favoritos|Aplicaciones|Descargas|Escritorio|Documentos|Ubicaciones|Inicio|Disco Pontis|"
           "Papelera|Imágenes|Música|Vídeos|"
           "Nombre|Tipo|Fecha de modificación|Tamaño|Carpetas primero|Ordenar por|Ubicación|"
@@ -65,7 +65,7 @@ _T = {
           "Mover a {}|Copiar a {}|Añadir a favoritos|No se puede soltar aquí|Copiando…|"
           "Cancelar|OK|Cerrar|Esta carpeta está vacía|Sin resultados|¿Vaciar la papelera?|"
           "Ese nombre ya existe.|Un nombre no puede contener «/».|No se puede poner una carpeta dentro de sí misma.|Dimensiones|"
-          "Atrás|Adelante|Iconos|Lista|Columnas|Galería|Compartir|Más|¿Eliminar definitivamente?|Se eliminará 1 elemento definitivamente.|Se eliminarán {} elementos definitivamente.|Esta carpeta forma parte de Pontis. No se puede mover, renombrar ni eliminar.",
+          "Atrás|Adelante|Iconos|Lista|Columnas|Galería|Compartir|Más|¿Eliminar definitivamente?|Se eliminará 1 elemento definitivamente.|Se eliminarán {} elementos definitivamente.|Esta carpeta forma parte de Pontis. No se puede mover, renombrar ni eliminar.|Ajustes…|Ajustar a la cuadrícula|Ordenar",
     "it": "File|Recenti|Preferiti|Applicazioni|Download|Scrivania|Documenti|Posizioni|Home|Disco Pontis|"
           "Cestino|Immagini|Musica|Video|"
           "Nome|Tipo|Data di modifica|Dimensione|Prima le cartelle|Ordina per|Posizione|"
@@ -78,7 +78,7 @@ _T = {
           "Sposta in {}|Copia in {}|Aggiungi ai preferiti|Non si può rilasciare qui|Copia in corso…|"
           "Annulla|OK|Chiudi|Questa cartella è vuota|Nessun risultato|Svuotare il cestino?|"
           "Questo nome esiste già.|Un nome non può contenere «/».|Una cartella non può stare dentro se stessa.|Dimensioni|"
-          "Indietro|Avanti|Icone|Elenco|Colonne|Galleria|Condividi|Altro|Eliminare definitivamente?|1 elemento verrà eliminato definitivamente.|{} elementi verranno eliminati definitivamente.|Questa cartella fa parte di Pontis. Non si può spostare, rinominare né eliminare.",
+          "Indietro|Avanti|Icone|Elenco|Colonne|Galleria|Condividi|Altro|Eliminare definitivamente?|1 elemento verrà eliminato definitivamente.|{} elementi verranno eliminati definitivamente.|Questa cartella fa parte di Pontis. Non si può spostare, rinominare né eliminare.|Impostazioni…|Allinea alla griglia|Riordina",
     "pt": "Ficheiros|Recentes|Favoritos|Aplicações|Transferências|Área de trabalho|Documentos|Locais|Início|Disco Pontis|"
           "Lixo|Imagens|Música|Vídeos|"
           "Nome|Tipo|Data de alteração|Tamanho|Pastas primeiro|Ordenar por|Local|"
@@ -91,7 +91,7 @@ _T = {
           "Mover para {}|Copiar para {}|Adicionar aos favoritos|Não é possível largar aqui|A copiar…|"
           "Cancelar|OK|Fechar|Esta pasta está vazia|Sem resultados|Esvaziar o lixo?|"
           "Esse nome já existe.|Um nome não pode conter «/».|Uma pasta não pode ficar dentro dela própria.|Dimensões|"
-          "Anterior|Seguinte|Ícones|Lista|Colunas|Galeria|Partilhar|Mais|Apagar definitivamente?|1 item será apagado definitivamente.|{} itens serão apagados definitivamente.|Esta pasta faz parte do Pontis. Não pode ser movida, renomeada nem apagada.",
+          "Anterior|Seguinte|Ícones|Lista|Colunas|Galeria|Partilhar|Mais|Apagar definitivamente?|1 item será apagado definitivamente.|{} itens serão apagados definitivamente.|Esta pasta faz parte do Pontis. Não pode ser movida, renomeada nem apagada.|Definições…|Alinhar à grelha|Arrumar",
     "sv": "Filer|Senaste|Favoriter|Program|Hämtningar|Skrivbord|Dokument|Platser|Hem|Pontis-disk|"
           "Papperskorgen|Bilder|Musik|Videor|"
           "Namn|Typ|Ändringsdatum|Storlek|Mappar först|Sortera efter|Plats|"
@@ -104,7 +104,7 @@ _T = {
           "Flytta till {}|Kopiera till {}|Lägg till i favoriter|Kan inte släppas här|Kopierar …|"
           "Avbryt|OK|Stäng|Mappen är tom|Inga resultat|Töm papperskorgen?|"
           "Namnet är upptaget.|Ett namn får inte innehålla ”/”.|En mapp kan inte läggas i sig själv.|Mått|"
-          "Bakåt|Framåt|Ikoner|Lista|Kolumner|Galleri|Dela|Mer|Radera permanent?|1 objekt raderas permanent.|{} objekt raderas permanent.|Den här mappen tillhör Pontis. Den kan inte flyttas, byta namn eller raderas.",
+          "Bakåt|Framåt|Ikoner|Lista|Kolumner|Galleri|Dela|Mer|Radera permanent?|1 objekt raderas permanent.|{} objekt raderas permanent.|Den här mappen tillhör Pontis. Den kan inte flyttas, byta namn eller raderas.|Inställningar …|Fäst mot rutnät|Städa upp",
     "ru": "Файлы|Недавние|Избранное|Приложения|Загрузки|Рабочий стол|Документы|Места|Домой|Диск Pontis|"
           "Корзина|Изображения|Музыка|Видео|"
           "Имя|Тип|Дата изменения|Размер|Сначала папки|Сортировать по|Расположение|"
@@ -117,7 +117,7 @@ _T = {
           "Переместить в {}|Копировать в {}|Добавить в избранное|Сюда нельзя|Копирование…|"
           "Отмена|OK|Закрыть|Эта папка пуста|Ничего не найдено|Очистить корзину?|"
           "Это имя уже занято.|Имя не может содержать «/».|Папку нельзя поместить в саму себя.|Размеры|"
-          "Назад|Вперёд|Значки|Список|Колонки|Галерея|Поделиться|Ещё|Удалить навсегда?|Объект будет удалён навсегда.|Будет удалено навсегда объектов: {}.|Эта папка — часть Pontis. Её нельзя переместить, переименовать или удалить.",
+          "Назад|Вперёд|Значки|Список|Колонки|Галерея|Поделиться|Ещё|Удалить навсегда?|Объект будет удалён навсегда.|Будет удалено навсегда объектов: {}.|Эта папка — часть Pontis. Её нельзя переместить, переименовать или удалить.|Настройки…|По сетке|Упорядочить",
     "ja": "ファイル|最近の項目|よく使う項目|アプリケーション|ダウンロード|デスクトップ|書類|場所|ホーム|Pontisディスク|"
           "ゴミ箱|ピクチャ|ミュージック|ムービー|"
           "名前|種類|変更日|サイズ|フォルダを先に|並べ替え|場所|"
@@ -129,7 +129,7 @@ _T = {
           "{}に移動|{}にコピー|よく使う項目に追加|ここには置けません|コピー中…|"
           "キャンセル|OK|閉じる|このフォルダは空です|見つかりません|ゴミ箱を空にしますか？|"
           "その名前はすでに使われています。|名前に「/」は使えません。|フォルダを自分の中には入れられません。|サイズ|"
-          "戻る|進む|アイコン|リスト|カラム|ギャラリー|共有|その他|完全に削除しますか？|1項目が完全に削除されます。|{}項目が完全に削除されます。|このフォルダはPontisの一部です。移動、名称変更、削除はできません。",
+          "戻る|進む|アイコン|リスト|カラム|ギャラリー|共有|その他|完全に削除しますか？|1項目が完全に削除されます。|{}項目が完全に削除されます。|このフォルダはPontisの一部です。移動、名称変更、削除はできません。|設定…|グリッドに沿う|きれいに並べる",
     "zh": "文件|最近使用|个人收藏|应用程序|下载|桌面|文稿|位置|个人|Pontis 磁盘|"
           "废纸篓|图片|音乐|影片|"
           "名称|种类|修改日期|大小|文件夹优先|排序方式|位置|"
@@ -141,7 +141,7 @@ _T = {
           "移到{}|拷贝到{}|添加到个人收藏|无法放在这里|正在拷贝…|"
           "取消|好|关闭|此文件夹为空|无结果|要清倒废纸篓吗？|"
           "该名称已被使用。|名称不能包含“/”。|不能将文件夹放入其自身。|尺寸|"
-          "后退|前进|图标|列表|分栏|画廊|共享|更多|要永久删除吗？|1 项将被永久删除。|{} 项将被永久删除。|此文件夹属于 Pontis，无法移动、重命名或删除。",
+          "后退|前进|图标|列表|分栏|画廊|共享|更多|要永久删除吗？|1 项将被永久删除。|{} 项将被永久删除。|此文件夹属于 Pontis，无法移动、重命名或删除。|设置…|对齐网格|整理",
     "ko": "파일|최근 항목|즐겨찾기|응용 프로그램|다운로드|데스크탑|문서|위치|홈|Pontis 디스크|"
           "휴지통|사진|음악|동영상|"
           "이름|종류|수정일|크기|폴더 먼저|정렬 기준|위치|"
@@ -153,7 +153,7 @@ _T = {
           "{}(으)로 이동|{}에 복사|즐겨찾기에 추가|여기에 놓을 수 없음|복사 중…|"
           "취소|확인|닫기|빈 폴더입니다|결과 없음|휴지통을 비울까요?|"
           "이미 사용 중인 이름입니다.|이름에는 “/”를 쓸 수 없습니다.|폴더를 자기 안에 넣을 수 없습니다.|크기|"
-          "뒤로|앞으로|아이콘|목록|계층|갤러리|공유|더 보기|영구 삭제할까요?|항목 1개가 영구 삭제됩니다.|항목 {}개가 영구 삭제됩니다.|이 폴더는 Pontis의 일부입니다. 이동, 이름 변경, 삭제할 수 없습니다.",
+          "뒤로|앞으로|아이콘|목록|계층|갤러리|공유|더 보기|영구 삭제할까요?|항목 1개가 영구 삭제됩니다.|항목 {}개가 영구 삭제됩니다.|이 폴더는 Pontis의 일부입니다. 이동, 이름 변경, 삭제할 수 없습니다.|설정…|격자에 맞추기|정리하기",
     "ar": "الملفات|الأخيرة|المفضلة|التطبيقات|التنزيلات|سطح المكتب|المستندات|المواقع|الرئيسية|قرص Pontis|"
           "المهملات|الصور|الموسيقى|الفيديو|"
           "الاسم|النوع|تاريخ التعديل|الحجم|المجلدات أولاً|ترتيب حسب|الموقع|"
@@ -165,7 +165,7 @@ _T = {
           "نقل إلى {}|نسخ إلى {}|إضافة إلى المفضلة|لا يمكن الإفلات هنا|جارٍ النسخ…|"
           "إلغاء|موافق|إغلاق|هذا المجلد فارغ|لا توجد نتائج|هل تريد إفراغ المهملات؟|"
           "هذا الاسم مستخدم.|لا يمكن أن يحتوي الاسم على «/».|لا يمكن وضع مجلد داخل نفسه.|الأبعاد|"
-          "السابق|التالي|أيقونات|قائمة|أعمدة|معرض|مشاركة|المزيد|هل تريد الحذف نهائياً؟|سيتم حذف عنصر واحد نهائياً.|سيتم حذف العناصر نهائياً: {}.|هذا المجلد جزء من Pontis. لا يمكن نقله أو إعادة تسميته أو حذفه.",
+          "السابق|التالي|أيقونات|قائمة|أعمدة|معرض|مشاركة|المزيد|هل تريد الحذف نهائياً؟|سيتم حذف عنصر واحد نهائياً.|سيتم حذف العناصر نهائياً: {}.|هذا المجلد جزء من Pontis. لا يمكن نقله أو إعادة تسميته أو حذفه.|الإعدادات…|محاذاة مع الشبكة|ترتيب",
 }
 T = {langue: dict(zip(CLES, textes.split("|"), strict=True)) for langue, textes in _T.items()}
 

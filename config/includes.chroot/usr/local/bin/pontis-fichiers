@@ -1634,13 +1634,15 @@ class Fichiers(Gtk.ApplicationWindow):
         g = self.glisse
         if not (g and g.get("systeme") and g["phase"] == "tenu"):
             return False
-        copie = contexte.get_suggested_action() == Gdk.DragAction.COPY
+        clavier = Gdk.Keymap.get_for_display(self.total.get_display())
+        copie = bool(clavier.get_modifier_state() & Gdk.ModifierType.CONTROL_MASK)
+        action = Gdk.DragAction.COPY if copie else Gdk.DragAction.MOVE
         cx, cy = self.total.translate_coordinates(self.calque_total, x, y)
         g["etat"] = Gdk.ModifierType.CONTROL_MASK if copie else Gdk.ModifierType(0)
         g["souris"] = (cx, cy)
         self.glisser(cx, cy, g["etat"])
         permis = (g["verdict"] or (None,))[0] not in (None, "interdit")
-        Gdk.drag_status(contexte, contexte.get_suggested_action() if permis else Gdk.DragAction(0), instant)
+        Gdk.drag_status(contexte, action if permis else Gdk.DragAction(0), instant)
         return True
 
     def quitter_systeme(self):

@@ -15,4 +15,5 @@ if grep -qw boot=live /proc/cmdline; then
 fi
 pontis-shell &
 pontis-widgets &
+pontis-icones &
 pontis-bienvenue &

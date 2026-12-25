@@ -1,0 +1,593 @@
+#!/usr/bin/python3
+"""Les fichiers du dossier Bureau, posés sur le fond d'écran : en colonnes à droite, comme sur un Mac."""
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import threading
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+import dossiers
+import fichiers_dessin as dessin
+import traductions_fichiers as traductions
+
+CASE_L, CASE_H = 104, 100
+HAUT, BAS, DROITE = 66, 102, 16        # la place des barres du haut et du dock
+IMAGES = "png jpg jpeg gif webp bmp svg tif tiff".split()
+PAGES = {"pdf": ("PDF", "#e5484d", "lignes"), "txt": ("TXT", "#8e8e93", "lignes"), "md": ("MD", "#8e8e93", "lignes"),
+         "mp3": ("MP3", "#2ec4b6", "note"), "zip": ("ZIP", "#c98a2b", "zip")}
+
+
+def bureau():
+    return dict(dossiers.favoris())["desktop"]
+
+
+def lister(dossier):
+    """Dossiers d'abord, puis les fichiers, sans les cachés, dans l'ordre naturel."""
+    def ordre(p):
+        return (not p.is_dir(), [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)", p.name)])
+    try:
+        return sorted((p for p in Path(dossier).iterdir() if not p.name.startswith(".")), key=ordre)
+    except OSError:
+        return []
+
+
+def places(nombre, largeur, hauteur):
+    """Coin haut gauche de chaque case : de haut en bas, puis une colonne plus à gauche."""
+    par_colonne = max(1, (hauteur - HAUT - BAS) // CASE_H)
+    return [(largeur - DROITE - CASE_L * (i // par_colonne + 1), HAUT + CASE_H * (i % par_colonne))
+            for i in range(nombre)]
+
+
+def cellule(x, y, largeur, hauteur):
+    """La case de la grille la plus proche."""
+    colonnes, rangs = max(1, (largeur - DROITE) // CASE_L), max(1, (hauteur - HAUT - BAS) // CASE_H)
+    colonne = min(colonnes - 1, max(0, round((largeur - DROITE - CASE_L - x) / CASE_L)))
+    rang = min(rangs - 1, max(0, round((y - HAUT) / CASE_H)))
+    return largeur - DROITE - CASE_L * (colonne + 1), HAUT + CASE_H * rang
+
+
+def disposer(noms, poses, largeur, hauteur):
+    """La place de chaque nom : celle qu'on lui a donnée (comptée depuis la droite), sinon la première libre."""
+    fixes = {n: (min(max(0, largeur - poses[n][0]), largeur - CASE_L), min(max(HAUT, poses[n][1]), hauteur - BAS - CASE_H))
+             for n in noms if n in poses}
+    libres = (c for c in places(len(noms) * 4 + 40, largeur, hauteur)
+              if not any(abs(c[0] - x) < CASE_L * .7 and abs(c[1] - y) < CASE_H * .7 for x, y in fixes.values()))
+    return [fixes[n] if n in fixes else next(libres) for n in noms]
+
+
+def nom_libre(destination, nom):
+    candidat, n = destination / nom, 2
+    base, ext = os.path.splitext(nom)
+    while candidat.exists() or candidat.is_symlink():
+        candidat, n = destination / f"{base} ({n}){ext}", n + 1
+    return candidat
+
+
+def deposer(sources, destination, copie=False):
+    """Déplace (ou copie) des fichiers dans un dossier. Renvoie les arrivées ; n'écrase jamais rien."""
+    arrivees = []
+    for s in map(Path, sources):
+        dedans = s.is_dir() and destination.resolve().is_relative_to(s.resolve())
+        if dedans or (not copie and (s.parent.resolve() == destination.resolve() or dossiers.protege(s))):
+            continue
+        cible = nom_libre(destination, s.name)
+        try:
+            if not copie:
+                shutil.move(str(s), str(cible))
+            elif s.is_dir():
+                shutil.copytree(s, cible, symlinks=True)
+            else:
+                shutil.copy2(s, cible)
+            arrivees.append(cible)
+        except (OSError, shutil.Error) as erreur:
+            print(erreur, file=sys.stderr)
+    return arrivees
+
+
+def ressort(x):
+    return 1 if x >= 1 else 1 - math.exp(-4.34 * x) * math.cos(1.45 * math.pi * x) * (1 - x ** 3)
+
+
+class Icones(Gtk.DrawingArea):
+    def __init__(self, dossier):
+        super().__init__(can_focus=True)
+        self.dossier, self.t = Path(dossier), traductions.textes()
+        self.elements, self.choix, self.arrivees, self.vignettes = [], set(), {}, {}
+        self.appui = self.cadre = self.vise = self.menu = None
+        self.animer = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        self.accent = "#2ec4b6"
+        self.memoire = Path(GLib.get_user_config_dir()) / "pontis/bureau.json"
+        self.poses, self.grille, self.glissades, self.prise = {}, True, {}, (0, 0)
+        try:
+            garde = json.loads(self.memoire.read_text())
+            self.poses, self.grille = dict(garde["places"]), bool(garde["grille"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
+                        Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+        self.connect("draw", self.dessiner)
+        self.connect("button-press-event", self.presser)
+        self.connect("motion-notify-event", self.bouger)
+        self.connect("button-release-event", self.relacher)
+        self.connect("key-press-event", self.touche)
+        self.cibles = Gtk.TargetList.new([Gtk.TargetEntry.new("text/uri-list", 0, 0)])
+        self.drag_dest_set(0, [Gtk.TargetEntry.new("text/uri-list", 0, 0)], Gdk.DragAction.MOVE | Gdk.DragAction.COPY)
+        self.connect("drag-motion", self.survol)
+        self.connect("drag-leave", lambda *_: self.viser(None))
+        self.connect("drag-drop", self.lacher)
+        self.connect("drag-data-received", self.recevoir)
+        self.connect("drag-begin", self.image_glissee)
+        self.connect("drag-data-get", lambda _w, _c, donnees, *_: donnees.set_uris(
+            [Gio.File.new_for_path(c).get_uri() for c in sorted(self.choix)]))
+        self.suivi = Gio.File.new_for_path(str(self.dossier)).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+        self.suivi.connect("changed", lambda *_: self.relire())
+        self.relire(premiere=True)
+
+    # -- contenu
+    def relire(self, premiere=False):
+        connus = {str(p) for p in self.elements}
+        self.elements = lister(self.dossier)
+        noms = {str(p) for p in self.elements}
+        self.choix &= noms
+        if self.animer and not premiere and noms - connus:
+            for chemin in noms - connus:            # un nouveau fichier arrive en rebondissant
+                self.arrivees[chemin] = GLib.get_monotonic_time()
+            GLib.timeout_add(16, self.avancer)
+        self.queue_draw()
+
+    def avancer(self):
+        maintenant = GLib.get_monotonic_time()
+        self.arrivees = {c: t for c, t in self.arrivees.items() if maintenant - t < 360000}
+        self.glissades = {n: g for n, g in self.glissades.items() if maintenant - g[1] < 360000}
+        self.queue_draw()
+        return bool(self.arrivees or self.glissades)
+
+    def positions(self):
+        return disposer([p.name for p in self.elements], self.poses,
+                        self.get_allocated_width(), self.get_allocated_height())
+
+    def retenir(self):
+        try:
+            self.memoire.parent.mkdir(parents=True, exist_ok=True)
+            self.memoire.write_text(json.dumps({"grille": self.grille, "places": self.poses}))
+        except OSError as erreur:
+            print(erreur, file=sys.stderr)
+
+    def poser(self, noms_places):
+        """Donne une place à ces noms ({nom: (x, y)}) ; les icônes glissent jusqu'à elle."""
+        largeur, hauteur = self.get_allocated_width(), self.get_allocated_height()
+        avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
+        prises = [pos for n, pos in avant.items() if n not in noms_places]
+        for nom, (x, y) in noms_places.items():
+            if self.grille:
+                x, y = cellule(x, y, largeur, hauteur)
+                if (x, y) in prises:                      # case occupée : la libre la plus proche
+                    x, y = min((c for c in places(400, largeur, hauteur) if c not in prises and c[0] >= 0),
+                               key=lambda c: math.dist(c, (x, y)))
+                prises.append((x, y))
+            self.poses[nom] = [round(largeur - x), round(y)]
+        # les autres restent où ils sont
+        for nom, (x, y) in avant.items():
+            self.poses.setdefault(nom, [round(largeur - x), round(y)])
+        self.glisser_depuis(avant)
+        self.retenir()
+
+    def glisser_depuis(self, avant):
+        if self.animer:
+            maintenant = GLib.get_monotonic_time()
+            for p, pos in zip(self.elements, self.positions()):
+                if p.name in avant and avant[p.name] != pos:
+                    self.glissades[p.name] = (avant[p.name], maintenant)
+            GLib.timeout_add(16, self.avancer)
+        self.queue_draw()
+
+    def ranger(self):
+        avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
+        self.poses = {}
+        self.glisser_depuis(avant)
+        self.retenir()
+
+    def basculer_grille(self):
+        self.grille = not self.grille
+        if self.grille:
+            self.poser({p.name: pos for p, pos in zip(self.elements, self.positions())})
+        self.retenir()
+
+    def sous(self, x, y):
+        for p, (px, py) in zip(self.elements, self.positions()):
+            if px + 12 <= x <= px + CASE_L - 12 and py <= y <= py + CASE_H - 8:
+                return p
+        return None
+
+    def surface(self, p):
+        """(image, est une photo) pour un fichier."""
+        echelle, ext = self.get_scale_factor(), p.suffix.lower().lstrip(".")
+        if p.is_dir():
+            return dessin.dossier(self.accent, "", echelle), False
+        if ext in IMAGES:
+            try:
+                cle = (str(p), p.stat().st_mtime, echelle)
+            except OSError:
+                cle = (str(p), 0, echelle)
+            if cle not in self.vignettes:
+                self.vignettes[cle] = dessin.miniature(p, 66, 54, echelle)
+            if self.vignettes[cle]:
+                return self.vignettes[cle], True
+        return dessin.page(*PAGES.get(ext, (ext.upper()[:4], "#8e8e93", "")), echelle), False
+
+    # -- dessin
+    def dessiner(self, _w, cr):
+        maintenant = GLib.get_monotonic_time()
+        for p, (x, y) in zip(self.elements, self.positions()):
+            glissade = self.glissades.get(p.name)
+            if glissade:
+                (x0, y0), debut_glisse = glissade
+                k = ressort(min(1, (maintenant - debut_glisse) / 360000))
+                x, y = x0 + (x - x0) * k, y0 + (y - y0) * k
+            chemin, cx = str(p), x + CASE_L / 2
+            choisi = chemin in self.choix
+            debut = self.arrivees.get(chemin)
+            a = 1 if debut is None else min(1, (maintenant - debut) / 360000)
+            if choisi or chemin == self.vise:
+                dessin.rectangle(cr, cx - 39, y, 78, 68, 12)
+                cr.set_source_rgba(0, 0, 0, .34)
+                cr.fill_preserve()
+                cr.set_source_rgba(*(dessin.rvb(self.accent) if chemin == self.vise else (1, 1, 1)), .75 if chemin == self.vise else .35)
+                cr.set_line_width(2 if chemin == self.vise else 1)
+                cr.stroke()
+            image, photo = self.surface(p)
+            ex = image.get_device_scale()[0]
+            l, h = image.get_width() / ex, image.get_height() / ex
+            taille = min(1, 64 / l, 60 / h) * (.6 + .4 * ressort(a)) * (1.08 if chemin == self.vise else 1)
+            if photo:
+                dessin.rectangle(cr, cx - l * taille / 2 - 2, y + 34 - h * taille / 2 - 2, l * taille + 4, h * taille + 4, 8)
+                cr.set_source_rgba(1, 1, 1, a)
+                cr.fill()
+            dessin.peindre(cr, image, cx, y + 34, taille, a, 0, .8)
+            self.nom(cr, p.name, cx, y + 74, choisi, a)
+        if self.cadre:
+            x0, y0, x1, y1 = self.cadre
+            dessin.rectangle(cr, min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0), 8)
+            cr.set_source_rgba(*dessin.rvb(self.accent), .18)
+            cr.fill_preserve()
+            cr.set_source_rgba(*dessin.rvb(self.accent), .8)
+            cr.set_line_width(1)
+            cr.stroke()
+
+    def nom(self, cr, nom, cx, y, choisi, alpha):
+        hors = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
+        l, h = dessin.texte(hors, nom, 0, 0, CASE_L - 14, "#ffffff", 12, gras=True, alignement="centre")
+        if choisi:
+            dessin.plein(cr, self.accent, cx - l / 2 - 7, y - 2, l + 14, h + 4, 7, alpha)
+        coin = cx - (CASE_L - 14) / 2
+        if not choisi:                               # ombre douce : lisible sur un fond clair
+            for dx, dy in ((0, 1), (0, 2), (1, 1), (-1, 1)):
+                dessin.texte(cr, nom, coin + dx, y + dy, CASE_L - 14, "#000000", 12, .34 * alpha, True, "centre")
+        dessin.texte(cr, nom, coin, y, CASE_L - 14, "#000000" if choisi else "#ffffff", 12, alpha, True, "centre")
+
+    # -- souris et clavier
+    def presser(self, _w, ev):
+        self.grab_focus()
+        p = self.sous(ev.x, ev.y)
+        chemin = p and str(p)
+        ajout = ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK)
+        if ev.button == 3:
+            if chemin and chemin not in self.choix:
+                self.choix = {chemin}
+            elif not chemin:
+                self.choix = set()
+            self.queue_draw()
+            self.montrer_menu(p, ev)
+            return True
+        if ev.button != 1:
+            return False
+        if ev.type == Gdk.EventType._2BUTTON_PRESS and p:
+            self.appui = None
+            self.ouvrir(p)
+            return True
+        if ev.type != Gdk.EventType.BUTTON_PRESS:
+            return True
+        if chemin:
+            if ajout:
+                self.choix ^= {chemin}
+            elif chemin not in self.choix:
+                self.choix = {chemin}
+            self.appui = (ev.x, ev.y)
+        else:
+            if not ajout:
+                self.choix = set()
+            self.cadre, self.appui = (ev.x, ev.y, ev.x, ev.y), None
+        self.queue_draw()
+        return True
+
+    def bouger(self, _w, ev):
+        if self.cadre:
+            x0, y0 = self.cadre[:2]
+            self.cadre = (x0, y0, ev.x, ev.y)
+            gauche, droite, haut, bas = min(x0, ev.x), max(x0, ev.x), min(y0, ev.y), max(y0, ev.y)
+            self.choix = {str(p) for p, (x, y) in zip(self.elements, self.positions())
+                          if x + 12 < droite and x + CASE_L - 12 > gauche and y < bas and y + CASE_H - 8 > haut}
+            self.queue_draw()
+        elif self.appui and self.choix and abs(ev.x - self.appui[0]) + abs(ev.y - self.appui[1]) > 7:
+            self.prise, self.appui = self.appui, None
+            self.drag_begin_with_coordinates(self.cibles, Gdk.DragAction.MOVE | Gdk.DragAction.COPY, 1, ev, -1, -1)
+        return True
+
+    def relacher(self, *_):
+        self.appui = self.cadre = None
+        self.queue_draw()
+        return True
+
+    def touche(self, _w, ev):
+        if ev.keyval == Gdk.KEY_Delete:
+            self.jeter()
+        elif ev.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            for chemin in sorted(self.choix):
+                self.ouvrir(Path(chemin))
+        elif ev.keyval == Gdk.KEY_F2 and len(self.choix) == 1:
+            self.demander_nom(Path(next(iter(self.choix))))
+        elif ev.keyval == Gdk.KEY_Escape:
+            self.choix = set()
+            self.queue_draw()
+        else:
+            return False
+        return True
+
+    # -- glisser-déposer
+    def image_glissee(self, _w, contexte):
+        echelle, choisis = self.get_scale_factor(), [Path(c) for c in sorted(self.choix)][:3]
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 96 * echelle, 96 * echelle)
+        surface.set_device_scale(echelle, echelle)
+        cr = cairo.Context(surface)
+        for k, p in reversed(list(enumerate(choisis))):
+            image, _photo = self.surface(p)
+            ex = image.get_device_scale()[0]
+            taille = min(1, 64 * ex / image.get_width(), 60 * ex / image.get_height())
+            dessin.peindre(cr, image, 48 + k * 8, 48 + k * 7, taille, .93, k * 5)
+        surface.set_device_offset(-48 * echelle, -48 * echelle)
+        Gtk.drag_set_icon_surface(contexte, surface)
+
+    def viser(self, chemin):
+        if chemin != self.vise:
+            self.vise = chemin
+            self.queue_draw()
+
+    def survol(self, _w, contexte, x, y, instant):
+        p = self.sous(x, y)
+        self.viser(str(p) if p and p.is_dir() and str(p) not in self.choix else None)
+        # déplacer, sauf avec Ctrl (GTK propose « copier » de lui-même : on ne le suit pas)
+        ctrl = Gdk.Keymap.get_for_display(self.get_display()).get_modifier_state() & Gdk.ModifierType.CONTROL_MASK
+        action = Gdk.DragAction.COPY if ctrl else Gdk.DragAction.MOVE
+        if not self.vise and Gtk.drag_get_source_widget(contexte) is self:
+            action = Gdk.DragAction.MOVE                 # simple changement de place
+        Gdk.drag_status(contexte, action, instant)
+        return True
+
+    def lacher(self, _w, contexte, x, y, instant):
+        p = self.sous(x, y)
+        self.destination = p if p and p.is_dir() else self.dossier
+        self.drag_get_data(contexte, Gdk.atom_intern("text/uri-list", False), instant)
+        return True
+
+    def recevoir(self, _w, contexte, x, y, donnees, _info, instant):
+        sources = [c for c in (Gio.File.new_for_uri(u).get_path() for u in donnees.get_uris()) if c]
+        copie = contexte.get_selected_action() == Gdk.DragAction.COPY
+        destination = self.destination
+        if destination == self.dossier and Gtk.drag_get_source_widget(contexte) is self:
+            dx, dy = x - self.prise[0], y - self.prise[1]
+            self.poser({p.name: (px + dx, py + dy) for p, (px, py) in zip(self.elements, self.positions())
+                        if str(p) in self.choix})
+        else:
+            def travail():
+                arrivees = deposer(sources, destination, copie)
+                GLib.idle_add(self.accueillir, arrivees, x, y)
+            threading.Thread(target=travail, daemon=True).start()
+        self.viser(None)
+        Gtk.drag_finish(contexte, True, False, instant)
+
+    def accueillir(self, arrivees, x, y):
+        """Les fichiers lâchés sur le bureau se posent sous la souris."""
+        self.relire()
+        ici = [p for p in arrivees if p.parent == self.dossier]
+        if ici:
+            self.poser({p.name: (x - CASE_L / 2 + k * 16, y - 34 + k * 16) for k, p in enumerate(ici)})
+        return False
+
+    # -- commandes
+    def depart(self, p):
+        """Note l'icône d'où la fenêtre doit sortir (lue par pontis-fenetres.c)."""
+        base = os.environ.get("XDG_RUNTIME_DIR")
+        place = next((pos for e, pos in zip(self.elements, self.positions()) if e == p), None)
+        if not base or not place:
+            return
+        dossier = Path(base) / "pontis-dock"
+        image, _photo = self.surface(p)
+        ex = image.get_device_scale()[0]
+        portrait = cairo.ImageSurface(cairo.FORMAT_ARGB32, 192, 192)
+        dessin.peindre(cairo.Context(portrait), image, 96, 96, min(192 * ex / image.get_width(), 192 * ex / image.get_height()))
+        try:
+            dossier.mkdir(exist_ok=True)
+            portrait.write_to_png(str(dossier / "bureau.png"))
+            (dossier / "bureau").write_text(f"clic {round(time.monotonic() * 1000) + 4000} {place[0] + CASE_L / 2} "
+                                            f"{place[1] + 34} 64 {dossier / 'bureau.png'}\n")
+        except (OSError, cairo.Error) as erreur:
+            print(erreur, file=sys.stderr)
+
+    def ouvrir(self, p):
+        self.depart(p)
+        try:
+            if p.is_dir():
+                Gio.Subprocess.new(["pontis-fichiers", str(p)], Gio.SubprocessFlags.NONE)
+            else:
+                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(str(p)).get_uri(),
+                                                   self.get_display().get_app_launch_context())
+        except GLib.Error as erreur:
+            print(erreur.message, file=sys.stderr)
+
+    def jeter(self):
+        for chemin in sorted(self.choix):
+            if not dossiers.protege(chemin):
+                try:
+                    Gio.File.new_for_path(chemin).trash(None)
+                except GLib.Error as erreur:
+                    print(erreur.message, file=sys.stderr)
+        self.relire()
+
+    def nouveau_dossier(self):
+        neuf = nom_libre(self.dossier, self.t["nouveau_dossier"])
+        try:
+            neuf.mkdir()
+        except OSError as erreur:
+            return print(erreur, file=sys.stderr)
+        self.relire()
+        self.choix = {str(neuf)}
+        self.demander_nom(neuf)
+
+    def renommer(self, ancien, nom):
+        neuf = ancien.with_name(nom) if nom and "/" not in nom and nom not in (".", "..") else None
+        if neuf is None or neuf.exists() or neuf.is_symlink() or dossiers.protege(ancien):
+            return False
+        try:
+            ancien.rename(neuf)
+        except OSError:
+            return False
+        if ancien.name in self.poses:
+            self.poses[neuf.name] = self.poses.pop(ancien.name)
+            self.retenir()
+        self.relire()
+        self.choix = {str(neuf)}
+        return True
+
+    def demander_nom(self, p):
+        place = next((pos for e, pos in zip(self.elements, self.positions()) if e == p), None)
+        if not place:
+            return
+        bulle = Gtk.Popover(relative_to=self, position=Gtk.PositionType.LEFT)
+        bulle.get_style_context().add_class("nom-bureau")
+        zone = Gdk.Rectangle()
+        zone.x, zone.y, zone.width, zone.height = place[0] + 12, place[1], CASE_L - 24, CASE_H - 8
+        bulle.set_pointing_to(zone)
+        champ = Gtk.Entry(text=p.name, width_chars=22, margin=8)
+
+        def valider(_c):
+            if champ.get_text() == p.name or self.renommer(p, champ.get_text()):
+                bulle.popdown()
+            else:
+                champ.get_style_context().add_class("refus")
+        champ.connect("activate", valider)
+        bulle.add(champ)
+        champ.show()
+        bulle.popup()
+        champ.grab_focus()
+        champ.select_region(0, len(p.stem) if p.is_file() else -1)
+        self.bulle = bulle
+
+    def entrees_menu(self, p):
+        """(clé, action) ou None pour un trait."""
+        if p:
+            un, fixe = len(self.choix) == 1, any(map(dossiers.protege, self.choix))
+            return [("ouvrir", lambda: [self.ouvrir(Path(c)) for c in sorted(self.choix)]),
+                    ("renommer", (lambda: self.demander_nom(p)) if un and not fixe else None), None,
+                    ("mettre_corbeille", None if fixe else self.jeter)]
+        lancer = lambda *c: Gio.Subprocess.new(list(c), Gio.SubprocessFlags.NONE)
+        return [("nouveau_dossier", self.nouveau_dossier),
+                ("ranger", self.ranger), ("aligner_grille", self.basculer_grille, self.grille), None,
+                ("applications", lambda: lancer("pontis-shell", "apps")),
+                ("rechercher", lambda: lancer("pontis-quicksearch")),
+                ("parametres", lambda: lancer("pontis-parametres"))]
+
+    def montrer_menu(self, p, ev):
+        menu = Gtk.Menu()
+        menu.get_style_context().add_class("menu-bureau")
+        visuel = menu.get_toplevel().get_screen().get_rgba_visual()
+        if visuel:
+            menu.get_toplevel().set_visual(visuel)
+        for entree in self.entrees_menu(p):
+            if entree is None:
+                menu.append(Gtk.SeparatorMenuItem())
+                continue
+            boite = Gtk.Box(spacing=18)
+            boite.pack_start(Gtk.Label(label=self.t[entree[0]], xalign=0), True, True, 0)
+            if len(entree) > 2 and entree[2]:
+                boite.pack_end(Gtk.Label(label="\u2713"), False, False, 0)
+            ligne = Gtk.MenuItem()
+            ligne.add(boite)
+            ligne.set_sensitive(entree[1] is not None)
+            ligne.connect("activate", lambda _l, a=entree[1]: a())
+            menu.append(ligne)
+        menu.show_all()
+        menu.attach_to_widget(self)
+        menu.popup_at_pointer(ev)
+        self.menu = menu
+
+
+CSS = """
+.menu-bureau, .menu-bureau decoration { background: transparent; border: none; box-shadow: none; }
+menu.menu-bureau { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 14px; padding: 5px; }
+.menu-bureau menuitem { border-radius: 9px; padding: 6px 14px; min-width: 170px; }
+.menu-bureau menuitem label { color: @ink; font: 500 13px Inter; text-shadow: none; }
+.menu-bureau menuitem:hover { background-color: @accent; }
+.menu-bureau menuitem:hover label { color: #000000; }
+.menu-bureau menuitem:disabled label { opacity: .4; }
+.menu-bureau separator { background-color: alpha(@ink,.12); min-height: 1px; margin: 4px 8px; }
+popover.nom-bureau { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 14px; }
+.nom-bureau entry { background: alpha(@ink,.08); color: @ink; border: 1px solid @accent; border-radius: 9px;
+                    box-shadow: none; }
+.nom-bureau entry.refus { border-color: #e5484d; }
+"""
+
+
+def couleurs():
+    style = Path(GLib.get_user_config_dir()) / "pontis/pulsar.css"
+    trouvees = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9a-fA-F]{6})", style.read_text())) if style.exists() else {}
+    return {"panel": "#1d1d1e", "ink": "#ffffff", "accent": "#2ec4b6", **trouvees}
+
+
+def main():
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell as Layer
+
+    fournisseur, ecran = Gtk.CssProvider(), Gdk.Screen.get_default()
+    fenetre = Gtk.Window()
+    fenetre.set_app_paintable(True)
+    fenetre.set_visual(ecran.get_rgba_visual())
+    Layer.init_for_window(fenetre)
+    Layer.set_layer(fenetre, Layer.Layer.BOTTOM)     # au-dessus du fond d'écran, sous les fenêtres
+    Layer.set_namespace(fenetre, "pontis-icones")
+    for bord in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+        Layer.set_anchor(fenetre, bord, True)
+    Layer.set_exclusive_zone(fenetre, -1)
+    Layer.set_keyboard_mode(fenetre, Layer.KeyboardMode.ON_DEMAND)
+    dossiers.creer()
+    icones = Icones(bureau())
+
+    def peindre_style(*_):
+        c = couleurs()
+        icones.accent = c["accent"]
+        fournisseur.load_from_data(("".join(f"@define-color {n} {v};\n" for n, v in c.items()) + CSS).encode())
+        icones.queue_draw()
+    peindre_style()
+    Gtk.StyleContext.add_provider_for_screen(ecran, fournisseur, 800)
+    suivi = Gio.File.new_for_path(str(Path(GLib.get_user_config_dir()) / "pontis/pulsar.css")).monitor_file(
+        Gio.FileMonitorFlags.NONE, None)
+    suivi.connect("changed", peindre_style)
+    fenetre.add(icones)
+    fenetre.show_all()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

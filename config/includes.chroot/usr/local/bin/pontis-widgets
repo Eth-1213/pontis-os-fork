@@ -14,7 +14,7 @@ Layer.set_layer(window, Layer.Layer.BOTTOM)
 Layer.set_anchor(window, Layer.Edge.RIGHT, True)
 Layer.set_anchor(window, Layer.Edge.TOP, True)
 Layer.set_margin(window, Layer.Edge.TOP, 14)
-Layer.set_margin(window, Layer.Edge.RIGHT, 20)
+Layer.set_margin(window, Layer.Edge.RIGHT, 250)        # les fichiers du bureau sont à droite
 Layer.set_namespace(window, "pontis-widgets")
 css = Gtk.CssProvider()
 css.load_from_data(b"""
