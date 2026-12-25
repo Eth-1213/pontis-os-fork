@@ -10,6 +10,7 @@ import platform
 import re
 import shutil
 import subprocess
+import unicodedata
 import sys
 import threading
 
@@ -28,7 +29,8 @@ IMAGES = (".png", ".jpg", ".jpeg", ".webp")
 
 def ponts():
     """Les ponts livrés avec Pontis : (nom, chemin). Déposer un fichier dans « ponts » suffit à l'ajouter."""
-    autres = sorted(f for f in (FONDS / "ponts").glob("*") if f.suffix.lower() in IMAGES)
+    autres = sorted((f for f in (FONDS / "ponts").glob("*") if f.suffix.lower() in IMAGES),
+                    key=lambda f: unicodedata.normalize("NFKD", f.name).casefold())     # « Ś » se range avec « S »
     return [(None, str(FONDS / "pont.png"))] + [(f.stem, str(f)) for f in autres]
 
 

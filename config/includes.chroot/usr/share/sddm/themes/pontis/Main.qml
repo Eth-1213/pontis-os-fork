@@ -27,7 +27,7 @@ Rectangle {
 
     /* le fond suit le choix fait dans les Réglages (theme.conf.user, écrit par lib/pontis/fonds.py).
        Seuls les ponts livrés sont acceptés : tout autre nom ramène Londres */
-    readonly property var ponts: ["londres", "ada", "brooklyn", "erasmus", "george-washington", "golden-gate", "maracaibo", "reggio-emilia", "rion-antirion"]
+    readonly property var ponts: ["londres", "ada", "brooklyn", "chaban-delmas", "erasmus", "george-washington", "golden-gate", "indian-river", "köhlbrand", "maracaibo", "molenbrug", "rama-viii", "reggio-emilia", "rion-antirion", "russky", "severin", "świętokrzyski", "vasco-da-gama", "yavuz-sultan-selim", "zolotoy"]
     readonly property string pont: ponts.indexOf(String(config.pont)) >= 0 ? String(config.pont) : "londres"
     readonly property string image: pont + (String(config.nuit) === "true" ? "-nuit" : "")
     readonly property bool origine: image === "londres"

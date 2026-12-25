@@ -22,3 +22,27 @@ ponts/Maracaibo.jpg : « Rafael Urdaneta Bridge 4 », Wilfredo Rodríguez (Wilfr
 ponts/Reggio Emilia.jpg : « Ponte Calatrava Vista Drone Reggio Emilia », Nicola Tampelloni, Wikimedia Commons,
 CC BY-SA 4.0.
 Leurs versions de nuit (ponts/nuit/, Muse) et leurs découpes (Nano Banana) sont sous la même licence que la photo.
+
+ponts/Chaban-Delmas.jpg : « Bordeaux Pont Jacques-Chaban-Delmas 15 », Zairon,
+Wikimedia Commons, CC BY-SA 4.0.
+ponts/Indian River.jpg : « Indian River Inlet Bridge 2020c », Antony-22,
+Wikimedia Commons, CC BY-SA 4.0.
+ponts/Köhlbrand.jpg : « Köhlbrandbrücke Ansicht Neuhof 02 », Dirtsc,
+Wikimedia Commons, CC BY-SA 4.0.
+ponts/Molenbrug.jpg : « Kampen, Molenbrug. 28-02-2022. (actm.) 06 », Agnes Monkelbaan,
+Wikimedia Commons, CC BY-SA 4.0.
+ponts/Rama VIII.jpg : « Rama VIII Bridge from the Bank of Thailand Learning Center, December 2024 », Paul_012,
+Wikimedia Commons, CC BY-SA 4.0.
+ponts/Russky.jpg : « Russky Bridge (October 2024)-0 4 », Vyacheslav Bukharov,
+Wikimedia Commons, CC BY-SA 4.0.
+ponts/Severin.jpg : « Severinsbrücke 2013-08-03-02 », Rolf Heinrich, Köln,
+Wikimedia Commons, CC BY 3.0.
+ponts/Świętokrzyski.jpg : « Most Świętokrzyski 2011 », Marcin Białek,
+Wikimedia Commons, CC BY-SA 3.0.
+ponts/Vasco da Gama.jpg : « Ponte Vasco da Gama at Sunrise », André B. Matos,
+Wikimedia Commons, CC BY-SA 4.0.
+ponts/Yavuz Sultan Selim.jpg : « Yavuz Sultan Selim Bridge from Yoros Castle 3 », Joseolgon,
+Wikimedia Commons, CC BY 4.0.
+ponts/Zolotoy.jpg : « Vladivostok Zolotoy Rog Bay P8050527 2200 », Alexxx1979,
+Wikimedia Commons, CC BY-SA 4.0.
+Leurs versions de nuit (ponts/nuit/, Muse) et leurs découpes (Nano Banana) sont sous la même licence que la photo.
