@@ -51,3 +51,32 @@ Leurs versions de nuit (ponts/nuit/, Muse) et leurs découpes (Nano Banana) sont
 
 Indian River et Vasco da Gama, page de connexion seulement : le pont est descendu pour dégager l'heure,
 et le ciel ajouté au-dessus (jour et nuit) a été dessiné avec un outil d'IA (Muse).
+
+Pages des photos (ponts/) :
+Ada : https://commons.wikimedia.org/wiki/File:Serbia,_Belgrade,_Ada_Bridge_2013-03-17.jpg
+Brooklyn : https://commons.wikimedia.org/wiki/File:Brooklyn-side_tower_of_the_Brooklyn_Bridge_from_Brooklyn_Bridge_Park,_New_York_City.jpg
+Calatrava : https://commons.wikimedia.org/wiki/File:Ponte_Calatrava_Vista_Drone_Reggio_Emilia.jpg
+Chaban-Delmas : https://commons.wikimedia.org/wiki/File:Bordeaux_Pont_Jacques-Chaban-Delmas_15.jpg
+Erasmus : https://commons.wikimedia.org/wiki/File:Rotterdam,_de_Erasmusbrug_vanaf_de_Holland-Amerikakade_IMG_1164_2022-04-17_19.32.jpg
+George Washington : https://commons.wikimedia.org/wiki/File:George_Washington_Bridge_from_Englewood_Basin_NJ2.jpg
+Golden Gate : https://commons.wikimedia.org/wiki/File:Golden_Gate_Bridge_as_seen_from_Battery_East.jpg
+Indian River : https://commons.wikimedia.org/wiki/File:Indian_River_Inlet_Bridge_2020c.jpg
+Köhlbrand : https://commons.wikimedia.org/wiki/File:K%C3%B6hlbrandbr%C3%BCcke_Ansicht_Neuhof_02.jpg
+Molenbrug : https://commons.wikimedia.org/wiki/File:Kampen,_Molenbrug._28-02-2022._(actm.)_06.jpg
+Rafael Urdaneta : https://commons.wikimedia.org/wiki/File:Rafael_Urdaneta_Bridge_4.jpg
+Rama VIII : https://commons.wikimedia.org/wiki/File:Rama_VIII_Bridge_from_the_Bank_of_Thailand_Learning_Center,_December_2024.jpg
+Rion-Antirion : https://commons.wikimedia.org/wiki/File:C2.35_R%C3%ADobr%C3%BCcke.jpg
+Russky : https://commons.wikimedia.org/wiki/File:Russky_Bridge_(October_2024)-0_4.jpg
+Severin : https://commons.wikimedia.org/wiki/File:Severinsbr%C3%BCcke_2013-08-03-02.JPG
+Vasco da Gama : https://commons.wikimedia.org/wiki/File:Ponte_Vasco_da_Gama_at_Sunrise.jpg
+Yavuz Sultan Selim : https://commons.wikimedia.org/wiki/File:Yavuz_Sultan_Selim_Bridge_from_Yoros_Castle_3.jpg
+Zolotoy Rog : https://commons.wikimedia.org/wiki/File:Vladivostok_Zolotoy_Rog_Bay_P8050527_2200.jpg
+Świętokrzyski : https://commons.wikimedia.org/wiki/File:Most_%C5%9Awi%C4%99tokrzyski_2011.jpg
+
+Textes des licences :
+CC BY-SA 3.0 : https://creativecommons.org/licenses/by-sa/3.0/
+CC BY-SA 4.0 : https://creativecommons.org/licenses/by-sa/4.0/
+CC BY 2.0 : https://creativecommons.org/licenses/by/2.0/
+CC BY 3.0 : https://creativecommons.org/licenses/by/3.0/
+CC BY 4.0 : https://creativecommons.org/licenses/by/4.0/
+CC0 : https://creativecommons.org/publicdomain/zero/1.0/
