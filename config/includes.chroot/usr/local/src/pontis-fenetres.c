@@ -67,7 +67,7 @@ struct image {
 struct anim {
 	struct wl_list lien;
 	struct vue *vue;                    /* NULL dès que la fenêtre part */
-	bool ouvre, epingle, fondu, depuis_clic;
+	bool ouvre, epingle, fondu, depuis_clic, bureau;
 	double debut, echelle;
 	struct wlr_output *sortie;
 	struct wlr_box zone;                /* partie de l'écran redessinée */
@@ -436,12 +436,15 @@ static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
 	struct decoupe d = {.coins = true};
 	double ombre, corps = 1, vide;
 	if (a->ouvre) {
+		/* depuis le bureau, elle décolle en douceur de son icône : on la voit partir */
+		if (a->bureau) t = 1.09 * t * t / (t + .09);
 		const double va = elan(7.7 * t) / elan(7.7), croit = elan(9 * fmax(0, t - .115)) / elan(9 * .885);
 		const double k = .14 * va + .86 * croit, plie = 4 * k * (1 - k), s = start + (1 - start) * k;
 		q = (struct pose){mx + dx * (1 - va), my + dy * (1 - va) * (1 - .28 * va), s, s,
 			pente * .012 * plie * DEG, -18 * borne(dy / 320) * plie * DEG};
 		d.cote = fmax(0, (l - h) / 2) * pow(1 - croit, 5);
 		d.rayon = (tuile * .30 * (1 - k) + a->rayon * k + 13 * plie) / s;
+		if (a->bureau) corps = doux((t - .06) / .1);   /* l'icône part seule : pas de bord de fenêtre dessous */
 		ombre = doux((t - .5) / .5);
 		vide = 1 - doux((t - .26) / .49);
 	} else {
@@ -478,7 +481,7 @@ static void composer(struct anim *a, struct wlr_render_pass *p, double t) {
 		q.s = A[1] + (B[1] - A[1]) * m; q.sy = A[2] + (B[2] - A[2]) * m;
 		q.bascule = 0; q.biais *= .75;
 		plaquer(a, p, &a->icone, carre, carre, q, (struct decoupe){0},
-			doux((fmin(1, ms / 360) - .25) / .112) * (a->epingle || a->vol[0] ? 1 : 1 - doux((t - .7) / .3)));
+			doux((fmin(1, ms / 360) - .25) / .112) * (a->epingle || a->bureau ? 1 : 1 - doux((t - .7) / .3)));
 	}
 }
 
@@ -591,7 +594,10 @@ static bool trouver(struct vue *v, struct anim *a) {
 	if (portrait[0]) {
 		a->ix = cx; a->iy = cy; a->it = ct; a->epingle = false; a->depuis_clic = true;
 		strcpy(fichier, portrait);
-		if (!strcmp(portrait, v->bureau)) snprintf(a->vol, sizeof a->vol, "%s.vol", portrait);
+		if (!strcmp(portrait, v->bureau)) {
+			a->bureau = true;
+			snprintf(a->vol, sizeof a->vol, "%s.vol", portrait);
+		}
 	}
 	if (!fichier[0] || a->it < 8 || a->fen.width < 40 || a->fen.height < 40) return false;
 	a->icone.texture = lire_png(fichier, NULL);
