@@ -134,7 +134,7 @@ def ecrire(nom, valeur):
 def interface():
     import gi
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
-    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
     t = traductions_parametres.textes()
 
     def arrondi(cr, x, y, l, h, r):
@@ -349,6 +349,7 @@ def interface():
                 e = Gtk.Label(xalign=0, wrap=True, max_width_chars=58, width_chars=58)
                 (e.set_markup if lien else e.set_text)(contenu)
                 if classe: e.get_style_context().add_class(classe)
+                if lien: e.connect("activate-link", self.ouvrir_lien)
                 return e
 
             def a(adresse, texte):
@@ -368,6 +369,8 @@ def interface():
             defile = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             defile.set_size_request(-1, max(240, min(400, self.total.get_allocated_height() - 190)))
             defile.add(liste); carte.add(defile)
+            self.avis_credits = ligne("", "pale"); self.avis_credits.set_xalign(.5)
+            carte.add(self.avis_credits)
             fermer = Gtk.Button(label=t["fermer"], halign=Gtk.Align.CENTER)
             fermer.connect("clicked", lambda _b: self.fermer_credits())
             carte.add(fermer)
@@ -411,6 +414,15 @@ def interface():
                 poser(1, 1)
             voile.show_all()
             fermer.grab_focus()
+
+        def ouvrir_lien(self, etiquette, adresse):
+            """Pontis est livré sans navigateur : sans application pour l'ouvrir, l'adresse est copiée."""
+            if Gio.AppInfo.get_default_for_uri_scheme(adresse.split(":")[0]):
+                return False                                    # GTK l'ouvre
+            presse = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            presse.set_text(adresse, -1); presse.store()
+            self.avis_credits.set_text(t["copie"])
+            return True
 
         def clic_voile(self, carte, ev):
             """Un clic à côté de la carte la ferme."""

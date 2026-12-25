@@ -65,5 +65,8 @@ fen.animer = True
 fen.bouton_credits.clicked()
 assert len(fen.lignes_credits) == 20
 attendre(lambda: fen.etat_credits["taille"] == 1)
+from unittest import mock
+with mock.patch.object(Gio.AppInfo, "get_default_for_uri_scheme", return_value=None):
+    assert fen.ouvrir_lien(None, p.credits.PONTS[0][4]) and fen.avis_credits.get_text() == t["copie"]
 fen.fermer_credits(); attendre(lambda: fen.carte_credits is None)
 print("Paramètres : OK")
