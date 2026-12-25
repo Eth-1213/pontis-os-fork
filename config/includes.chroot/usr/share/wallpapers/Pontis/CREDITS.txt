@@ -18,8 +18,8 @@ ponts/Erasmus.jpg : « Rotterdam, de Erasmusbrug vanaf de Holland-Amerikakade IM
 Michielverbeek, Wikimedia Commons, CC BY-SA 4.0.
 ponts/George Washington.jpg : « George Washington Bridge from Englewood Basin NJ2 », Acroterion,
 Wikimedia Commons, CC BY-SA 4.0. Sur la page de connexion, le ciel est prolongé vers le haut avec un outil d'IA.
-ponts/Maracaibo.jpg : « Rafael Urdaneta Bridge 4 », Wilfredo Rodríguez (Wilfredor), Wikimedia Commons, CC0.
-ponts/Reggio Emilia.jpg : « Ponte Calatrava Vista Drone Reggio Emilia », Nicola Tampelloni, Wikimedia Commons,
+ponts/Rafael Urdaneta.jpg : « Rafael Urdaneta Bridge 4 », Wilfredo Rodríguez (Wilfredor), Wikimedia Commons, CC0.
+ponts/Calatrava.jpg : « Ponte Calatrava Vista Drone Reggio Emilia », Nicola Tampelloni, Wikimedia Commons,
 CC BY-SA 4.0.
 Leurs versions de nuit (ponts/nuit/, Muse) et leurs découpes (Nano Banana) sont sous la même licence que la photo.
 
@@ -43,7 +43,7 @@ ponts/Vasco da Gama.jpg : « Ponte Vasco da Gama at Sunrise », André B. Matos,
 Wikimedia Commons, CC BY-SA 4.0.
 ponts/Yavuz Sultan Selim.jpg : « Yavuz Sultan Selim Bridge from Yoros Castle 3 », Joseolgon,
 Wikimedia Commons, CC BY 4.0.
-ponts/Zolotoy.jpg : « Vladivostok Zolotoy Rog Bay P8050527 2200 », Alexxx1979,
+ponts/Zolotoy Rog.jpg : « Vladivostok Zolotoy Rog Bay P8050527 2200 », Alexxx1979,
 Wikimedia Commons, CC BY-SA 4.0.
 Leurs versions de nuit (ponts/nuit/, Muse) et leurs découpes (Nano Banana) sont sous la même licence que la photo.
 

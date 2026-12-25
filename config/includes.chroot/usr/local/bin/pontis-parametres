@@ -432,7 +432,7 @@ def interface():
             actuel = fond_actuel()
             if actuel == FOND_DEFAUT:
                 actuel = str(FONDS / "pont.png")
-            photos = [(n or t["pont"], c) for n, c in ponts()] + [(Path(c).stem, c) for c in mes_photos()]
+            photos = [(n or "Tower Bridge", c) for n, c in ponts()] + [(Path(c).stem, c) for c in mes_photos()]
             if actuel not in [c for _n, c in photos]:        # choisi ailleurs, depuis Fichiers par exemple
                 photos.append((Path(actuel).stem, actuel))
             # en haut : le fond choisi en auto, clair et sombre — seulement s'il a une version de nuit
