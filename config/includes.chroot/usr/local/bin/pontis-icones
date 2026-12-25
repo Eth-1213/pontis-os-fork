@@ -24,6 +24,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 import dossiers
 import fichiers_dessin as dessin
 import traductions_fichiers as traductions
+from fonds import du_theme
 
 CASE_L, CASE_H = 104, 100
 HAUT, BAS, DROITE = 66, 102, 16        # la place des barres du haut et du dock
@@ -751,6 +752,7 @@ def main():
     suivi = Gio.File.new_for_path(str(Path(GLib.get_user_config_dir()) / "pontis/pulsar.css")).monitor_file(
         Gio.FileMonitorFlags.NONE, None)
     suivi.connect("changed", peindre_style)
+    suivi.connect("changed", lambda *_: voir_fond())           # le thème change la version du fond
     choix_fond = Path(GLib.get_user_config_dir()) / "pontis/fond"
 
     def voir_fond(*_):
@@ -758,8 +760,9 @@ def main():
             chemin = choix_fond.read_text().strip()
         except OSError:
             chemin = ""
-        icones.fond = chemin if chemin and Path(chemin).is_file() else "/usr/share/wallpapers/Pontis/pont.png"
-        icones.clair = bool(chemin) and fond_clair(chemin)
+        chemin = du_theme(chemin if chemin and Path(chemin).is_file() else "/usr/share/wallpapers/Pontis/pont.png")
+        icones.fond = chemin
+        icones.clair = fond_clair(chemin)
         icones.queue_draw()
     voir_fond()
     suivi_fond = Gio.File.new_for_path(str(choix_fond)).monitor_file(Gio.FileMonitorFlags.NONE, None)

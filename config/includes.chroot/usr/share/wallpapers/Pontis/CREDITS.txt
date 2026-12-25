@@ -1,0 +1,8 @@
+Fonds d'écran de Pontis.
+
+ponts/Golden Gate.jpg : « Golden Gate Bridge as seen from Battery East », Frank Schulenburg,
+Wikimedia Commons, CC BY-SA 4.0. Recadrée.
+ponts/nuit/Golden Gate.jpg : version de nuit de la même photo, faite avec un outil d'IA (Muse) ; CC BY-SA 4.0.
+
+pont.png et nuit/pont.jpg (Tower Bridge, Londres) : photo fournie par l'auteur du projet, licence à confirmer ;
+la version de nuit a été faite avec un outil d'IA (Muse).

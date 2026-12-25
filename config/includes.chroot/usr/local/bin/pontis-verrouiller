@@ -15,6 +15,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+from fonds import du_theme
+
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "pontis"
 COULEUR = re.compile(r"^#?([0-9a-fA-F]{6})$")
 DEFAUTS = {"panel": "1d1d1e", "ink": "ffffff", "accent": "7c8cff"}
@@ -45,7 +48,7 @@ def fond_image():
     try:
         chemin = Path((CONFIG / "fond").read_text().strip())
         if chemin.is_file() and chemin.suffix.lower() in (".png", ".jpg", ".jpeg"):
-            return str(chemin)
+            return du_theme(str(chemin))
     except OSError:
         pass
     return None

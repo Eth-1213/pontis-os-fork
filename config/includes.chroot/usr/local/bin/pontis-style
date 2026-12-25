@@ -9,6 +9,7 @@ from xml.sax.saxutils import quoteattr
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 import couleurs
+from fonds import du_theme
 from traductions_bureau import textes
 
 folder = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"pontis"
@@ -80,6 +81,21 @@ try:
         subprocess.run(["labwc", "--reconfigure"], check=False)
 except OSError as erreur:
     print(erreur, file=sys.stderr)
+
+# Le fond suit le thème : de nuit en sombre. On ne relance le dessin du fond que s'il y a deux versions.
+if args in (["Pontis"], ["PontisClair"]) and os.environ.get("WAYLAND_DISPLAY"):
+    try:
+        choix = (folder/"fond").read_text().strip()
+    except OSError:
+        choix = ""
+    choix = choix if choix and os.path.isfile(choix) else "/usr/share/wallpapers/Pontis/pont.png"
+    if du_theme(choix, True) != du_theme(choix, False):
+        try:
+            subprocess.run(["pkill", "-x", "swaybg"], check=False)
+            subprocess.Popen(["swaybg", "-m", "fill", "-i", du_theme(choix, not light)], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as erreur:
+            print(erreur, file=sys.stderr)
 
 # En dernier : c'est ce fichier que le bureau surveille.
 css.write_text(f"@define-color panel {panel};\n@define-color ink {ink};\n@define-color accent {color};\n"

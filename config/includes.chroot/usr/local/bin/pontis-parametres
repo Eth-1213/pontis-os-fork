@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 import couleurs
 import systeme
 import traductions_parametres
+from fonds import du_theme
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
@@ -106,7 +107,7 @@ def appliquer():
         subprocess.run(["pkill", "-x", programme], check=False)
     spawn = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     if shutil.which("swaybg"):
-        subprocess.Popen(["swaybg", "-m", "fill", "-i", fond_actuel()], **spawn)
+        subprocess.Popen(["swaybg", "-m", "fill", "-i", du_theme(fond_actuel())], **spawn)
     minutes = lire(CONFIG / "veille", "10")
     # session d'essai (clé, DVD) : pas de verrouillage tout seul, personne n'en connaît le mot de passe
     if shutil.which("swayidle") and minutes.isdigit() and int(minutes) > 0 and not Path("/run/live/medium").exists():
@@ -370,6 +371,8 @@ def interface():
         def style(self, *args):
             subprocess.run(["pontis-style", *args], check=False)
             recolorer(); GLib.idle_add(self.maj_apparence)
+            if hasattr(self, "fonds"):
+                GLib.idle_add(self.maj_fonds)
 
         # -- fond d'écran : la grille des ponts, et ses propres photos
         def p_fond(self):
@@ -384,7 +387,7 @@ def interface():
             b = Gtk.Button(); b.get_style_context().add_class("choix"); b.nom_fond = nom
             boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
             zone = Gtk.DrawingArea(); zone.set_size_request(largeur, hauteur)
-            image = image_couvrante(chemin, 146, 94, self.get_scale_factor()) if chemin else None
+            image = image_couvrante(du_theme(chemin), 146, 94, self.get_scale_factor()) if chemin else None
 
             def dessiner(_w, cr):
                 if choisi:

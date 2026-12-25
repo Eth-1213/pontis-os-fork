@@ -103,6 +103,7 @@ reste obligatoire après chaque changement du moteur.
 - Corrigé au passage : le calque du glisser bloquait tous les clics sur les fichiers (les images construites avant cette correction ont ce défaut).
 - - Fichiers sur le bureau (`pontis-icones`) : en colonnes à droite, placement libre aligné sur la grille (au choix), « Clean Up », glisser-déposer, clic droit, ouverture et fermeture animées depuis/vers l'icône. Pas encore : glisser du bureau vers une fenêtre Fichiers.
 - Clic droit sur le fond : menu avec icônes, au même flou que l'heure de la page de connexion (voile blanc en clair, foncé en sombre) ; « Wallpaper » (grille de ponts uniquement, plus « Add photo » qui copie la photo dans ~/.local/share/pontis/fonds ; les ponts livrés sont pont.png et les fichiers de usr/share/wallpapers/Pontis/ponts/) et « Appearance ». Noms des icônes en noir sur fond clair. Les autres pages des Réglages sont encore en français.
+- Fonds jour et nuit : en thème sombre, « nom » utilise « nuit/nom.jpg » s'il existe (`lib/pontis/fonds.py`). Ponts livrés : Londres et Golden Gate (crédits dans share/wallpapers/Pontis/CREDITS.txt). La page de connexion reste sur Londres de jour.
 Reste : traduire l'intérieur des autres apps (encore en français), refaire le reste des Paramètres dans ce style, vrai Store.
 
 ## Animation des fenêtres (24 décembre)
