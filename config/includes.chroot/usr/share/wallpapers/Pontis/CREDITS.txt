@@ -46,3 +46,6 @@ Wikimedia Commons, CC BY 4.0.
 ponts/Zolotoy.jpg : « Vladivostok Zolotoy Rog Bay P8050527 2200 », Alexxx1979,
 Wikimedia Commons, CC BY-SA 4.0.
 Leurs versions de nuit (ponts/nuit/, Muse) et leurs découpes (Nano Banana) sont sous la même licence que la photo.
+
+Indian River et Vasco da Gama, page de connexion seulement : le pont est descendu pour dégager l'heure,
+et le ciel ajouté au-dessus (jour et nuit) a été dessiné avec un outil d'IA (Muse).
