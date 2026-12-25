@@ -6,3 +6,9 @@ ponts/nuit/Golden Gate.jpg : version de nuit de la même photo, faite avec un ou
 
 pont.png et nuit/pont.jpg (Tower Bridge, Londres) : photo fournie par l'auteur du projet, licence à confirmer ;
 la version de nuit a été faite avec un outil d'IA (Muse).
+
+ponts/Brooklyn.jpg : « Brooklyn-side tower of the Brooklyn Bridge from Brooklyn Bridge Park, New York City »,
+Christian David, Wikimedia Commons, CC BY-SA 4.0.
+ponts/Rion-Antirion.jpg : « C2.35 Ríobrücke », Falk2, Wikimedia Commons, CC BY-SA 4.0.
+Leurs versions de nuit (ponts/nuit/) ont été faites avec un outil d'IA (Muse) ; CC BY-SA 4.0.
+Les découpes de la page de connexion ont été faites avec un outil d'IA (Nano Banana).
