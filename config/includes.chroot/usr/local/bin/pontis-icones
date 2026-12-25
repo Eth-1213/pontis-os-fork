@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """Les fichiers du dossier Bureau, posés sur le fond d'écran : en colonnes à droite, comme sur un Mac."""
+import hashlib
 import json
 import math
 import os
@@ -106,6 +107,7 @@ class Icones(Gtk.DrawingArea):
         super().__init__(can_focus=True)
         self.dossier, self.t = Path(dossier), traductions.textes()
         self.elements, self.choix, self.arrivees, self.vignettes = [], set(), {}, {}
+        self.ouverts = {}                        # fichiers ouverts d'ici : leur fenêtre revient dans l'icône
         self.appui = self.cadre = self.vise = self.menu = None
         self.animer = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         self.accent = "#2ec4b6"
@@ -146,7 +148,23 @@ class Icones(Gtk.DrawingArea):
             for chemin in noms - connus:            # un nouveau fichier arrive en rebondissant
                 self.arrivees[chemin] = GLib.get_monotonic_time()
             GLib.timeout_add(16, self.avancer)
+        self.noter_places()
         self.queue_draw()
+
+    def noter_places(self):
+        """Tient à jour la place des icônes ouvertes (lue à la fermeture par pontis-fenetres.c)."""
+        if not self.ouverts:
+            return
+        places_actuelles = {str(p): pos for p, pos in zip(self.elements, self.positions())}
+        for chemin, portrait in self.ouverts.items():
+            note, place = Path(f"{portrait}.place"), places_actuelles.get(chemin)
+            try:
+                if place:
+                    note.write_text(f"{place[0] + CASE_L / 2} {place[1] + 34} 64\n")
+                else:
+                    note.unlink(missing_ok=True)         # plus sur le bureau : retour par le dock
+            except OSError as erreur:
+                print(erreur, file=sys.stderr)
 
     def avancer(self):
         maintenant = GLib.get_monotonic_time()
@@ -184,6 +202,7 @@ class Icones(Gtk.DrawingArea):
             self.poses.setdefault(nom, [round(largeur - x), round(y)])
         self.glisser_depuis(avant)
         self.retenir()
+        self.noter_places()
 
     def glisser_depuis(self, avant):
         if self.animer:
@@ -199,6 +218,7 @@ class Icones(Gtk.DrawingArea):
         self.poses = {}
         self.glisser_depuis(avant)
         self.retenir()
+        self.noter_places()
 
     def basculer_grille(self):
         self.grille = not self.grille
@@ -420,9 +440,12 @@ class Icones(Gtk.DrawingArea):
         dessin.peindre(cairo.Context(portrait), image, 96, 96, min(192 * ex / image.get_width(), 192 * ex / image.get_height()))
         try:
             dossier.mkdir(exist_ok=True)
-            portrait.write_to_png(str(dossier / "bureau.png"))
+            image_notee = dossier / f"bureau-{hashlib.sha1(os.fsencode(p)).hexdigest()[:16]}.png"
+            portrait.write_to_png(str(image_notee))
+            self.ouverts[str(p)] = image_notee
+            self.noter_places()
             (dossier / "bureau").write_text(f"clic {round(time.monotonic() * 1000) + 4000} {place[0] + CASE_L / 2} "
-                                            f"{place[1] + 34} 64 {dossier / 'bureau.png'}\n")
+                                            f"{place[1] + 34} 64 {image_notee}\n")
         except (OSError, cairo.Error) as erreur:
             print(erreur, file=sys.stderr)
 

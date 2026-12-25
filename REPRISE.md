@@ -101,7 +101,7 @@ reste obligatoire après chaque changement du moteur.
 - La corbeille n'est plus dans la barre de côté de Fichiers (comme sur Mac) : on l'ouvre et on y glisse par le dock. La fenêtre de la corbeille a un bouton « Vider ».
 - Favoris de Fichiers : Applications, Téléchargements, Bureau, Documents, toujours présents. Les trois dossiers ne peuvent pas être jetés, renommés ni déplacés depuis Fichiers et le dock (`lib/pontis/dossiers.py`).
 - Corrigé au passage : le calque du glisser bloquait tous les clics sur les fichiers (les images construites avant cette correction ont ce défaut).
-- - Fichiers sur le bureau (`pontis-icones`) : en colonnes à droite, placement libre aligné sur la grille (au choix), « Clean Up », glisser-déposer, clic droit, ouverture animée depuis l'icône. Pas encore : glisser du bureau vers une fenêtre Fichiers.
+- - Fichiers sur le bureau (`pontis-icones`) : en colonnes à droite, placement libre aligné sur la grille (au choix), « Clean Up », glisser-déposer, clic droit, ouverture et fermeture animées depuis/vers l'icône. Pas encore : glisser du bureau vers une fenêtre Fichiers.
 Reste : traduire l'intérieur des autres apps (encore en français), refaire le reste des Paramètres dans ce style, vrai Store.
 
 ## Animation des fenêtres (24 décembre)

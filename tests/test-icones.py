@@ -68,5 +68,13 @@ icones.ranger(); attendre(.6); assert icones.positions() == m.places(len(icones.
 # Ouverture : l'icône de départ est notée pour l'animation
 os.environ["XDG_RUNTIME_DIR"] = str(perso / "run"); (perso / "run").mkdir()
 icones.depart(bureau / "Zoo")
-assert (perso / "run/pontis-dock/bureau").read_text().startswith("clic ") and (perso / "run/pontis-dock/bureau.png").exists()
+note = (perso / "run/pontis-dock/bureau").read_text()
+portrait = Path(note.split()[-1])
+assert note.startswith("clic ") and portrait.exists()
+# Fermeture : la place suit l'icône, et disparaît si le fichier quitte le bureau
+ecrite = Path(f"{portrait}.place")
+icones.poser({"Zoo": (400, 300)}); attendre(.6)
+assert [float(v) for v in ecrite.read_text().split()][:2] == [place("Zoo")[0] + m.CASE_L / 2, place("Zoo")[1] + 34]
+(bureau / "Zoo").rename(perso / "Zoo"); attendre(.8)
+assert not ecrite.exists()
 print("Icônes du bureau : OK")

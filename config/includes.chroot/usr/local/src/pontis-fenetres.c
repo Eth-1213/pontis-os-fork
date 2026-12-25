@@ -49,6 +49,7 @@ struct vue {
 	struct wlr_surface *surface;
 	struct wlr_xdg_surface *xdg;        /* NULL pour la fenêtre Applications */
 	bool montree, attente, sans_retour;
+	char bureau[1024];                  /* image de l'icône du bureau d'où la fenêtre est sortie, sinon vide */
 	struct anim *anim;
 	struct wl_event_source *differe;
 	struct wl_listener map, unmap, destroy;
@@ -570,6 +571,15 @@ static bool trouver(struct vue *v, struct anim *a) {
 		char source[1024];
 		if (fscanf(f, "clic %lf %lf %lf %lf %1023[^\n]", &fin_clic, &x, &y, &t, source) == 5 && maintenant() < fin_clic) {
 			cx = x; cy = y; ct = t; strcpy(portrait, source);
+			strcpy(v->bureau, source);
+		}
+		fclose(f);
+	}
+	/* et elle y retourne, là où l'icône est maintenant (si le fichier n'est plus sur le bureau : le dock) */
+	if (!a->ouvre && v->xdg && v->bureau[0] &&
+	    snprintf(chemin, sizeof chemin, "%.1000s.place", v->bureau) < (int)sizeof chemin && (f = fopen(chemin, "re"))) {
+		if (fscanf(f, "%lf %lf %lf", &x, &y, &t) == 3) {
+			cx = x; cy = y; ct = t; strcpy(portrait, v->bureau);
 		}
 		fclose(f);
 	}
