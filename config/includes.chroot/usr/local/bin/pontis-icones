@@ -104,7 +104,8 @@ def fond_clair(chemin):
 
 
 PAS = 8                                  # la photo floutée est calculée huit fois plus petite
-VOILES = ((0, .30), (1, .66))            # comme les chiffres de l'heure sur la page de connexion
+VOILES = ((0, .30), (1, .66))            # thème clair : comme les chiffres de l'heure à la connexion
+VOILES_SOMBRES = ((0, .30), (.09, .66))  # thème sombre : le même flou, sous un voile foncé
 
 
 def photo_floue(chemin, largeur, hauteur):
@@ -631,7 +632,8 @@ class Icones(Gtk.DrawingArea):
     def dessiner_trait(self, zone, cr, cle):
         ligne = zone.get_ancestor(Gtk.MenuItem)
         actif = ligne is None or ligne.get_sensitive()
-        dessin.peindre(cr, trait(cle, "#000000", zone.get_scale_factor()), 8, 8, alpha=1 if actif else .4)
+        encre = "#ffffff" if theme_sombre() and not (ligne and ligne.get_state_flags() & Gtk.StateFlags.PRELIGHT) else "#000000"
+        dessin.peindre(cr, trait(cle, encre, zone.get_scale_factor()), 8, 8, alpha=1 if actif else .4)
 
     def plaque_menu(self, menu, cr):
         """Le verre de l'heure à l'écran de verrouillage : la photo floutée, un peu assombrie, sous un voile blanc."""
@@ -653,19 +655,18 @@ class Icones(Gtk.DrawingArea):
             cr.get_source().set_extend(cairo.EXTEND_PAD)
             cr.paint()
             cr.restore()
-        for gris, force in VOILES:
+        for gris, force in VOILES_SOMBRES if theme_sombre() else VOILES:
             cr.set_source_rgba(gris, gris, gris, force)
             cr.paint()
         cr.restore()
-        dessin.rectangle(cr, .5, .5, l - 1, h - 1, 17.5)
-        cr.set_source_rgba(1, 1, 1, .7)
-        cr.set_line_width(1)
-        cr.stroke()
         return False
 
     def montrer_menu(self, p, ev):
         menu = Gtk.Menu()
         menu.get_style_context().add_class("menu-bureau")
+        menu.get_toplevel().get_style_context().add_class("menu-bureau-fond")   # sans le bord du système
+        if theme_sombre():
+            menu.get_style_context().add_class("sombre")
         menu.connect("draw", self.plaque_menu)
         visuel = menu.get_toplevel().get_screen().get_rgba_visual()
         if visuel:
@@ -699,6 +700,10 @@ menu.menu-bureau { background: transparent; border: none; border-radius: 18px; p
 .menu-bureau menuitem { border-radius: 12px; padding: 6px 14px; min-width: 170px; }
 .menu-bureau menuitem label { color: #000000; font: 600 13px Inter; text-shadow: none; }
 .menu-bureau menuitem:hover { background-color: @accent; }
+menu.menu-bureau.sombre menuitem label { color: #ffffff; }
+menu.menu-bureau.sombre menuitem:hover label { color: #000000; }
+menu.menu-bureau.sombre separator { background-color: alpha(white,.14); }
+.menu-bureau-fond, .menu-bureau-fond decoration { background: transparent; border: none; box-shadow: none; margin: 0; padding: 0; }
 .menu-bureau menuitem:disabled label { opacity: .4; }
 .menu-bureau separator { background-color: alpha(black,.14); min-height: 1px; margin: 4px 8px; }
 popover.nom-bureau { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 14px; }
@@ -712,6 +717,10 @@ def couleurs():
     style = Path(GLib.get_user_config_dir()) / "pontis/pulsar.css"
     trouvees = dict(re.findall(r"@define-color\s+(\w+)\s+(#[0-9a-fA-F]{6})", style.read_text())) if style.exists() else {}
     return {"panel": "#1d1d1e", "ink": "#ffffff", "accent": "#2ec4b6", **trouvees}
+
+
+def theme_sombre():
+    return couleurs()["ink"].lower() == "#ffffff"
 
 
 def main():

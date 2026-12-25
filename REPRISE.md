@@ -102,7 +102,7 @@ reste obligatoire après chaque changement du moteur.
 - Favoris de Fichiers : Applications, Téléchargements, Bureau, Documents, toujours présents. Les trois dossiers ne peuvent pas être jetés, renommés ni déplacés depuis Fichiers et le dock (`lib/pontis/dossiers.py`).
 - Corrigé au passage : le calque du glisser bloquait tous les clics sur les fichiers (les images construites avant cette correction ont ce défaut).
 - - Fichiers sur le bureau (`pontis-icones`) : en colonnes à droite, placement libre aligné sur la grille (au choix), « Clean Up », glisser-déposer, clic droit, ouverture et fermeture animées depuis/vers l'icône. Pas encore : glisser du bureau vers une fenêtre Fichiers.
-- Clic droit sur le fond : menu avec icônes, au même verre blanc flou que l'heure de la page de connexion ; « Wallpaper » (page avec aperçu du bureau : Pont, Noir, Blanc, image au choix) et « Appearance ». Noms des icônes en noir sur fond clair. Les autres pages des Réglages sont encore en français.
+- Clic droit sur le fond : menu avec icônes, au même flou que l'heure de la page de connexion (voile blanc en clair, foncé en sombre) ; « Wallpaper » (page avec aperçu du bureau : Pont, Noir, Blanc, image au choix) et « Appearance ». Noms des icônes en noir sur fond clair. Les autres pages des Réglages sont encore en français.
 Reste : traduire l'intérieur des autres apps (encore en français), refaire le reste des Paramètres dans ce style, vrai Store.
 
 ## Animation des fenêtres (24 décembre)
