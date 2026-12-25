@@ -8,42 +8,16 @@ from PIL import Image, ImageDraw, ImageFilter
 import chargement as C
 
 THEME = C.RACINE / "config/includes.chroot/usr/share/sddm/themes/pontis"
-FOND = C.RACINE / "config/includes.chroot/usr/share/wallpapers/Pontis/pont.png"
 W, H, DUREE, IPS = C.W, C.H, 1.0, 30
 T0 = 6.2                                        # phase de la traînée au début
 R = np.random.default_rng(31)
 sm, cx, cy = C.smooth, C.cx, C.cy
 
 
-CIEL = 75     # ciel ajouté en haut : le pont descend, et l'heure reste lisible derrière les tours
-
-
-def descendre(im):
-    """Prolonge le ciel vers le haut (les premières lignes, en miroir) : la photo grandit d'autant."""
-    haut = Image.new(im.mode, (im.width, im.height + CIEL))
-    haut.paste(im.crop((0, 0, im.width, CIEL)).transpose(Image.FLIP_TOP_BOTTOM), (0, 0))
-    haut.paste(im, (0, CIEL))
-    return haut
-
-
-def photo():
-    return descendre(Image.open(FOND).convert("RGB"))
-
-
-def devant():
-    """Le pont sans son ciel (masque de artwork/pont/masque.png), voilé comme le fond : posé
-    par-dessus l'horloge, elle passe derrière. Seul le haut de la photo peut la toucher."""
-    photo().save(THEME / "fond.png", optimize=True)           # le fond de la page
-    im = photo()
-    im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), .30)
-    masque = descendre(Image.open(C.RACINE / "artwork/pont/masque.png").convert("L"))   # le haut est du ciel : noir
-    im.putalpha(masque.filter(ImageFilter.GaussianBlur(.6)))
-    im.crop((0, 0, im.width, 440 + CIEL)).save(THEME / "devant.png", optimize=True)
-
-
 def cible_couleurs():
-    """La page, sans texte : les grains prennent ses couleurs en arrivant."""
-    im = photo()
+    """La page, sans texte : les grains prennent ses couleurs en arrivant.
+    fond.png et devant.png sont seulement lus : ce script ne les refait pas."""
+    im = Image.open(THEME / "fond.png").convert("RGB")
     s = max(W/1920, H/1280)
     im = im.resize((round(im.width*s), round(im.height*s)), Image.LANCZOS).crop((0, 0, W, H))
     im = Image.blend(im, Image.new("RGB", (W, H), (0, 0, 0)), .30)
@@ -59,7 +33,6 @@ def cible_couleurs():
     return np.array(im, np.float32)/255
 
 
-devant()
 PAGE = cible_couleurs()
 gx, gy = np.meshgrid(np.arange(280), np.arange(150))
 TX = ((gx + R.random(gx.shape))*W/280).ravel()
@@ -125,15 +98,6 @@ def image(i):
     im.quantize(256, method=Image.Quantize.FASTOCTREE).save(THEME / "ouverture" / f"o{i}.png", optimize=True)
 
 
-def flou():
-    """La photo voilée puis floutée, pour le verre du champ de mot de passe."""
-    im = photo()
-    im = im.resize((640, round(640*im.height/im.width)), Image.LANCZOS)
-    im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), .30)
-    im.filter(ImageFilter.GaussianBlur(7)).save(THEME / "flou.png", optimize=True)
-
-
 if __name__ == "__main__":
-    flou()
     with Pool() as p:
         p.map(image, range(int(DUREE*IPS)))
