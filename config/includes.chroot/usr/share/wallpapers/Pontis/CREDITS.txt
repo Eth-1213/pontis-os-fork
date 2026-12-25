@@ -12,3 +12,13 @@ Christian David, Wikimedia Commons, CC BY-SA 4.0.
 ponts/Rion-Antirion.jpg : « C2.35 Ríobrücke », Falk2, Wikimedia Commons, CC BY-SA 4.0.
 Leurs versions de nuit (ponts/nuit/) ont été faites avec un outil d'IA (Muse) ; CC BY-SA 4.0.
 Les découpes de la page de connexion ont été faites avec un outil d'IA (Nano Banana).
+
+ponts/Ada.jpg : « Serbia, Belgrade, Ada Bridge 2013-03-17 », Михајло Анђелковић, Wikimedia Commons, CC BY-SA 3.0.
+ponts/Erasmus.jpg : « Rotterdam, de Erasmusbrug vanaf de Holland-Amerikakade IMG 1164 2022-04-17 19.32 »,
+Michielverbeek, Wikimedia Commons, CC BY-SA 4.0.
+ponts/George Washington.jpg : « George Washington Bridge from Englewood Basin NJ2 », Acroterion,
+Wikimedia Commons, CC BY-SA 4.0. Sur la page de connexion, le ciel est prolongé vers le haut avec un outil d'IA.
+ponts/Maracaibo.jpg : « Rafael Urdaneta Bridge 4 », Wilfredo Rodríguez (Wilfredor), Wikimedia Commons, CC0.
+ponts/Reggio Emilia.jpg : « Ponte Calatrava Vista Drone Reggio Emilia », Nicola Tampelloni, Wikimedia Commons,
+CC BY-SA 4.0.
+Leurs versions de nuit (ponts/nuit/, Muse) et leurs découpes (Nano Banana) sont sous la même licence que la photo.
