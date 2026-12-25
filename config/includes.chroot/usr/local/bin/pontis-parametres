@@ -16,9 +16,12 @@ import threading
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 import couleurs
 import systeme
+import traductions_parametres
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
+FONDS = Path(__file__).resolve().parents[2] / "share/wallpapers/Pontis"
+FONDS_PONTIS = ("pont", "noir", "blanc")
 VEILLES = [("5 minutes", 5), ("10 minutes", 10), ("15 minutes", 15), ("30 minutes", 30), ("Jamais", 0)]
 VARIANTES = "/usr/share/icons/Pontis/variantes"
 
@@ -110,6 +113,37 @@ def interface():
     import gi
     gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0")
     from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+    t = traductions_parametres.textes()
+
+    def arrondi(cr, x, y, l, h, r):
+        cr.new_sub_path()
+        for cx, cy, a in ((x + l - r, y + r, -.5), (x + l - r, y + h - r, 0), (x + r, y + h - r, .5), (x + r, y + r, 1)):
+            cr.arc(cx, cy, r, a * 3.14159265, (a + .5) * 3.14159265)
+        cr.close_path()
+
+    def image_couvrante(chemin, l, h, echelle):
+        """L'image recadrée pour remplir l × h (comme le fond d'écran), en points."""
+        try:
+            _f, il, ih = GdkPixbuf.Pixbuf.get_file_info(str(chemin))
+            k = max(l * echelle / il, h * echelle / ih)
+            p = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(chemin), round(il * k) + 1, round(ih * k) + 1, False)
+        except (GLib.Error, TypeError, ZeroDivisionError):
+            return None
+        return Gdk.cairo_surface_create_from_pixbuf(p, echelle, None)
+
+    def peindre_image(cr, surface, x, y, l, h, r):
+        cr.save()
+        arrondi(cr, x, y, l, h, r)
+        cr.clip()
+        if surface:
+            ex = surface.get_device_scale()[0]
+            cr.set_source_surface(surface, x + (l - surface.get_width() / ex) / 2, y + (h - surface.get_height() / ex) / 2)
+        else:
+            cr.set_source_rgb(.2, .2, .2)
+        cr.paint()
+        cr.restore()
+        arrondi(cr, x + .5, y + .5, l - 1, h - 1, r)
+        cr.set_source_rgba(.5, .5, .5, .35); cr.set_line_width(1); cr.stroke()
 
     STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6; @define-color accentink #000000;\n"
     CSS = """
@@ -137,22 +171,23 @@ def interface():
 
     class Parametres(Gtk.ApplicationWindow):
         def __init__(self, app, page=None):
-            super().__init__(application=app, title="Paramètres", default_width=900, default_height=620)
+            super().__init__(application=app, title=t["titre"], default_width=900, default_height=620)
             self.set_name("parametres"); self.affichage = False
-            self.set_titlebar(Gtk.HeaderBar(show_close_button=True, title="Paramètres"))
+            self.set_titlebar(Gtk.HeaderBar(show_close_button=True, title=t["titre"]))
             self.pile = Gtk.Stack(); self.lateral = Gtk.ListBox()
             self.lateral.get_style_context().add_class("lateral")
-            self.pages = [("apparence", "Apparence", "preferences-desktop-theme", self.p_apparence),
-                          ("son", "Son", "audio-volume-high", self.p_son),
-                          ("reseau", "Réseau", "network-wireless", self.p_reseau),
-                          ("reseau_avance", "Réseau avancé", "network-wired", self.p_reseau_avance),
-                          ("bluetooth", "Bluetooth", "bluetooth", self.p_bluetooth),
-                          ("imprimantes", "Imprimantes", "printer", self.p_imprimantes),
-                          ("disques", "Disques", "drive-harddisk", self.p_disques),
-                          ("ecran", "Écran", "video-display", self.p_ecran),
-                          ("energie", "Veille et énergie", "battery", self.p_energie),
-                          ("outils", "Autres réglages", "preferences-system", self.p_outils),
-                          ("apropos", "À propos", "help-about", self.p_apropos)]
+            self.pages = [("fond", t["fond"], "preferences-desktop-wallpaper", self.p_fond),
+                          ("apparence", t["apparence"], "preferences-desktop-theme", self.p_apparence),
+                          ("son", t["son"], "audio-volume-high", self.p_son),
+                          ("reseau", t["reseau"], "network-wireless", self.p_reseau),
+                          ("reseau_avance", t["reseau_avance"], "network-wired", self.p_reseau_avance),
+                          ("bluetooth", t["bluetooth"], "bluetooth", self.p_bluetooth),
+                          ("imprimantes", t["imprimantes"], "printer", self.p_imprimantes),
+                          ("disques", t["disques"], "drive-harddisk", self.p_disques),
+                          ("ecran", t["ecran"], "video-display", self.p_ecran),
+                          ("energie", t["energie"], "battery", self.p_energie),
+                          ("outils", t["outils"], "preferences-system", self.p_outils),
+                          ("apropos", t["apropos"], "help-about", self.p_apropos)]
             for cle, titre, icone, fabrique in self.pages:
                 ligne = Gtk.ListBoxRow(); ligne.cle = cle
                 boite = Gtk.Box(spacing=10, margin=8)
@@ -258,12 +293,9 @@ def interface():
 
         # -- pages
         def p_apparence(self):
-            v = self.page("Apparence")
+            v = self.page(t["apparence"])
             self.choix = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
             v.pack_start(self.choix, False, False, 0); self.maj_apparence()
-            self.texte(v, "Fond d’écran")
-            self.apercu = Gtk.Image(halign=Gtk.Align.START); v.pack_start(self.apercu, False, False, 0); self.maj_apercu()
-            self.rangee(v, [("Choisir une image…", self.choisir_fond), ("Fond par défaut", lambda: self.changer_fond(None))])
             return v
 
         def maj_apparence(self):
@@ -299,17 +331,17 @@ def interface():
                     g.add(demi)
                 return g
 
-            self.texte(self.choix, "Thème")
+            self.texte(self.choix, t["theme"])
             ligne = Gtk.Box(spacing=8); self.choix.add(ligne)
-            for nom, est_clair, arg in (("Clair", True, "PontisClair"), ("Sombre", False, "Pontis")):
+            for nom, est_clair, arg in ((t["clair"], True, "PontisClair"), (t["sombre"], False, "Pontis")):
                 b = Gtk.Button(label=nom); b.connect("clicked", lambda _b, a=arg: self.style(a)); ligne.add(b)
                 if clair == est_clair: b.get_style_context().add_class("actif")
-            self.texte(self.choix, "Icônes")
+            self.texte(self.choix, t["icones"])
             ligne = Gtk.Box(spacing=8); self.choix.add(ligne)
-            carte(ligne, "Claires", vignette(False, False), mode == "clair", "--icones", "clair")
-            carte(ligne, "Sombres", vignette(True, True), mode == "sombre", "--icones", "sombre")
-            carte(ligne, "Automatiques", vignette(False, True), mode not in ("clair", "sombre"), "--icones", "auto")
-            self.texte(self.choix, "Couleur")
+            carte(ligne, t["claires"], vignette(False, False), mode == "clair", "--icones", "clair")
+            carte(ligne, t["sombres"], vignette(True, True), mode == "sombre", "--icones", "sombre")
+            carte(ligne, t["auto"], vignette(False, True), mode not in ("clair", "sombre"), "--icones", "auto")
+            self.texte(self.choix, t["couleur"])
             ligne = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=9, min_children_per_line=3, column_spacing=2)
             self.choix.add(ligne)
             for cle, nom, _en, valeur in couleurs.COULEURS:
@@ -321,22 +353,85 @@ def interface():
                     if choisi:
                         cr.set_source_rgba(1, 1, 1, 1); cr.arc(18, 18, 6.5, 0, 6.2832); cr.fill()
                 rond.connect("draw", dessiner)
-                carte(ligne, nom, rond, False, "--accent-color", valeur)
+                carte(ligne, t[cle], rond, False, "--accent-color", valeur)
             self.choix.show_all()
 
         def style(self, *args):
             subprocess.run(["pontis-style", *args], check=False)
             recolorer(); GLib.idle_add(self.maj_apparence)
 
-        def maj_apercu(self):
-            try:
-                self.apercu.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(fond_actuel(), 320, 180, True))
-            except GLib.Error:
-                self.apercu.set_from_icon_name("image-missing", Gtk.IconSize.DIALOG)
+        # -- fond d'écran : un aperçu du bureau, puis les choix dessous
+        def p_fond(self):
+            v = self.page(t["fond"])
+            self.apercu = Gtk.DrawingArea(halign=Gtk.Align.CENTER); self.apercu.set_size_request(454, 289)
+            self.apercu.connect("draw", self.dessiner_apercu)
+            v.pack_start(self.apercu, False, False, 0)
+            self.texte(v, t["fonds"])
+            self.fonds = Gtk.Box(spacing=4); v.pack_start(self.fonds, False, False, 0)
+            self.maj_fonds()
+            return v
+
+        def dessiner_apercu(self, zone, cr):
+            x, y, l, h = 7, 7, 440, 275
+            cr.set_source_rgba(.5, .5, .5, .45); arrondi(cr, 0, 0, l + 14, h + 14, 23); cr.fill()
+            cr.set_source_rgb(0, 0, 0); arrondi(cr, 1, 1, l + 12, h + 12, 22); cr.fill()
+            peindre_image(cr, self.image_apercu, x, y, l, h, 16)
+            accent = Gdk.RGBA(); accent.parse(lire(CONFIG / "accent", couleurs.DEFAUT))
+            cr.set_source_rgb(.114, .114, .118)
+            for bx, bl in ((x + 8, 54), (x + l - 92, 84)):
+                arrondi(cr, bx, y + 8, bl, 13, 6.5); cr.fill()
+            gauche = x + l / 2 - 84
+            arrondi(cr, gauche, y + h - 34, 168, 26, 10); cr.fill()
+            cr.set_source_rgb(accent.red, accent.green, accent.blue)
+            for k in range(7):
+                arrondi(cr, gauche + 11 + k * 22, y + h - 28, 14, 14, 4); cr.fill()
+
+        def vignette_fond(self, nom, chemin, choisi, action, largeur):
+            b = Gtk.Button(); b.get_style_context().add_class("choix"); b.nom_fond = nom
+            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            zone = Gtk.DrawingArea(); zone.set_size_request(largeur, 80)
+            image = image_couvrante(chemin, largeur - 8, 72, self.get_scale_factor()) if chemin else None
+
+            def dessiner(_w, cr):
+                if choisi:
+                    c = Gdk.RGBA(); c.parse(lire(CONFIG / "accent", couleurs.DEFAUT))
+                    cr.set_source_rgb(c.red, c.green, c.blue); cr.set_line_width(2)
+                    arrondi(cr, 1, 1, largeur - 2, 78, 15); cr.stroke()
+                if chemin:
+                    peindre_image(cr, image, 4, 4, largeur - 8, 72, 12)
+                else:
+                    cr.set_source_rgba(.5, .5, .5, .18); arrondi(cr, 4, 4, largeur - 8, 72, 12); cr.fill()
+                    cr.set_source_rgba(.6, .6, .6, 1); cr.set_line_width(2)
+                    cr.move_to(largeur / 2 - 8, 40); cr.line_to(largeur / 2 + 8, 40)
+                    cr.move_to(largeur / 2, 32); cr.line_to(largeur / 2, 48); cr.stroke()
+            zone.connect("draw", dessiner)
+            texte = Gtk.Label(label=nom, ellipsize=3, max_width_chars=12)
+            boite.add(zone); boite.add(texte); b.add(boite)
+            b.connect("clicked", lambda _b: action())
+            if choisi:
+                b.get_style_context().add_class("choisi")
+            return b
+
+        def maj_fonds(self):
+            for e in self.fonds.get_children(): e.destroy()
+            actuel = fond_actuel()
+            connus = {str(FONDS / f"{n}.png"): n for n in FONDS_PONTIS}
+            nom_actuel = connus.get(actuel) or ("pont" if actuel == FOND_DEFAUT else None)
+            largeur = 138 if nom_actuel else 112
+            for n in FONDS_PONTIS:
+                chemin = str(FONDS / f"{n}.png")
+                self.fonds.add(self.vignette_fond(t[n], chemin, n == nom_actuel,
+                                                  lambda c=None if n == "pont" else chemin: self.changer_fond(c), largeur))
+            if not nom_actuel:
+                self.fonds.add(self.vignette_fond(Path(actuel).stem, actuel, True, lambda: None, largeur))
+            self.fonds.add(self.vignette_fond(t["choisir"], None, False, self.choisir_fond, largeur))
+            self.fonds.show_all()
+            self.image_apercu = image_couvrante(actuel, 440, 275, self.get_scale_factor())
+            self.apercu.queue_draw()
 
         def choisir_fond(self):
-            d = Gtk.FileChooserNative(title="Choisir un fond d’écran", transient_for=self, action=Gtk.FileChooserAction.OPEN)
-            filtre = Gtk.FileFilter(); filtre.set_name("Images"); filtre.add_pixbuf_formats(); d.add_filter(filtre)
+            d = Gtk.FileChooserNative(title=t["choisir"], transient_for=self, action=Gtk.FileChooserAction.OPEN)
+            filtre = Gtk.FileFilter(); filtre.set_name(t["images"]); filtre.add_pixbuf_formats(); d.add_filter(filtre)
             if d.run() == Gtk.ResponseType.ACCEPT:
                 self.changer_fond(d.get_filename())
 
@@ -345,11 +440,11 @@ def interface():
                 try:
                     GdkPixbuf.Pixbuf.new_from_file(chemin)
                 except GLib.Error:
-                    return self.message("Ce fichier n’est pas une image lisible.")
+                    return self.message(t["illisible"])
                 ecrire("fond", chemin)
             else:
                 (CONFIG / "fond").unlink(missing_ok=True)
-            appliquer(); self.maj_apercu()
+            appliquer(); self.maj_fonds()
 
         def p_son(self):
             v = self.page("Son")

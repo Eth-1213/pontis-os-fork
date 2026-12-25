@@ -47,6 +47,7 @@ assert icones.renommer(bureau / "neuf.txt", "vieux.txt") and not icones.renommer
 assert not icones.renommer(bureau / "vieux.txt", "a/b") and (bureau / "vieux.txt").read_text() == "n"
 # Clic droit : sur le fond, les commandes du système ; sur un fichier, les siennes
 assert [e and e[0] for e in icones.entrees_menu(None)] == ["nouveau_dossier", "ranger", "aligner_grille", None,
+                                                             "fond_ecran", "apparence", None,
                                                              "applications", "rechercher", "parametres"]
 icones.choix = {str(bureau / "b2.txt")}
 assert [e and e[0] for e in icones.entrees_menu(bureau / "b2.txt")] == ["ouvrir", "renommer", None, "mettre_corbeille"]
@@ -81,4 +82,6 @@ temoin.touch(); attendre(.5); assert icones.en_vol == {str(bureau / "Zoo")}
 temoin.unlink(); attendre(.6); assert not icones.en_vol and not icones.retours
 (bureau / "Zoo").rename(perso / "Zoo"); attendre(.8)
 assert not ecrite.exists()
+fonds = chemin.parents[2] / "share/wallpapers/Pontis"
+assert m.fond_clair(fonds / "blanc.png") and not m.fond_clair(fonds / "noir.png") and not m.fond_clair("/inexistant")
 print("Icônes du bureau : OK")
