@@ -4,7 +4,8 @@ ponts/Golden Gate.jpg : « Golden Gate Bridge as seen from Battery East », Fran
 Wikimedia Commons, CC BY-SA 4.0. Recadrée.
 ponts/nuit/Golden Gate.jpg : version de nuit de la même photo, faite avec un outil d'IA (Muse) ; CC BY-SA 4.0.
 
-pont.png et nuit/pont.jpg (Tower Bridge, Londres) : photo de Tony Webster, Wikimedia Commons, CC BY 2.0
+pont.png et nuit/pont.jpg (Tower Bridge, Londres) : photo « The Tower Bridge - London - River Thames » de Tony Webster, Wikimedia Commons, CC BY 2.0
+https://commons.wikimedia.org/wiki/File:The_Tower_Bridge_-_London_-_River_Thames.jpg
 (https://creativecommons.org/licenses/by/2.0/). Modifications : redimensionnée ; sur la page de connexion,
 pont descendu et ciel ajouté avec un outil d'IA (Muse) ; version de nuit faite avec un outil d'IA (Muse).
 
