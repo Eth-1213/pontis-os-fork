@@ -33,12 +33,12 @@ for cle, *_ in fen.pages:
 fen.changer_veille(30); assert p.lire(p.CONFIG / "veille") == "30" and "30" in fen.etat_veille.get_text()
 fen.changer_veille(0); assert "Jamais" in fen.etat_veille.get_text()
 # Fond d'écran : les fonds Pontis, puis « choisir une image » ; le choix est retenu
-def noms():
-    return [b.nom_fond for b in fen.fonds.get_children()]
 t = p.traductions_parametres.textes()
-assert fen.pages[0][0] == "fond" and noms() == [t["pont"], t["noir"], t["blanc"], t["choisir"]]
-fen.changer_fond(str(p.FONDS / "noir.png")); assert p.fond_actuel().endswith("noir.png") and len(noms()) == 4
-perso = p.CONFIG / "moi.png"; perso.write_bytes((p.FONDS / "blanc.png").read_bytes())
-fen.changer_fond(str(perso)); assert noms()[3] == "moi" and len(noms()) == 5
-fen.changer_fond(None); assert p.fond_actuel() == p.FOND_DEFAUT
+def noms(): return [b.nom_fond for b in fen.cartes_fonds]
+assert fen.pages[0][0] == "fond" and noms() == [t["ajouter"], t["pont"]]
+p.MES_FONDS = p.CONFIG / "fonds"
+perso = p.CONFIG / "moi.png"; perso.write_bytes((p.FONDS / "pont.png").read_bytes())
+fen.ajouter_fond(str(perso)); assert noms() == [t["ajouter"], t["pont"], "moi"] and p.fond_actuel() == str(p.MES_FONDS / "moi.png")
+fen.ajouter_fond(str(perso)); assert len(noms()) == 3                                  # pas deux fois la même
+perso.unlink(); fen.changer_fond(None); assert p.fond_actuel() == p.FOND_DEFAUT and "moi" in noms()   # la photo reste
 print("Paramètres : OK")

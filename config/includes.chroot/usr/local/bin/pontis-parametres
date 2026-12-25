@@ -21,7 +21,18 @@ import traductions_parametres
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
 FONDS = Path(__file__).resolve().parents[2] / "share/wallpapers/Pontis"
-FONDS_PONTIS = ("pont", "noir", "blanc")
+MES_FONDS = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "pontis/fonds"   # photos ajoutées
+IMAGES = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def ponts():
+    """Les ponts livrés avec Pontis : (nom, chemin). Déposer un fichier dans « ponts » suffit à l'ajouter."""
+    autres = sorted(f for f in (FONDS / "ponts").glob("*") if f.suffix.lower() in IMAGES)
+    return [(None, str(FONDS / "pont.png"))] + [(f.stem, str(f)) for f in autres]
+
+
+def mes_photos():
+    return sorted(str(f) for f in MES_FONDS.glob("*") if f.suffix.lower() in IMAGES)
 VEILLES = [("5 minutes", 5), ("10 minutes", 10), ("15 minutes", 15), ("30 minutes", 30), ("Jamais", 0)]
 VARIANTES = "/usr/share/icons/Pontis/variantes"
 
@@ -360,53 +371,36 @@ def interface():
             subprocess.run(["pontis-style", *args], check=False)
             recolorer(); GLib.idle_add(self.maj_apparence)
 
-        # -- fond d'écran : un aperçu du bureau, puis les choix dessous
+        # -- fond d'écran : la grille des ponts, et ses propres photos
         def p_fond(self):
             v = self.page(t["fond"])
-            self.apercu = Gtk.DrawingArea(halign=Gtk.Align.CENTER); self.apercu.set_size_request(454, 289)
-            self.apercu.connect("draw", self.dessiner_apercu)
-            v.pack_start(self.apercu, False, False, 0)
-            self.texte(v, t["fonds"])
-            self.fonds = Gtk.Box(spacing=4); v.pack_start(self.fonds, False, False, 0)
+            self.fonds = Gtk.Grid(row_spacing=8, column_spacing=11)
+            v.pack_start(self.fonds, False, False, 0)
             self.maj_fonds()
             return v
 
-        def dessiner_apercu(self, zone, cr):
-            x, y, l, h = 7, 7, 440, 275
-            cr.set_source_rgba(.5, .5, .5, .45); arrondi(cr, 0, 0, l + 14, h + 14, 23); cr.fill()
-            cr.set_source_rgb(0, 0, 0); arrondi(cr, 1, 1, l + 12, h + 12, 22); cr.fill()
-            peindre_image(cr, self.image_apercu, x, y, l, h, 16)
-            accent = Gdk.RGBA(); accent.parse(lire(CONFIG / "accent", couleurs.DEFAUT))
-            cr.set_source_rgb(.114, .114, .118)
-            for bx, bl in ((x + 8, 54), (x + l - 92, 84)):
-                arrondi(cr, bx, y + 8, bl, 13, 6.5); cr.fill()
-            gauche = x + l / 2 - 84
-            arrondi(cr, gauche, y + h - 34, 168, 26, 10); cr.fill()
-            cr.set_source_rgb(accent.red, accent.green, accent.blue)
-            for k in range(7):
-                arrondi(cr, gauche + 11 + k * 22, y + h - 28, 14, 14, 4); cr.fill()
-
-        def vignette_fond(self, nom, chemin, choisi, action, largeur):
+        def vignette_fond(self, nom, chemin, choisi, action):
+            largeur, hauteur = 154, 102                  # image de 146 x 94 dans son contour
             b = Gtk.Button(); b.get_style_context().add_class("choix"); b.nom_fond = nom
-            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-            zone = Gtk.DrawingArea(); zone.set_size_request(largeur, 80)
-            image = image_couvrante(chemin, largeur - 8, 72, self.get_scale_factor()) if chemin else None
+            boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+            zone = Gtk.DrawingArea(); zone.set_size_request(largeur, hauteur)
+            image = image_couvrante(chemin, 146, 94, self.get_scale_factor()) if chemin else None
 
             def dessiner(_w, cr):
                 if choisi:
                     c = Gdk.RGBA(); c.parse(lire(CONFIG / "accent", couleurs.DEFAUT))
                     cr.set_source_rgb(c.red, c.green, c.blue); cr.set_line_width(2)
-                    arrondi(cr, 1, 1, largeur - 2, 78, 15); cr.stroke()
+                    arrondi(cr, 1, 1, largeur - 2, hauteur - 2, 15); cr.stroke()
                 if chemin:
-                    peindre_image(cr, image, 4, 4, largeur - 8, 72, 12)
+                    peindre_image(cr, image, 4, 4, 146, 94, 12)
                 else:
-                    cr.set_source_rgba(.5, .5, .5, .18); arrondi(cr, 4, 4, largeur - 8, 72, 12); cr.fill()
+                    cr.set_source_rgba(.5, .5, .5, .18); arrondi(cr, 4, 4, 146, 94, 12); cr.fill()
                     cr.set_source_rgba(.6, .6, .6, 1); cr.set_line_width(2)
-                    cr.move_to(largeur / 2 - 8, 40); cr.line_to(largeur / 2 + 8, 40)
-                    cr.move_to(largeur / 2, 32); cr.line_to(largeur / 2, 48); cr.stroke()
+                    cr.move_to(largeur / 2 - 9, hauteur / 2); cr.line_to(largeur / 2 + 9, hauteur / 2)
+                    cr.move_to(largeur / 2, hauteur / 2 - 9); cr.line_to(largeur / 2, hauteur / 2 + 9); cr.stroke()
             zone.connect("draw", dessiner)
-            texte = Gtk.Label(label=nom, ellipsize=3, max_width_chars=12)
-            boite.add(zone); boite.add(texte); b.add(boite)
+            boite.add(zone); boite.add(Gtk.Label(label=nom, ellipsize=3, max_width_chars=16))
+            b.add(boite)
             b.connect("clicked", lambda _b: action())
             if choisi:
                 b.get_style_context().add_class("choisi")
@@ -415,25 +409,42 @@ def interface():
         def maj_fonds(self):
             for e in self.fonds.get_children(): e.destroy()
             actuel = fond_actuel()
-            connus = {str(FONDS / f"{n}.png"): n for n in FONDS_PONTIS}
-            nom_actuel = connus.get(actuel) or ("pont" if actuel == FOND_DEFAUT else None)
-            largeur = 138 if nom_actuel else 112
-            for n in FONDS_PONTIS:
-                chemin = str(FONDS / f"{n}.png")
-                self.fonds.add(self.vignette_fond(t[n], chemin, n == nom_actuel,
-                                                  lambda c=None if n == "pont" else chemin: self.changer_fond(c), largeur))
-            if not nom_actuel:
-                self.fonds.add(self.vignette_fond(Path(actuel).stem, actuel, True, lambda: None, largeur))
-            self.fonds.add(self.vignette_fond(t["choisir"], None, False, self.choisir_fond, largeur))
+            if actuel == FOND_DEFAUT:
+                actuel = str(FONDS / "pont.png")
+            photos = [(n or t["pont"], c) for n, c in ponts()] + [(Path(c).stem, c) for c in mes_photos()]
+            if actuel not in [c for _n, c in photos]:        # choisi ailleurs, depuis Fichiers par exemple
+                photos.append((Path(actuel).stem, actuel))
+            cartes = [self.vignette_fond(t["ajouter"], None, False, self.choisir_fond)]
+            for nom, chemin in photos:
+                choix = None if chemin == str(FONDS / "pont.png") else chemin
+                cartes.append(self.vignette_fond(nom, chemin, chemin == actuel,
+                                                 lambda c=choix: self.changer_fond(c)))
+            for i, carte in enumerate(cartes):
+                self.fonds.attach(carte, i % 4, i // 4, 1, 1)
+            self.cartes_fonds = cartes
             self.fonds.show_all()
-            self.image_apercu = image_couvrante(actuel, 440, 275, self.get_scale_factor())
-            self.apercu.queue_draw()
 
         def choisir_fond(self):
             d = Gtk.FileChooserNative(title=t["choisir"], transient_for=self, action=Gtk.FileChooserAction.OPEN)
             filtre = Gtk.FileFilter(); filtre.set_name(t["images"]); filtre.add_pixbuf_formats(); d.add_filter(filtre)
             if d.run() == Gtk.ResponseType.ACCEPT:
-                self.changer_fond(d.get_filename())
+                self.ajouter_fond(d.get_filename())
+
+        def ajouter_fond(self, chemin):
+            """La photo est copiée : elle reste dans la liste même si l'originale bouge."""
+            try:
+                GdkPixbuf.Pixbuf.new_from_file(chemin)
+                source = Path(chemin)
+                MES_FONDS.mkdir(parents=True, exist_ok=True)
+                copie, n = MES_FONDS / source.name, 1
+                while copie.exists() and copie.read_bytes() != source.read_bytes():
+                    n += 1
+                    copie = MES_FONDS / f"{source.stem} {n}{source.suffix}"
+                if not copie.exists():
+                    shutil.copyfile(source, copie)
+            except (GLib.Error, OSError):
+                return self.message(t["illisible"])
+            self.changer_fond(str(copie))
 
         def changer_fond(self, chemin):
             if chemin:

@@ -83,5 +83,9 @@ temoin.unlink(); attendre(.6); assert not icones.en_vol and not icones.retours
 (bureau / "Zoo").rename(perso / "Zoo"); attendre(.8)
 assert not ecrite.exists()
 fonds = chemin.parents[2] / "share/wallpapers/Pontis"
-assert m.fond_clair(fonds / "blanc.png") and not m.fond_clair(fonds / "noir.png") and not m.fond_clair("/inexistant")
+from gi.repository import GdkPixbuf
+for nom, teinte in (("clair", 0xffffffff), ("sombre", 0x000000ff)):
+    image = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 64, 40); image.fill(teinte)
+    image.savev(f"{perso}/{nom}.png", "png", [], [])
+assert m.fond_clair(f"{perso}/clair.png") and not m.fond_clair(f"{perso}/sombre.png") and not m.fond_clair("/inexistant")
 print("Icônes du bureau : OK")
