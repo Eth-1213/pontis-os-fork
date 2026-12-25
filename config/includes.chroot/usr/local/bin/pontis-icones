@@ -103,6 +103,42 @@ def fond_clair(chemin):
     return sum(.2126 * r + .7152 * v + .0722 * b for r, v, b in points) / len(points) > 170
 
 
+PAS = 8                                  # la photo floutée est calculée huit fois plus petite
+VOILES = ((0, .30), (1, .66))            # comme les chiffres de l'heure sur la page de connexion
+
+
+def photo_floue(chemin, largeur, hauteur):
+    """Le fond d'écran cadré comme à l'écran, très flouté."""
+    l, h = max(1, largeur // PAS), max(1, hauteur // PAS)
+    try:
+        p = GdkPixbuf.Pixbuf.new_from_file(str(chemin))
+    except GLib.Error:
+        return None
+    e = max(l / p.get_width(), h / p.get_height())
+    tl, th = max(l, round(p.get_width() * e)), max(h, round(p.get_height() * e))
+    p = p.scale_simple(tl, th, GdkPixbuf.InterpType.BILINEAR).new_subpixbuf((tl - l) // 2, (th - h) // 2, l, h)
+    octets, rang, canaux = p.get_pixels(), p.get_rowstride(), p.get_n_channels()
+    plans = [[[octets[y * rang + x * canaux + c] for x in range(l)] for y in range(h)] for c in range(3)]
+
+    def moyenne(ligne):                  # chaque point avec ses deux voisins
+        g = [ligne[0]] + ligne[:-1]
+        d = ligne[1:] + [ligne[-1]]
+        return [(a + b + c) / 3 for a, b, c in zip(g, ligne, d)]
+    for i, plan in enumerate(plans):
+        for _ in range(4):
+            plan = [moyenne(ligne) for ligne in plan]
+            plan = [list(ligne) for ligne in zip(*[moyenne(list(colonne)) for colonne in zip(*plan)])]
+        plans[i] = plan
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, l, h)
+    cible, pas = surface.get_data(), surface.get_stride()
+    for y in range(h):
+        for x in range(l):
+            cible[y * pas + x * 4:y * pas + x * 4 + 4] = bytes(
+                (round(plans[2][y][x]), round(plans[1][y][x]), round(plans[0][y][x]), 255))
+    surface.mark_dirty()
+    return surface
+
+
 def nom_libre(destination, nom):
     candidat, n = destination / nom, 2
     base, ext = os.path.splitext(nom)
@@ -146,6 +182,7 @@ class Icones(Gtk.DrawingArea):
         self.appui = self.cadre = self.vise = self.menu = None
         self.animer = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         self.accent, self.clair = "#2ec4b6", False
+        self.fond, self.flou, self.flou_pour = "/usr/share/wallpapers/Pontis/pont.png", None, None
         self.memoire = Path(GLib.get_user_config_dir()) / "pontis/bureau.json"
         self.poses, self.grille, self.glissades, self.prise = {}, True, {}, (0, 0)
         try:
@@ -593,13 +630,43 @@ class Icones(Gtk.DrawingArea):
 
     def dessiner_trait(self, zone, cr, cle):
         ligne = zone.get_ancestor(Gtk.MenuItem)
-        survol = ligne and ligne.get_state_flags() & Gtk.StateFlags.PRELIGHT
-        sombre = couleurs()["ink"]
-        dessin.peindre(cr, trait(cle, "#000000" if survol else sombre, zone.get_scale_factor()), 8, 8)
+        actif = ligne is None or ligne.get_sensitive()
+        dessin.peindre(cr, trait(cle, "#000000", zone.get_scale_factor()), 8, 8, alpha=1 if actif else .4)
+
+    def plaque_menu(self, menu, cr):
+        """Le verre de l'heure à l'écran de verrouillage : la photo floutée, un peu assombrie, sous un voile blanc."""
+        pour = (self.get_allocated_width(), self.get_allocated_height(), str(self.fond))
+        if pour != self.flou_pour:
+            self.flou, self.flou_pour = photo_floue(pour[2], pour[0], pour[1]), pour
+        fenetre = menu.get_toplevel().get_window()
+        x, y = fenetre.get_origin()[1:] if fenetre else (0, 0)          # là où le menu a vraiment été posé
+        l, h = menu.get_allocated_width(), menu.get_allocated_height()
+        cr.save()
+        dessin.rectangle(cr, 0, 0, l, h, 18)
+        cr.clip()
+        if self.flou:
+            cr.save()
+            cr.translate(-x, -y)
+            cr.scale(PAS, PAS)
+            cr.set_source_surface(self.flou, 0, 0)
+            cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+            cr.get_source().set_extend(cairo.EXTEND_PAD)
+            cr.paint()
+            cr.restore()
+        for gris, force in VOILES:
+            cr.set_source_rgba(gris, gris, gris, force)
+            cr.paint()
+        cr.restore()
+        dessin.rectangle(cr, .5, .5, l - 1, h - 1, 17.5)
+        cr.set_source_rgba(1, 1, 1, .7)
+        cr.set_line_width(1)
+        cr.stroke()
+        return False
 
     def montrer_menu(self, p, ev):
         menu = Gtk.Menu()
         menu.get_style_context().add_class("menu-bureau")
+        menu.connect("draw", self.plaque_menu)
         visuel = menu.get_toplevel().get_screen().get_rgba_visual()
         if visuel:
             menu.get_toplevel().set_visual(visuel)
@@ -628,13 +695,12 @@ class Icones(Gtk.DrawingArea):
 
 CSS = """
 .menu-bureau, .menu-bureau decoration { background: transparent; border: none; box-shadow: none; }
-menu.menu-bureau { background-color: alpha(@panel,.72); border: 1px solid alpha(@ink,.14); border-radius: 18px; padding: 5px; }
-.menu-bureau menuitem { border-radius: 9px; padding: 6px 14px; min-width: 170px; }
-.menu-bureau menuitem label { color: @ink; font: 500 13px Inter; text-shadow: none; }
+menu.menu-bureau { background: transparent; border: none; border-radius: 18px; padding: 6px; }
+.menu-bureau menuitem { border-radius: 12px; padding: 6px 14px; min-width: 170px; }
+.menu-bureau menuitem label { color: #000000; font: 600 13px Inter; text-shadow: none; }
 .menu-bureau menuitem:hover { background-color: @accent; }
-.menu-bureau menuitem:hover label { color: #000000; }
 .menu-bureau menuitem:disabled label { opacity: .4; }
-.menu-bureau separator { background-color: alpha(@ink,.12); min-height: 1px; margin: 4px 8px; }
+.menu-bureau separator { background-color: alpha(black,.14); min-height: 1px; margin: 4px 8px; }
 popover.nom-bureau { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 14px; }
 .nom-bureau entry { background: alpha(@ink,.08); color: @ink; border: 1px solid @accent; border-radius: 9px;
                     box-shadow: none; }
@@ -683,6 +749,7 @@ def main():
             chemin = choix_fond.read_text().strip()
         except OSError:
             chemin = ""
+        icones.fond = chemin if chemin and Path(chemin).is_file() else "/usr/share/wallpapers/Pontis/pont.png"
         icones.clair = bool(chemin) and fond_clair(chemin)
         icones.queue_draw()
     voir_fond()
