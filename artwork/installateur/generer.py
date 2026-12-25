@@ -5,7 +5,7 @@ import cairo
 
 R = Path(__file__).resolve().parents[2]
 SORTIE = R / "config/includes.chroot/etc/calamares/branding/pontis"
-PHOTO = R / "config/includes.chroot/usr/share/sddm/themes/pontis/fond.png"
+PHOTO = R / "config/includes.chroot/usr/share/wallpapers/Pontis/pont.png"      # la photo entière
 
 
 def arrondi(c, x, y, w, h, r):
@@ -33,7 +33,7 @@ def logo():
     s.write_to_png(str(SORTIE / "logo.png"))
 
 
-def pont(nom, w, h):
+def pont(nom, w, h, cadrage):
     photo = cairo.ImageSurface.create_from_png(str(PHOTO))
     s = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
     c = cairo.Context(s)
@@ -41,7 +41,7 @@ def pont(nom, w, h):
     c.clip()
     e = max(w / photo.get_width(), h / photo.get_height())
     c.scale(e, e)
-    c.set_source_surface(photo, (w / e - photo.get_width()) / 2, (h / e - photo.get_height()) * .6)
+    c.set_source_surface(photo, (w / e - photo.get_width()) / 2, (h / e - photo.get_height()) * cadrage)      # petit : on garde le haut des tours
     c.get_source().set_filter(cairo.FILTER_BEST)
     c.paint()
     s.write_to_png(str(SORTIE / nom))
@@ -49,5 +49,5 @@ def pont(nom, w, h):
 
 if __name__ == "__main__":
     logo()
-    pont("accueil.png", 960, 440)
-    pont("diapo.png", 960, 540)
+    pont("accueil.png", 960, 440, .15)
+    pont("diapo.png", 960, 540, .15)
