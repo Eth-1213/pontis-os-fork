@@ -41,4 +41,13 @@ perso = p.CONFIG / "moi.png"; perso.write_bytes((p.FONDS / "pont.png").read_byte
 fen.ajouter_fond(str(perso)); assert noms() == [t["ajouter"], t["pont"], "Ada", "Brooklyn", "Chaban-Delmas", "Erasmus", "George Washington", "Golden Gate", "Indian River", "Köhlbrand", "Maracaibo", "Molenbrug", "Rama VIII", "Reggio Emilia", "Rion-Antirion", "Russky", "Severin", "Świętokrzyski", "Vasco da Gama", "Yavuz Sultan Selim", "Zolotoy", "moi"] and p.fond_actuel() == str(p.MES_FONDS / "moi.png")
 fen.ajouter_fond(str(perso)); assert len(noms()) == 22                                  # pas deux fois la même
 perso.unlink(); fen.changer_fond(None); assert p.fond_actuel() == p.FOND_DEFAUT and "moi" in noms()   # la photo reste
+# Clair, sombre ou auto : trois aperçus pour un fond qui a une nuit, et les vignettes suivent
+golden = str(p.FONDS / "ponts/Golden Gate.jpg")
+fen.changer_fond(golden)
+assert [c.nom_fond for c in fen.cartes_modes] == [t["auto"], t["clair"], t["sombre"]]
+assert [len(c.versions) for c in fen.cartes_modes] == [2, 1, 1] and len(fen.cartes_fonds[1].versions) == 2
+fen.changer_mode_fond("sombre")
+assert p.lire(p.CONFIG / "fond-mode") == "sombre" and Path(fen.cartes_fonds[1].versions[0]).parent.name == "nuit"
+fen.changer_mode_fond("auto"); assert not (p.CONFIG / "fond-mode").exists()
+fen.changer_fond(str(p.MES_FONDS / "moi.png")); assert fen.cartes_modes == []          # pas de nuit : pas de choix
 print("Paramètres : OK")

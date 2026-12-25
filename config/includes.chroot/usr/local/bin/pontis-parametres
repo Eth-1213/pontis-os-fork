@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 import couleurs
 import systeme
 import traductions_parametres
-from fonds import du_theme, noter_connexion
+from fonds import du_theme, mode as mode_fond, noter_connexion
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
@@ -380,17 +380,28 @@ def interface():
         # -- fond d'écran : la grille des ponts, et ses propres photos
         def p_fond(self):
             v = self.page(t["fond"])
+            self.modes_fond = Gtk.Box(spacing=11)
+            v.pack_start(self.modes_fond, False, False, 0)
             self.fonds = Gtk.Grid(row_spacing=8, column_spacing=11)
             v.pack_start(self.fonds, False, False, 0)
             self.maj_fonds()
             return v
 
-        def vignette_fond(self, nom, chemin, choisi, action):
-            largeur, hauteur = 154, 102                  # image de 146 x 94 dans son contour
+        def vignette_fond(self, nom, chemin, choisi, action, version=None, taille=(146, 94)):
+            """version : « clair », « sombre », « auto » (moitié jour, moitié nuit) ; par défaut le choix en cours."""
+            version = version or mode_fond()
+            li, hi = taille
+            largeur, hauteur = li + 8, hi + 8            # l'image dans son contour
             b = Gtk.Button(); b.get_style_context().add_class("choix"); b.nom_fond = nom
             boite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
             zone = Gtk.DrawingArea(); zone.set_size_request(largeur, hauteur)
-            image = image_couvrante(du_theme(chemin), 146, 94, self.get_scale_factor()) if chemin else None
+            versions = []                                # une image, ou deux : le jour à gauche, la nuit à droite
+            if chemin:
+                nuit = Path(chemin).parent / "nuit" / (Path(chemin).stem + ".jpg")
+                jour_nuit = [chemin, str(nuit)] if nuit.is_file() else [chemin]
+                versions = jour_nuit if version == "auto" else jour_nuit[-1:] if version == "sombre" else jour_nuit[:1]
+            images = [image_couvrante(c, li, hi, self.get_scale_factor()) for c in versions]
+            b.versions = versions
 
             def dessiner(_w, cr):
                 if choisi:
@@ -398,9 +409,13 @@ def interface():
                     cr.set_source_rgb(c.red, c.green, c.blue); cr.set_line_width(2)
                     arrondi(cr, 1, 1, largeur - 2, hauteur - 2, 15); cr.stroke()
                 if chemin:
-                    peindre_image(cr, image, 4, 4, 146, 94, 12)
+                    peindre_image(cr, images[0], 4, 4, li, hi, 12)
+                    if len(images) > 1:
+                        cr.save(); cr.rectangle(4 + li / 2, 0, li / 2 + 4, hauteur); cr.clip()
+                        peindre_image(cr, images[1], 4, 4, li, hi, 12)
+                        cr.restore()
                 else:
-                    cr.set_source_rgba(.5, .5, .5, .18); arrondi(cr, 4, 4, 146, 94, 12); cr.fill()
+                    cr.set_source_rgba(.5, .5, .5, .18); arrondi(cr, 4, 4, li, hi, 12); cr.fill()
                     cr.set_source_rgba(.6, .6, .6, 1); cr.set_line_width(2)
                     cr.move_to(largeur / 2 - 9, hauteur / 2); cr.line_to(largeur / 2 + 9, hauteur / 2)
                     cr.move_to(largeur / 2, hauteur / 2 - 9); cr.line_to(largeur / 2, hauteur / 2 + 9); cr.stroke()
@@ -420,6 +435,15 @@ def interface():
             photos = [(n or t["pont"], c) for n, c in ponts()] + [(Path(c).stem, c) for c in mes_photos()]
             if actuel not in [c for _n, c in photos]:        # choisi ailleurs, depuis Fichiers par exemple
                 photos.append((Path(actuel).stem, actuel))
+            # en haut : le fond choisi en auto, clair et sombre — seulement s'il a une version de nuit
+            for e in self.modes_fond.get_children(): e.destroy()
+            self.cartes_modes = []
+            if (Path(actuel).parent / "nuit" / (Path(actuel).stem + ".jpg")).is_file():
+                for cle in ("auto", "clair", "sombre"):
+                    carte = self.vignette_fond(t[cle], actuel, cle == mode_fond(), lambda c=cle: self.changer_mode_fond(c),
+                                               version=cle, taille=(196, 122))
+                    self.modes_fond.pack_start(carte, False, False, 0); self.cartes_modes.append(carte)
+            self.modes_fond.show_all()
             cartes = [self.vignette_fond(t["ajouter"], None, False, self.choisir_fond)]
             for nom, chemin in photos:
                 choix = None if chemin == str(FONDS / "pont.png") else chemin
@@ -451,6 +475,13 @@ def interface():
             except (GLib.Error, OSError):
                 return self.message(t["illisible"])
             self.changer_fond(str(copie))
+
+        def changer_mode_fond(self, choix):
+            if choix == "auto":
+                (CONFIG / "fond-mode").unlink(missing_ok=True)
+            else:
+                ecrire("fond-mode", choix)
+            appliquer(); self.maj_fonds()
 
         def changer_fond(self, chemin):
             if chemin:

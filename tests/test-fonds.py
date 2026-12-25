@@ -27,6 +27,18 @@ with tempfile.TemporaryDirectory() as tmp:
     (config / "fond").write_text(str(fonds / "ponts/Golden Gate.jpg")); (config / "light").touch()
     module.noter_connexion()
     assert cible.read_text() == "[General]\npont=golden-gate\nnuit=false\n"
+    # le choix fait dans Paramètres passe avant le thème, sur le bureau comme sur la page de connexion
+    jour = str(fonds / "ponts/Golden Gate.jpg")
+    (config / "fond-mode").write_text("sombre")
+    assert du_theme(jour) != jour and du_theme(jour, False) != jour
+    module.noter_connexion()
+    assert cible.read_text() == "[General]\npont=golden-gate\nnuit=true\n"
+    (config / "light").unlink(); (config / "fond-mode").write_text("clair")
+    assert du_theme(jour) == jour and du_theme(jour, True) == jour
+    module.noter_connexion()
+    assert cible.read_text() == "[General]\npont=golden-gate\nnuit=false\n"
+    (config / "fond-mode").unlink()
+    assert du_theme(jour) != jour
     (config / "fond").write_text(__file__)          # une photo personnelle : la page garde son pont
     module.noter_connexion()
     assert "golden-gate" in cible.read_text()

@@ -1,4 +1,4 @@
-"""Fond d'écran : la version de nuit d'un fond, quand le thème est sombre et qu'elle existe."""
+"""Fond d'écran : la version de nuit d'un fond, quand on la demande (ou que le thème est sombre) et qu'elle existe."""
 import os
 from pathlib import Path
 
@@ -17,9 +17,29 @@ def pour_connexion(chemin):
     return None
 
 
+def _config():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+
+
+def mode():
+    """Le choix fait dans Paramètres : « clair », « sombre », ou « auto » (comme le thème)."""
+    try:
+        choix = (_config() / "fond-mode").read_text().strip()
+    except OSError:
+        return "auto"
+    return choix if choix in ("clair", "sombre") else "auto"
+
+
+def de_nuit(sombre=None):
+    """Le choix du fond passe avant le thème ; sans choix, « sombre » (ou le thème) décide."""
+    if mode() != "auto":
+        return mode() == "sombre"
+    return not (_config() / "light").exists() if sombre is None else sombre
+
+
 def noter_connexion():
     """Recopie le pont et le thème choisis là où la page de connexion peut les lire."""
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
+    config = _config()
     try:
         choix = (config / "fond").read_text().strip()
     except OSError:
@@ -29,16 +49,14 @@ def noter_connexion():
     if nom and os.path.isfile(cible):
         try:
             with open(cible, "w") as f:
-                f.write(f"[General]\npont={nom}\nnuit={'false' if (config / 'light').exists() else 'true'}\n")
+                f.write(f"[General]\npont={nom}\nnuit={'true' if de_nuit() else 'false'}\n")
         except OSError:
             pass
 
 
 def du_theme(chemin, sombre=None):
     """Pour « dossier/nom.ext », la nuit est « dossier/nuit/nom.jpg »."""
-    if sombre is None:
-        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
-        sombre = not (config / "light").exists()
+    sombre = de_nuit(sombre)
     fond = Path(chemin)
     nuit = fond.parent / "nuit" / (fond.stem + ".jpg")
     return str(nuit) if sombre and nuit.is_file() else str(chemin)
