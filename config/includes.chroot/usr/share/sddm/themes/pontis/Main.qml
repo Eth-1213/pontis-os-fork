@@ -25,13 +25,23 @@ Rectangle {
     property string erreur: ""
     readonly property var compte: comptes[Math.min(rang, comptes.length - 1)] || ["", ""]
 
+    /* le fond suit le choix fait dans les Réglages (theme.conf.user, écrit par lib/pontis/fonds.py).
+       Seuls les ponts livrés sont acceptés : tout autre nom ramène Londres */
+    readonly property var ponts: ["londres", "golden-gate"]
+    readonly property string pont: ponts.indexOf(String(config.pont)) >= 0 ? String(config.pont) : "londres"
+    readonly property string image: pont + (String(config.nuit) === "true" ? "-nuit" : "")
+    readonly property bool origine: image === "londres"
+    readonly property url imageFond: Qt.resolvedUrl(origine ? "fond.png" : "ponts/" + image + "-fond.jpg")
+    readonly property url imageDevant: Qt.resolvedUrl(origine ? "devant.png" : "ponts/" + image + "-devant.png")
+    readonly property url imageFlou: Qt.resolvedUrl(origine ? "flou.png" : "ponts/" + image + "-flou.jpg")
+
     /* verre dépoli : la même photo, floutée à l'avance, découpée à la forme voulue
        (sans module d'effets ni carte graphique). gauche, haut : place dans le dessin 1280x800 */
     component Verre: Canvas {
         property real gauche: 0
         property real haut: 0
         property real rayon: 24
-        readonly property url flou: Qt.resolvedUrl("flou.png")
+        readonly property url flou: page.imageFlou
         readonly property string cadre: page.width + "x" + page.height + " " + fond.implicitHeight
         onCadreChanged: requestPaint()
         onImageLoaded: requestPaint()
@@ -112,7 +122,7 @@ Rectangle {
         Image {
             id: fond
             anchors.fill: parent
-            source: config.background
+            source: page.imageFond
             fillMode: Image.PreserveAspectCrop
             verticalAlignment: Image.AlignTop          // l'horloge et le pont de devant se calent sur le haut
         }
@@ -123,7 +133,7 @@ Rectangle {
             readonly property real s: Math.min(page.k * 1.5, page.width / 700)   // 1 en 1280x800 ; bornée en écran étroit
             x: page.width / 2 - 350 * s; y: 0
             width: 700 * s; height: 240 * s
-            readonly property url flou: Qt.resolvedUrl("flou.png")
+            readonly property url flou: page.imageFlou
             readonly property string heure: Qt.formatTime(page.maintenant, "HH:mm")
             readonly property string jour: page.maintenant.toLocaleDateString(Qt.locale(), page.langue === "en" ? "dddd, MMMM d" : "dddd d MMMM")
             readonly property string cadre: width + " " + fond.implicitHeight + " " + jour + heure
@@ -134,7 +144,7 @@ Rectangle {
                 var c = getContext("2d")
                 c.reset()
                 if (!isImageLoaded(flou)) return
-                var police = "px \"" + Qt.application.font.family + "\""
+                var police = "px \"" + (Qt.fontFamilies().indexOf("Inter") >= 0 ? "Inter" : "DejaVu Sans") + "\""   // un nom réel, sinon l'heure sort minuscule
                 c.textAlign = "center"
                 c.fillStyle = "white"
                 c.font = "bold " + Math.round(28 * s) + police
@@ -149,7 +159,7 @@ Rectangle {
             }
         }
         Image {                      // le pont sans son ciel (artwork/demarrage/ouverture.py)
-            source: "devant.png"
+            source: page.imageDevant
             width: 1920 * page.k; height: 515 * page.k
             x: (page.width - width) / 2; y: 0
         }

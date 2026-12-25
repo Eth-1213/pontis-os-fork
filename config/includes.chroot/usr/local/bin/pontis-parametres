@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 import couleurs
 import systeme
 import traductions_parametres
-from fonds import du_theme
+from fonds import du_theme, noter_connexion
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 FOND_DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
@@ -103,6 +103,7 @@ def appliquer():
             systeme.ecrans_appliquer(enregistres)
     except (ValueError, TypeError, systeme.ErreurSysteme):
         pass  # écran débranché ou réglage devenu invalide : on garde les réglages automatiques
+    noter_connexion()
     for programme in ("swaybg", "swayidle"):
         subprocess.run(["pkill", "-x", programme], check=False)
     spawn = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

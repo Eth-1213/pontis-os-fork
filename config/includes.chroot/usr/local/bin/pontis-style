@@ -9,7 +9,7 @@ from xml.sax.saxutils import quoteattr
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 import couleurs
-from fonds import du_theme
+from fonds import du_theme, noter_connexion
 from traductions_bureau import textes
 
 folder = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home()/".config")/"pontis"
@@ -96,6 +96,8 @@ if args in (["Pontis"], ["PontisClair"]) and os.environ.get("WAYLAND_DISPLAY"):
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError as erreur:
             print(erreur, file=sys.stderr)
+
+noter_connexion()
 
 # En dernier : c'est ce fichier que le bureau surveille.
 css.write_text(f"@define-color panel {panel};\n@define-color ink {ink};\n@define-color accent {color};\n"
