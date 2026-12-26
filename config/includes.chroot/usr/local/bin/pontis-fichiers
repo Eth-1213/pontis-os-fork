@@ -1384,7 +1384,7 @@ class Fichiers(Gtk.ApplicationWindow):
             ("infos", lambda: self.infos(e.chemin if e else None), "info_circle"),
             ("renommer", self.renommer if e and not e.app and not dossiers.protege(e.chemin) else None, "pencil"),
             ("dupliquer", self.dupliquer if choix and ici else None, "square_on_square"),
-            ("afficher_caches", self.basculer_caches, "eye", self.caches), None,
+            ("afficher_caches", self.basculer_caches, "checkmark" if self.caches else "eye"), None,      # l'œil, coché s'ils sont visibles
             ("mettre_corbeille", self.supprimer if choix and self.lieu != "apps"
              and not any(map(dossiers.protege, choix)) else None, "trash")], bouton=bouton)
 

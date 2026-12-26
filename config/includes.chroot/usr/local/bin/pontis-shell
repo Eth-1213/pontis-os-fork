@@ -552,10 +552,7 @@ def interface():
         def menu_affichage(self, b):
             f = self.actif
             if f:
-                # Fichiers : les fichiers cachés se montrent d'ici (son raccourci, Ctrl H, bascule)
-                fichiers = [(txt_fichiers["afficher_caches"], lambda: self.touche("h", False), "Ctrl H", "eye"), None] \
-                    if self.cle_de(f) == "pontis-fichiers" else []
-                self.ouvrir_menu(b, [*fichiers, (txt["reduire"], lambda: self.agir(lambda f: f.set_minimized(True)), "", "minus"),
+                self.ouvrir_menu(b, [(txt["reduire"], lambda: self.agir(lambda f: f.set_minimized(True)), "", "minus"),
                                      (txt["agrandir"], lambda: self.agir(lambda f: f.set_maximized(not f.is_maximized())), "", "arrows-out-simple"),
                                      (txt["plein"], lambda: self.agir(lambda f: f.set_fullscreen(not f.is_fullscreen())), "", "corners-out")])
 
