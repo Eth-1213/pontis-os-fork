@@ -297,7 +297,7 @@ def interface():
                 cr.set_source_surface(dessin, 0, 0)
                 cr.paint()
                 return False
-            image = Gtk.DrawingArea(halign=Gtk.Align.CENTER)
+            image = Gtk.DrawingArea(name="tuile", halign=Gtk.Align.CENTER)
             image.set_size_request(taille, taille)
             image.connect("draw", peindre)
             return image
@@ -602,7 +602,7 @@ def interface():
                 # pas par f.get_icon() : elle fait planter le bureau quand la fenêtre vient de s'ouvrir
                 noms = [n for c in f.get_class_ids() for n in (c, c.lower())]
                 ajouter(self.icone(Gio.ThemedIcon.new_from_names(noms), taille), f.get_name() or "Application", lambda _b, f=f: self.cliquer(None, [f]), True)
-            trait = Gtk.Box(name="trait-dock", valign=Gtk.Align.CENTER, margin_start=4, margin_end=4, margin_bottom=5)
+            trait = Gtk.Box(name="trait-dock", valign=Gtk.Align.CENTER, margin_start=4, margin_end=4, margin_bottom=7)
             trait.set_size_request(1, round(taille * .7))
             boite.add(trait)
             boite.add(self.bouton_corbeille(taille))
@@ -965,11 +965,11 @@ CSS = """
 #gauche button:hover, #droite button:hover, #gauche button:active, #droite button:active { background: alpha(@ink,.12); }
 #titre { font-weight: bold; padding: 0 9px; }
 #horloge { font-weight: bold; padding: 0 9px 0 8px; }
-#boite-dock { padding: 8px 12px 6px 12px; }
+#boite-dock { padding: 11px 12px 4px 12px; }
 #trait-dock { background: alpha(@ink, .3); }
 #dock button { padding: 0; }
-#dock button:hover image { opacity: .82; }
-#dock button:active image { opacity: .6; }
+#dock button:hover image, #dock button:hover #tuile { opacity: .82; }
+#dock button:active image, #dock button:active #tuile { opacity: .6; }
 #dock .ouvert { background: @ink; border-radius: 3px; margin-top: 2px; }
 #dock .ferme { margin-top: 2px; }
 #carte { border-radius: 30px; box-shadow: 0 24px 60px rgba(0,0,0,.42); padding: 0 22px 14px 22px; }
