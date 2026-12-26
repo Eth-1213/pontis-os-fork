@@ -13,6 +13,7 @@ import time
 import unicodedata
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
+import systeme
 from traductions_bureau import textes
 from apps import CACHEES
 from fonds import du_theme
@@ -29,9 +30,6 @@ CATEGORIES = [("jeux", {"Game"}), ("internet", {"Network"}), ("media", {"AudioVi
 ORDRE = ["outils", "images", "internet", "media", "jeux", "systeme", "autres"]
 TRACES = {
     "recherche": "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5",
-    "wifi": "M2 9c6-5 14-5 20 0M5 13c4-3.3 10-3.3 14 0M9 17c2-1.5 4-1.5 6 0",
-    "son": "M4 10h4l5-4v12l-5-4H4zM16 9c2 2 2 4 0 6",
-    "marche": "M12 3v8M7 6a8 8 0 1010 0",
 }
 
 
@@ -107,6 +105,7 @@ def interface():
     from gi.repository import Libxfce4windowing as Windows
     Bord = Layer.Edge
     import dock_corbeille
+    import panneaux
     import verre
     txt = textes()
     txt_fichiers = traductions_fichiers.textes()
@@ -134,6 +133,7 @@ def interface():
             self.clic = self.ouverture = None
             self.pret = self.actif = self.panneau = self.attente = self.menu = None
             self.clair, self.onglet, self.index, self.vus, self.boutons = False, "toutes", 0, [], []
+            self.icones_barre, self.panneaux = {}, panneaux.Panneaux(self, txt)
             self.suivre_vols()
 
         # -- démarrage
@@ -143,6 +143,8 @@ def interface():
                 self.demarrer()
             if args == ["apps"]:
                 self.basculer_apps()
+            elif len(args) == 2 and args[0] == "panneau" and args[1] in self.icones_barre:
+                self.panneaux.basculer(args[1])
             return 0
 
         def demarrer(self):
@@ -208,6 +210,7 @@ def interface():
             self.largeur, self.hauteur, self.origine = zone.width, zone.height, (zone.x, zone.y)
             self.echelle = self.moniteur.get_scale_factor()
             self.verre.charger(self.largeur, self.hauteur)
+            self.panneaux.fermer()
             # après un changement de thème, GTK garderait sinon les anciennes icônes
             Gtk.IconTheme.get_default().rescan_if_needed()
             self.remplir_haut()
@@ -432,14 +435,21 @@ def interface():
             for m in self.menus.get_children():
                 m.show_all()
             gauche.add(self.menus)
-            for nom, aide, action in (
-                    ("wifi", "reseau", lambda _b: self.commande("pontis-parametres", "reseau")),
-                    ("son", "son", lambda _b: self.commande("pontis-parametres", "son")),
-                    ("marche", "eteindre", self.menu_session),
-                    ("recherche", "recherche", lambda _b: self.commande("pontis-quicksearch"))):
-                droite.add(self.bouton(self.trace(nom, 17), action, txt[aide]))
+            batterie = systeme.batterie_lire()
+            self.icones_barre = {}
+            for nom, aide, icone in (("wifi", "reseau", "wifi-high-fill"), ("son", "son", "speaker-high-fill"),
+                                     ("lum", "affichage", "sun-fill"),
+                                     ("pile", "batterie", batterie and panneaux.icone_batterie(batterie)),
+                                     ("recherche", "recherche", "magnifying-glass-bold"), ("marche", "eteindre", "power-bold")):
+                if not icone:                   # pas de batterie : pas d'icône
+                    continue
+                action = ((lambda _b: self.commande("pontis-quicksearch")) if nom == "recherche"
+                          else (lambda _b, n=nom: self.panneaux.basculer(n)))
+                self.icones_barre[nom] = self.bouton(panneaux.image(icone, 18, self.encre, self.echelle), action, txt[aide])
+                droite.add(self.icones_barre[nom])
             self.horloge = Gtk.Label(name="horloge")
-            droite.add(self.horloge)
+            self.icones_barre["heure"] = self.bouton(self.horloge, lambda _b: self.panneaux.basculer("heure"))
+            droite.add(self.icones_barre["heure"])
             ligne.pack_start(gauche, False, False, 0)
             ligne.pack_end(droite, False, False, 0)
             self.haut.add(ligne)
@@ -953,9 +963,10 @@ CSS = """
 #gauche, #droite { min-height: 40px; padding: 0 9px; }
 #gauche button, #droite button { padding: 0 9px; margin: 5px 0; border-radius: 10px; }
 #droite button { padding: 0 8px; }
+#droite button#ouvert { background: alpha(@ink,.17); }
 #gauche button:hover, #droite button:hover, #gauche button:active, #droite button:active { background: alpha(@ink,.12); }
 #titre { font-weight: bold; padding: 0 9px; }
-#horloge { font-weight: bold; padding: 0 9px 0 8px; }
+#horloge { font-weight: bold; padding: 0 1px; }
 #boite-dock { padding: 11px 12px 4px 12px; }
 #trait-dock { background: alpha(@ink, .3); }
 #dock button { padding: 0; }

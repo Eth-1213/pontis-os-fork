@@ -149,6 +149,7 @@ def interface():
         Layer, couche = None, False
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
     import verre
+    import historique
 
     STYLE = "@define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;\n"
     CSS = """
@@ -208,6 +209,8 @@ def interface():
         # -- logique
         def recevoir(self, appli, remplace, icone, resume, corps, actions, hints, delai):
             icone = icone or hints.get("image-path", "") or hints.get("image_path", "")
+            if not hints.get("synchronous") and (resume or corps):     # pas les jauges (volume, luminosité…)
+                historique.noter(nettoyer_texte(appli, 40), nettoyer_texte(resume or corps, 80))
             n, retirees = self.pile.notifier(appli, remplace, icone, resume, corps, actions, hints, delai)
             for identifiant, raison in retirees:
                 self.annuler_delai(identifiant); self.signal("NotificationClosed", "(uu)", (identifiant, raison))
