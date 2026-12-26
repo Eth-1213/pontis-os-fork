@@ -126,6 +126,7 @@ class Icones(Gtk.DrawingArea):
         self.en_vol, self.retours, self.suivi_vols = set(), {}, None
         self.appui = self.cadre = self.vise = self.menu = None
         self.fantomes = {}                       # pendant un déplacement : {nom: case où il va tomber}
+        self.avant_rangement = None              # la disposition d'avant Clean Up, pour Ctrl+Z
         self.animer = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         self.accent, self.clair = "#2ec4b6", False
         self.fond = "/usr/share/wallpapers/Pontis/pont.png"
@@ -259,7 +260,18 @@ class Icones(Gtk.DrawingArea):
 
     def ranger(self):
         avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
+        if self.poses:                                # un second Clean Up n'efface pas ce qu'on peut retrouver
+            self.avant_rangement = dict(self.poses)
         self.poses = {}
+        self.glisser_depuis(avant)
+        self.retenir()
+        self.noter_places()
+
+    def annuler_rangement(self):
+        if self.avant_rangement is None:
+            return
+        avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
+        self.poses, self.avant_rangement = self.avant_rangement, None
         self.glisser_depuis(avant)
         self.retenir()
         self.noter_places()
@@ -408,7 +420,9 @@ class Icones(Gtk.DrawingArea):
         return True
 
     def touche(self, _w, ev):
-        if ev.keyval == Gdk.KEY_Delete:
+        if ev.state & Gdk.ModifierType.CONTROL_MASK and ev.keyval in (Gdk.KEY_z, Gdk.KEY_Z):
+            self.annuler_rangement()
+        elif ev.keyval == Gdk.KEY_Delete:
             self.jeter()
         elif ev.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
             for chemin in sorted(self.choix):
@@ -479,6 +493,7 @@ class Icones(Gtk.DrawingArea):
         copie = contexte.get_selected_action() == Gdk.DragAction.COPY
         destination = self.destination
         if destination == self.dossier and Gtk.drag_get_source_widget(contexte) is self:
+            self.avant_rangement = None               # déplacée à la main depuis : on ne revient plus en arrière
             self.poser(self.deplacees(x, y))
         else:
             def travail():

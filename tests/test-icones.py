@@ -58,6 +58,14 @@ attendre(.6)
 icones.poser({"b2.txt": (400, 300)}); attendre(.6)
 def place(nom):
     return dict(zip((p.name for p in icones.elements), icones.positions()))[nom]
+# Ctrl+Z après Clean Up : chacun retrouve sa place
+placees = icones.positions()
+icones.ranger(); attendre(.6); assert icones.positions() != placees
+icones.ranger(); attendre(.6)
+class Touche:
+    state, keyval = Gdk.ModifierType.CONTROL_MASK, Gdk.KEY_z
+assert icones.touche(None, Touche()); attendre(.6); assert icones.positions() == placees
+assert icones.avant_rangement is None
 # Le fantôme montré pendant un déplacement est la case où l'icône tombe vraiment
 icones.choix, icones.prise = {str(bureau / "b2.txt")}, place("b2.txt")
 annonce = icones.cases(icones.deplacees(700, 420))["b2.txt"]
