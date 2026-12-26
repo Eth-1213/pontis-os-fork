@@ -204,7 +204,7 @@ def fenetre(win, habiller=True):
 CSS_MENU = """
 .verre-fond, .verre-fond decoration { background: transparent; border: none; box-shadow: none; margin: 0; padding: 0; }
 menu.verre-menu { background: transparent; border: none; box-shadow: none; border-radius: 22px; padding: 8px; }
-menu.verre-menu menuitem { border-radius: 11px; border: none; padding: 7px 14px 7px 10px; min-width: 190px; color: #ffffff; }
+menu.verre-menu menuitem { border-radius: 11px; border: none; padding: 7px 14px 7px 10px; min-height: 22px; min-width: 190px; color: #ffffff; }
 menu.verre-menu menuitem label, menu.verre-menu menuitem arrow { color: #ffffff; text-shadow: none; }
 menu.verre-menu menuitem label { font-family: Inter, sans-serif; font-size: 13.5px; font-weight: 500; }
 menu.verre-menu menuitem:hover { background: ACCENT; color: #000000; }
