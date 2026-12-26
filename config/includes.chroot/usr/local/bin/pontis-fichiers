@@ -1407,8 +1407,7 @@ class Fichiers(Gtk.ApplicationWindow):
         coller = self.coller if Fichiers.presse and self.lieu == "dossier" else None
         if not choix:
             return [("nouveau_dossier", self.nouveau_dossier if self.lieu == "dossier" else None, "folder_badge_plus"),
-                    ("coller", coller, "doc_on_clipboard"), ("trier_par", self.entrees_tri(), "square_grid_3x2"),
-                    ("afficher_caches", self.basculer_caches, "eye", self.caches), None,
+                    ("coller", coller, "doc_on_clipboard"), ("trier_par", self.entrees_tri(), "square_grid_3x2"), None,
                     ("infos", lambda: self.infos(), "info_circle")]
         un = e is not None
         fixe = any(map(dossiers.protege, choix))
