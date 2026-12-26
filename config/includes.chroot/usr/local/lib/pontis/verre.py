@@ -11,7 +11,7 @@ import cairo
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GLib, GObject, Gtk  # noqa: E402
 
 from fonds import du_theme  # noqa: E402
 
@@ -377,6 +377,152 @@ class Interrupteur(Gtk.Switch):
         if self.has_visible_focus():
             rectangle(cr, x - 2, y - 2, self.LARGEUR + 4, self.HAUTEUR + 4, self.HAUTEUR / 2 + 2)
             cr.set_source_rgba(1, 1, 1, .7)
+            cr.set_line_width(1.5)
+            cr.stroke()
+        return True
+
+
+class Barre(Gtk.DrawingArea):
+    """La barre de réglage de Pontis (son, lumière…) : piste turquoise, bouton blanc allongé qui s'étire en bougeant.
+
+    Valeur de minimum à 100. couleur : celle de l'icône et de la piste (sinon celle du texte du thème)."""
+    __gsignals__ = {"value-changed": (GObject.SignalFlags.RUN_FIRST, None, ())}
+    DUREE = .38
+
+    def __init__(self, icone=None, valeur=0, minimum=0, couleur=None, **options):
+        super().__init__(height_request=36, can_focus=True, **options)
+        self.icone, self.minimum, self.couleur = icone, minimum, couleur
+        self.valeur = max(minimum, min(100, valeur))
+        self.vu, self.de, self.quand, self.suivi = self.valeur, self.valeur, None, 0
+        self.traces = []                                    # (instant, place) : de quoi connaître la vitesse
+        self.image, self.tire = None, False
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON1_MOTION_MASK
+                        | Gdk.EventMask.SCROLL_MASK | Gdk.EventMask.SMOOTH_SCROLL_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+
+    def get_value(self):
+        return self.valeur
+
+    def set_value(self, valeur, glisse=True):
+        """glisse : le bouton y va en douceur ; sinon (on le tient à la souris), il suit directement."""
+        valeur = max(self.minimum, min(100, round(valeur)))
+        if valeur == self.valeur:
+            return
+        self.valeur = valeur
+        if not (animations() and self.get_mapped()):
+            self.vu, self.quand = valeur, None
+        else:
+            if glisse:
+                self.de, self.quand = self.vu, time.monotonic()
+            elif not self.quand:
+                self.vu = valeur
+            if not self.suivi:
+                self.traces = [(time.monotonic() - .04, self.de if glisse else self.vu)]
+                self.suivi = self.add_tick_callback(self.avancer)
+        self.queue_draw()
+        self.emit("value-changed")
+
+    def avancer(self, *_):
+        maintenant = time.monotonic()
+        if self.quand is not None:
+            p = min(1.0, (maintenant - self.quand) / (self.DUREE * float(os.environ.get("PONTIS_LENTEUR") or 1)))
+            self.vu = self.de + (self.valeur - self.de) * (4 * p ** 3 if p < .5 else 1 - (-2 * p + 2) ** 3 / 2)
+            if p >= 1:
+                self.quand = None
+        self.traces = [t for t in self.traces if maintenant - t[0] <= .08] + [(maintenant, self.vu)]
+        self.queue_draw()
+        if self.quand is not None or abs(self.vitesse()) > .01:
+            return True
+        self.traces, self.suivi = [], 0
+        return False
+
+    def vitesse(self):
+        """En longueurs de piste par seconde, sur les 40 dernières millisecondes."""
+        if len(self.traces) < 2:
+            return 0.0
+        fin, place = self.traces[-1]
+        avant = next((t for t in reversed(self.traces) if fin - t[0] >= .04), self.traces[0])
+        return (place - avant[1]) / 100 / max(.04, fin - avant[0])
+
+    def debut(self):
+        return 32 if self.icone else 0
+
+    def viser(self, x, glisse):
+        x0, largeur = self.debut(), self.get_allocated_width()
+        self.set_value((x - x0 - 17) / max(1, largeur - x0 - 34) * 100, glisse)
+
+    def do_button_press_event(self, ev):
+        if ev.button == 1:
+            self.tire = True
+            self.viser(ev.x, True)
+        return True
+
+    def do_button_release_event(self, _ev):
+        self.tire = False
+        return True
+
+    def do_motion_notify_event(self, ev):
+        if self.tire:
+            self.viser(ev.x, False)
+        return True
+
+    def do_scroll_event(self, ev):
+        sens = {Gdk.ScrollDirection.UP: 5, Gdk.ScrollDirection.DOWN: -5}.get(ev.direction)
+        if ev.direction == Gdk.ScrollDirection.SMOOTH:
+            sens = -5 * ev.delta_y
+        if sens:
+            self.set_value(self.valeur + sens)
+        return True
+
+    def do_key_press_event(self, ev):
+        sens = {Gdk.KEY_Left: -5, Gdk.KEY_Down: -5, Gdk.KEY_Right: 5, Gdk.KEY_Up: 5}.get(ev.keyval)
+        if not sens:
+            return False
+        self.set_value(self.valeur + sens)
+        return True
+
+    def do_draw(self, cr):
+        largeur, hauteur = self.get_allocated_width(), self.get_allocated_height()
+        y, x0 = hauteur / 2, self.debut()
+        if self.couleur:
+            encre = self.couleur
+        else:
+            c = self.get_style_context().get_color(self.get_state_flags())
+            encre = (c.red, c.green, c.blue)
+        if self.icone:
+            echelle = self.get_scale_factor()
+            if not self.image or self.image[0] != echelle:
+                pix = GdkPixbuf.Pixbuf.new_from_file_at_size(str(DESSINS / f"{self.icone}.svg"), 20 * echelle, 20 * echelle)
+                self.image = echelle, Gdk.cairo_surface_create_from_pixbuf(pix, echelle, None)
+            cr.set_source_rgb(*encre)
+            cr.mask_surface(self.image[1], 0, y - 10)
+        centre = x0 + 17 + (largeur - x0 - 34) * self.vu / 100
+        rectangle(cr, x0, y - 5, largeur - x0, 10, 5)
+        cr.set_source_rgba(*encre, .14)
+        cr.fill()
+        turquoise = Gdk.RGBA()
+        turquoise.parse(accent())
+        rectangle(cr, x0, y - 5, max(10, centre - x0), 10, 5)
+        Gdk.cairo_set_source_rgba(cr, turquoise)
+        cr.fill()
+        # le bouton s'étire dans le sens du mouvement et s'affine
+        elan = max(-1.0, min(1.0, self.vitesse() / 2.2))
+        etire = abs(elan) * 22
+        gauche, droite = centre - 17, centre + 17
+        if elan > 0:
+            gauche, droite = gauche - etire * .7, droite + etire * .3
+        else:
+            gauche, droite = gauche - etire * .3, droite + etire * .7
+        gauche, droite, h = max(x0, gauche), min(largeur, droite), 22 - 6 * abs(elan)
+        for marge, ombre in ((3, .05), (2, .08), (1, .12)):
+            rectangle(cr, gauche - marge, y - h / 2 - marge + 1.5, droite - gauche + 2 * marge, h + 2 * marge, h / 2 + marge)
+            cr.set_source_rgba(0, 0, 0, ombre)
+            cr.fill()
+        rectangle(cr, gauche, y - h / 2, droite - gauche, h, h / 2)
+        cr.set_source_rgb(1, 1, 1)
+        cr.fill()
+        if self.has_visible_focus():
+            rectangle(cr, gauche - 2, y - h / 2 - 2, droite - gauche + 4, h + 4, h / 2 + 2)
+            Gdk.cairo_set_source_rgba(cr, turquoise)
             cr.set_line_width(1.5)
             cr.stroke()
         return True

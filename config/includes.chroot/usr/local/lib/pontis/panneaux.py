@@ -394,53 +394,23 @@ class Panneaux:
         return inter
 
     def curseur(self, nom_icone, valeur, changer):
-        """La grande réglette blanche avec son icône. changer(valeur de 0 à 100) au fil du glissement."""
-        zone = Gtk.DrawingArea(height_request=36)
-        zone.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
-                        | Gdk.EventMask.BUTTON1_MOTION_MASK | Gdk.EventMask.SCROLL_MASK)
-        etat = dict(v=max(0, min(100, valeur)), envoye=None, minuterie=None)
-        surface = dessin(nom_icone, 17, NOIR, self.bureau.echelle)
-
-        def peindre(w, cr):
-            l = w.get_allocated_width()
-            verre.rectangle(cr, 0, 0, l, 36, 18)
-            cr.set_source_rgba(1, 1, 1, .14)
-            cr.fill()
-            verre.rectangle(cr, 0, 0, 36 + (l - 36) * etat["v"] / 100, 36, 18)
-            cr.set_source_rgb(1, 1, 1)
-            cr.fill()
-            cr.set_source_surface(surface, 9.5, 9.5)
-            cr.paint()
+        """La barre de réglage avec son icône. changer(valeur de 0 à 100) au fil du glissement."""
+        barre = verre.Barre(nom_icone, valeur, couleur=(1, 1, 1), margin_start=4, margin_end=4)
+        barre.set_can_focus(False)
+        etat = dict(envoye=None, minuterie=None)
 
         def envoyer():
             etat["minuterie"] = None
-            if etat["envoye"] != etat["v"]:
-                etat["envoye"] = etat["v"]
-                changer(etat["v"])
+            if etat["envoye"] != barre.get_value():
+                etat["envoye"] = barre.get_value()
+                changer(barre.get_value())
             return False
 
-        def mettre(v):
-            etat["v"] = max(0, min(100, round(v)))
-            zone.queue_draw()
+        def bouge(_b):
             if not etat["minuterie"]:                        # au plus une commande tous les 60 ms
                 etat["minuterie"] = GLib.timeout_add(60, envoyer)
-
-        def pointer(w, ev):
-            mettre((ev.x - 18) / max(1, w.get_allocated_width() - 36) * 100)
-            return True
-
-        def molette(_w, ev):
-            sens = {Gdk.ScrollDirection.UP: 5, Gdk.ScrollDirection.DOWN: -5}.get(ev.direction)
-            if ev.direction == Gdk.ScrollDirection.SMOOTH:
-                sens = -5 * ev.delta_y
-            if sens:
-                mettre(etat["v"] + sens)
-            return True
-        zone.connect("draw", peindre)
-        zone.connect("button-press-event", pointer)
-        zone.connect("motion-notify-event", pointer)
-        zone.connect("scroll-event", molette)
-        return self.ajouter(zone)
+        barre.connect("value-changed", bouge)
+        return self.ajouter(barre)
 
     def lien(self, titre, page):
         self.pied = self.ajouter(Gtk.Box(orientation=Gtk.Orientation.VERTICAL))

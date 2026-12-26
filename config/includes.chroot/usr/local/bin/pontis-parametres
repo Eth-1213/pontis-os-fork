@@ -196,7 +196,6 @@ def interface():
     #parametres .voile label.pale { color: alpha(@ink,.64); font-size: 12px; }
     #parametres .voile label.pont { font-weight: 700; }
     #parametres .voile label link { color: shade(@accent,.72); }
-    #parametres scale trough { background: alpha(@ink,.14); } #parametres scale highlight { background: @accent; }
     """
 
     class Parametres(Gtk.ApplicationWindow):
@@ -679,8 +678,7 @@ def interface():
                 choix.connect("changed", lambda c: c.get_active_id() and self.agir(
                     lambda i=int(c.get_active_id()): systeme.audio_defaut(i), self.maj_son))
                 self.boite_son.pack_start(choix, False, False, 0)
-                curseur = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1); curseur.set_draw_value(True)
-                curseur.set_value(min(courant["volume"] or 0, 100))
+                curseur = verre.Barre("speaker-high-fill", min(courant["volume"] or 0, 100))
                 curseur.connect("value-changed", lambda sc, c=cible: subprocess.run(
                     ["wpctl", "set-volume", c, f"{int(sc.get_value())}%"], check=False))
                 muet = Gtk.CheckButton(label="Muet"); muet.set_active(courant["muet"])
@@ -868,8 +866,7 @@ def interface():
             ecran_interne = systeme.luminosite_lire()
             if ecran_interne:
                 self.texte(v, "Luminosité")
-                self.curseur_lum = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, systeme.LUMINOSITE_MIN, 100, 1)
-                self.curseur_lum.set_draw_value(True); self.curseur_lum.set_value(ecran_interne["pourcent"])
+                self.curseur_lum = verre.Barre("sun-fill", ecran_interne["pourcent"], minimum=systeme.LUMINOSITE_MIN)
                 self.minuterie_lum = None
                 self.curseur_lum.connect("value-changed", self.changer_luminosite)
                 v.pack_start(self.curseur_lum, False, False, 0)
