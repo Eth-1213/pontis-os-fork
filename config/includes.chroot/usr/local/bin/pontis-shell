@@ -481,7 +481,7 @@ def interface():
             self.menus.set_visible(bool(f))
 
         # -- menus
-        def ouvrir_menu(self, bouton, lignes):
+        def ouvrir_menu(self, bouton, lignes, dx=0):
             """lignes : (texte, action, raccourci affiché, icône) ou None pour un trait."""
             m = Gtk.Menu(name="menu-pontis")
             m.get_toplevel().get_style_context().add_class("menu-pontis")
@@ -503,12 +503,14 @@ def interface():
             m.connect("deactivate", ferme)
             self.menu = m
             m.set_property("rect-anchor-dy", 10)                          # un peu d'air sous la barre
+            m.set_property("rect-anchor-dx", dx)
             m.popup_at_widget(bouton, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, Gtk.get_current_event())
 
         def menu_pontis(self, b):
             self.ouvrir_menu(b, [(txt["apropos"], lambda: self.commande("pontis-parametres", "apropos"), "", "info"), None,
                                  (txt["parametres"], lambda: self.commande("pontis-parametres"), "", "gear-six"),
-                                 ("Store…", lambda: self.lancer("pontis-hub"), "", "bag-fill"), None, *self.lignes_session()])
+                                 ("Store…", lambda: self.lancer("pontis-hub"), "", "bag-fill"), None, *self.lignes_session()],
+                             dx=-9)                                     # au même bord que la barre
 
         def lignes_session(self):
             return [(txt["verrouiller"], lambda: self.commande("pontis-verrouiller"), "⊞ L", "lock-simple-fill"),
