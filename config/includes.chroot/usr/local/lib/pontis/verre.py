@@ -164,18 +164,22 @@ CSS_FENETRE = """
 window.fen-pontis, window.fen-pontis.background { border-radius: 0 0 22px 22px; }
 window.fen-pontis decoration { border-radius: 22px; box-shadow: 0 10px 34px rgba(0,0,0,.45); }
 window.fen-pontis headerbar { background: FOND; color: ENCRE; border: none; box-shadow: none; border-radius: 22px 22px 0 0; padding: 6px 10px; }
+window.fen-pontis headerbar button.titlebutton { min-width: 30px; min-height: 30px; padding: 0; margin: 4px 0; border-radius: 15px; }
 window.fen-pontis headerbar .title { color: ENCRE; text-shadow: none; }
 window.fen-pontis.maximized, window.fen-pontis.maximized decoration, window.fen-pontis.maximized headerbar { border-radius: 0; }
 """
 _fenetres = Gtk.CssProvider()
 
 
-def fenetre(win):
-    """Une fenêtre comme Fichiers : coins ronds, barre de titre fondue et trait de verre par-dessus."""
+def fenetre(win, habiller=True):
+    """Une fenêtre comme Fichiers : coins ronds, barre de titre fondue et trait de verre par-dessus.
+
+    habiller=False : la fenêtre a déjà ses coins (Fichiers), on n'ajoute que le trait."""
     fond, encre = ("#1d1d1e", "#ffffff") if sombre() else ("#ffffff", "#000000")
     _fenetres.load_from_data(CSS_FENETRE.replace("FOND", fond).replace("ENCRE", encre).encode())
     Gtk.StyleContext.add_provider_for_screen(win.get_screen(), _fenetres, 900)
-    win.get_style_context().add_class("fen-pontis")
+    if habiller:
+        win.get_style_context().add_class("fen-pontis")
 
     def trait(w, cr):
         if w.is_maximized():

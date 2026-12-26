@@ -541,7 +541,7 @@ class Fichiers(Gtk.ApplicationWindow):
     def __init__(self, app, dossier, synchrone=False):
         super().__init__(application=app, default_width=1080, default_height=640)
         self.set_name("fichiers")
-        verre.fenetre(self)
+        verre.fenetre(self, habiller=False)
         self.t, self.langue = traductions.textes(), traductions.langue()
         self.set_title(self.t["fichiers"])
         self.couleurs = lire_couleurs()
@@ -569,7 +569,7 @@ class Fichiers(Gtk.ApplicationWindow):
         self.barre.set_size_request(212, -1)
         self.barre.get_style_context().add_class("barre")
         self.barre.connect_after("draw", lambda w, cr: verre.reflet(
-            cr, 0, 0, w.get_allocated_width(), w.get_allocated_height(), 17, .6))
+            cr, 0, 0, w.get_allocated_width(), w.get_allocated_height(), 14, .6))
         fond.pack_start(self.barre, False, False, 0)
         droite = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         fond.pack_start(droite, True, True, 0)
@@ -1866,7 +1866,7 @@ CSS = """
 #fichiers.maximized, #fichiers.maximized decoration { border-radius: 0; }
 #fichiers label { color: @ink; }
 #fichiers scrolledwindow, #fichiers scrolledwindow viewport { background: transparent; border: none; }
-#fichiers .barre { background-color: alpha(@ink,.045); border: 1px solid alpha(@ink,.1); border-radius: 17px;
+#fichiers .barre { background-color: alpha(@ink,.045); border: 1px solid alpha(@ink,.1); border-radius: 14px;
                    margin: 8px 0 8px 8px; padding: 8px; }
 #fichiers .intertitre { font-size: 11.5px; font-weight: 600; opacity: .5; margin: 12px 9px 4px 9px; }
 #fichiers .lieu { border-radius: 9px; }
