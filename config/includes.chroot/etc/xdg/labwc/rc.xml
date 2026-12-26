@@ -13,9 +13,9 @@
     <keybind key="C-Print"><action name="Execute" command="pontis-capture zone --copier"/></keybind>
     <keybind key="XF86MonBrightnessUp"><action name="Execute" command="pontis-luminosite +5"/></keybind>
     <keybind key="XF86MonBrightnessDown"><action name="Execute" command="pontis-luminosite -5"/></keybind>
-    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"/></keybind>
-    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"/></keybind>
-    <keybind key="XF86AudioMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"/></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="pontis-son +5"/></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="pontis-son -5"/></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="pontis-son muet"/></keybind>
   </keyboard>
   <mouse>
     <default/>

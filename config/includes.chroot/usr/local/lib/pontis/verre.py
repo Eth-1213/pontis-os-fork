@@ -421,6 +421,16 @@ class Barre(Gtk.DrawingArea):
         self.queue_draw()
         self.emit("value-changed")
 
+    def partir_de(self, place):
+        """Affichée après un changement fait ailleurs (touches du clavier) : le bouton y va depuis son ancienne place."""
+        if place is None or place == self.valeur or not (animations() and self.get_mapped()):
+            return
+        self.vu = self.de = place
+        self.quand = time.monotonic()
+        self.traces = [(self.quand - .04, place)]
+        if not self.suivi:
+            self.suivi = self.add_tick_callback(self.avancer)
+
     def avancer(self, *_):
         maintenant = time.monotonic()
         if self.quand is not None:

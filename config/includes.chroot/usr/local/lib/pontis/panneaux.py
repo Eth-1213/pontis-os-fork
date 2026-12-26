@@ -117,7 +117,8 @@ class Panneaux:
         self.bureau, self.txt = bureau, txt
         self.fenetre = self.ouvert = self.carte = self.feuille = self.effet = None
         self.mois, self.tour = None, 0
-        self.inter = self.entete = self.pied = None
+        self.inter = self.entete = self.pied = self.barre = None
+        self.reglage, self.places = None, {}             # la barre des touches du clavier ; dernières valeurs vues
         self.css = Gtk.CssProvider()
 
     # -- ouvrir, fermer
@@ -125,6 +126,7 @@ class Panneaux:
         if self.ouvert == nom:
             return self.fermer(doucement=True)
         self.fermer()
+        self.fermer_reglage()
         self.ouvert, self.mois = nom, None
         self.marquer(True)
         self.lire(montrer=True)
@@ -310,15 +312,95 @@ class Panneaux:
             avant = self.photo()
             mouvement = self.inter.mouvement() if self.inter else None
             self.feuille.destroy()
-        self.donnees, self.inter, self.entete, self.pied = donnees, None, None, None
+        self.donnees, self.inter, self.entete, self.pied, self.barre = donnees, None, None, None, None
         self.feuille = Gtk.Box(name="feuille", orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.START)
         getattr(self, "f_" + self.ouvert)(donnees)
         self.carte.add(self.feuille)
         self.carte.show_all()
+        if self.barre:
+            self.barre.partir_de(self.places.get(self.ouvert))
+            self.places[self.ouvert] = self.barre.get_value()
         if self.inter:
             self.inter.reprendre(mouvement)
         if avant:
             self.glisser(avant)
+
+    # -- la barre qui apparaît quand on appuie sur les touches de volume ou de luminosité
+    def montrer_reglage(self, nom):
+        if self.ouvert == nom:                              # sa fenêtre est déjà là : elle suit
+            return self.lire()
+
+        def travail():
+            try:
+                donnees = LECTURES[nom]()
+            except systeme.ErreurSysteme:
+                return
+            if nom == "son":
+                s = donnees.get("courant")
+                if s:
+                    muet = s["muet"]
+                    GLib.idle_add(self.afficher_reglage, nom, "speaker-slash-fill" if muet else "speaker-high-fill",
+                                  0 if muet else s["volume"] or 0)
+            elif donnees.get("ecran"):
+                GLib.idle_add(self.afficher_reglage, nom, "sun-fill", donnees["ecran"]["pourcent"])
+        threading.Thread(target=travail, daemon=True).start()
+
+    def afficher_reglage(self, nom, icone, valeur):
+        self.fermer()
+        avant = self.places.get(nom)
+        r = self.reglage
+        if r:
+            GLib.source_remove(r["minuterie"])
+            barre = r["barre"]
+            if r["nom"] != nom or barre.icone != icone:
+                barre.icone, barre.image = icone, None
+                if r["nom"] != nom:
+                    barre.vu = barre.valeur = valeur
+                r["nom"] = nom
+            barre.set_value(valeur)
+            barre.queue_draw()
+        else:
+            b, largeur = self.bureau, 300
+            f = b.fenetre("osd", (Layer.Edge.TOP, Layer.Edge.RIGHT))
+            f.set_visual(f.get_screen().get_rgba_visual())
+            Layer.set_layer(f, Layer.Layer.OVERLAY)
+            Layer.set_exclusive_zone(f, -1)
+            Layer.set_margin(f, Layer.Edge.TOP, HAUT)
+            Layer.set_margin(f, Layer.Edge.RIGHT, 20)
+            carte = Gtk.Box()
+            carte.set_size_request(largeur, -1)
+
+            def peindre(w, cr):
+                a = w.get_allocation()
+                b.verre.dessiner(cr, a.width, a.height, 22, b.largeur - 20 - largeur, HAUT, b.clair)
+                return False
+            carte.connect("draw", peindre)
+            barre = verre.Barre(icone, valeur, couleur=(1, 1, 1), margin=14, hexpand=True)
+            barre.set_can_focus(False)
+            carte.add(barre)
+            f.add(carte)
+            effet = verre.MiseAuPoint(f, carte)
+            f.connect("realize", lambda w: w.get_window().input_shape_combine_region(cairo.Region(), 0, 0))
+            r = self.reglage = dict(nom=nom, fenetre=f, barre=barre, effet=effet)
+            f.show_all()
+            if verre.animations():
+                effet.lancer(True)
+            barre.partir_de(avant)
+        self.places[nom] = r["barre"].get_value()
+        r["minuterie"] = GLib.timeout_add(1500, self.fermer_reglage, True)
+        return False
+
+    def fermer_reglage(self, doucement=False):
+        r, self.reglage = self.reglage, None
+        if not r:
+            return False
+        if not doucement:
+            GLib.source_remove(r["minuterie"])
+        if doucement and verre.animations():
+            r["effet"].lancer(False, r["fenetre"].destroy)
+        else:
+            r["fenetre"].destroy()
+        return False
 
     # -- les pièces
     def ajouter(self, widget):
@@ -397,6 +479,7 @@ class Panneaux:
         """La barre de réglage avec son icône. changer(valeur de 0 à 100) au fil du glissement."""
         barre = verre.Barre(nom_icone, valeur, couleur=(1, 1, 1), margin_start=4, margin_end=4)
         barre.set_can_focus(False)
+        self.barre = barre
         etat = dict(envoye=None, minuterie=None)
 
         def envoyer():

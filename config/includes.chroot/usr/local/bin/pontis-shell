@@ -145,6 +145,8 @@ def interface():
                 self.basculer_apps()
             elif len(args) == 2 and args[0] == "panneau" and args[1] in self.icones_barre:
                 self.panneaux.basculer(args[1])
+            elif len(args) == 2 and args[0] == "osd" and args[1] in ("son", "lum"):
+                self.panneaux.montrer_reglage(args[1])
             return 0
 
         def demarrer(self):
@@ -211,6 +213,7 @@ def interface():
             self.echelle = self.moniteur.get_scale_factor()
             self.verre.charger(self.largeur, self.hauteur)
             self.panneaux.fermer()
+            self.panneaux.fermer_reglage()
             # après un changement de thème, GTK garderait sinon les anciennes icônes
             Gtk.IconTheme.get_default().rescan_if_needed()
             self.remplir_haut()

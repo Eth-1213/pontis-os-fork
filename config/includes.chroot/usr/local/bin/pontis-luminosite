@@ -23,7 +23,9 @@ def principal(args):
         applique = systeme.luminosite_definir(cible)
     except systeme.ErreurSysteme as e:
         print(e, file=sys.stderr); return 1
-    if shutil.which("notify-send"):  # la même notification est remplacée à chaque appui sur la touche
+    if shutil.which("pontis-shell"):                 # la barre à l'écran
+        subprocess.run(["pontis-shell", "osd", "lum"], check=False, timeout=15)
+    elif shutil.which("notify-send"):  # la même notification est remplacée à chaque appui sur la touche
         subprocess.run(["notify-send", "-a", "Luminosité", "-t", "1500", "-h", "string:synchronous:luminosite", "-i", "display-brightness-symbolic",
                         "Luminosité", f"{applique} %"], check=False, timeout=5)
     return 0

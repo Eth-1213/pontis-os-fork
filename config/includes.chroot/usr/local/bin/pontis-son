@@ -1,0 +1,10 @@
+#!/bin/sh
+# Touches de volume du clavier : pontis-son +5 | -5 | muet. Change le son, puis montre la barre à l'écran. GPL-3.0.
+sortie=@DEFAULT_AUDIO_SINK@
+case "$1" in
+    +5) wpctl set-mute "$sortie" 0; wpctl set-volume -l 1 "$sortie" 5%+ ;;
+    -5) wpctl set-volume "$sortie" 5%- ;;
+    muet) wpctl set-mute "$sortie" toggle ;;
+    *) echo "usage : pontis-son +5 | -5 | muet" >&2; exit 2 ;;
+esac
+if command -v pontis-shell >/dev/null; then exec pontis-shell osd son; fi
