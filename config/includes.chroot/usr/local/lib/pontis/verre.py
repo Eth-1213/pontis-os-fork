@@ -36,6 +36,14 @@ def _config():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 
 
+def clavier_mac():
+    """Choisi dans les Réglages : sous une machine virtuelle, rien ne dit que le clavier est celui d'un Mac."""
+    try:
+        return (_config() / "clavier").read_text().strip() == "mac"
+    except OSError:
+        return False
+
+
 def sombre():
     return not (_config() / "light").exists()
 
@@ -261,8 +269,9 @@ def ligne_menu(texte, icone=None, fin=None):
     boite.pack_start(Gtk.Label(label=texte, xalign=0), True, True, 0)
     if fin:
         r = Gtk.Box(spacing=4)
-        if fin.startswith("⊞ "):                        # la touche Windows, dessinée : quatre carrés
-            r.pack_start(symbole("touche-windows", 11), False, False, 0)
+        if fin.startswith("⊞ "):                        # la touche dessinée : Windows, ou Commande sur Mac
+            touche = ("touche-commande", 12) if clavier_mac() else ("touche-windows", 11)
+            r.pack_start(symbole(*touche), False, False, 0)
             fin = fin[2:]
         r.pack_start(Gtk.Label(label=fin), False, False, 0)
         r.set_opacity(.55)

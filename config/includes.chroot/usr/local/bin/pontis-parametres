@@ -216,6 +216,7 @@ def interface():
                           ("imprimantes", t["imprimantes"], "printer", self.p_imprimantes),
                           ("disques", t["disques"], "drive-harddisk", self.p_disques),
                           ("ecran", t["ecran"], "video-display", self.p_ecran),
+                          ("clavier", t["clavier"], "input-keyboard", self.p_clavier),
                           ("energie", t["energie"], "battery", self.p_energie),
                           ("outils", t["outils"], "preferences-system", self.p_outils),
                           ("apropos", t["apropos"], "help-about", self.p_apropos)]
@@ -463,6 +464,22 @@ def interface():
             return False
 
         # -- pages
+        def p_clavier(self):
+            """PC ou Mac : la touche dessinée à côté des raccourcis dans les menus."""
+            v = self.page(t["clavier"])
+            ligne = Gtk.Box(spacing=8); v.pack_start(ligne, False, False, 0)
+            boutons = {cle: Gtk.Button(label=nom) for cle, nom in (("pc", "PC"), ("mac", "Mac"))}
+
+            def choisir(cle, ecrit=True):
+                if ecrit:
+                    ecrire("clavier", cle)
+                for autre, b in boutons.items():
+                    getattr(b.get_style_context(), "add_class" if autre == cle else "remove_class")("actif")
+            for cle, b in boutons.items():
+                b.connect("clicked", lambda _b, c=cle: choisir(c)); ligne.add(b)
+            choisir("mac" if verre.clavier_mac() else "pc", ecrit=False)
+            return v
+
         def p_apparence(self):
             v = self.page(t["apparence"])
             self.choix = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
