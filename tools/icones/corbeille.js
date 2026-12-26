@@ -5,8 +5,7 @@ const FOND = 'M208 370q0-56 56-56h496q56 0 56 56l-40 430q-6 56-64 56H312q-58 0-6
 const COUVERCLE = 'M170 262Q170 198 234 198H790Q854 198 854 262Q854 326 790 326H234Q170 326 170 262Z';
 
 function corbeille(sombre, ouv, monte) {
-  const k = `c${sombre ? 1 : 0}`, [bg0, bg1] = sombre ? ['#3b3b3d', '#171718'] : ['#ffffff', '#dfe6e8'];
-  const teintes = sombre ? [.66, .92] : [.58, .90];
+  const k = `c${sombre ? 1 : 0}`;
   const degrade = (id, a, b, oa = 1, ob = 1) => `<linearGradient id="${k}${id}" x1="0" y1="0" x2="0" y2="1">` +
     `<stop offset="0" stop-color="${a}" stop-opacity="${oa}"/><stop offset="1" stop-color="${b}" stop-opacity="${ob}"/></linearGradient>`;
   const ombre = (id, dy, flou, o) => `<filter id="${k}${id}" x="-60%" y="-90%" width="220%" height="300%">` +
@@ -20,15 +19,18 @@ function corbeille(sombre, ouv, monte) {
     feuille(548, 318, 11, '#ffffff') + '<g transform="rotate(11 653 518)"><rect x="584" y="352" width="138" height="112" rx="18" fill="#2fc9ba"/></g>' +
     feuille(410, 356, -2, '#fdfefe') + traits(410, 356, -2, [120, 130, 90]) + '</g></g>' : '';
   const reflet = `<path d="${FOND}" fill="url(#${k}d)"/>${papiers}`;     // ce que le verre floute
-  const plaque = (d, clip, flou) => `<path d="${d}" fill="#000" filter="url(#${k}vo)"/><g clip-path="url(#${k}${clip})">` +
-    `<rect width="1024" height="1024" fill="url(#${k}bg)"/><g filter="url(#${k}flou)">${flou}</g><path d="${d}" fill="url(#${k}v)"/></g>` +
-    `<path d="${d}" fill="none" stroke="url(#${k}l)" stroke-width="8"/>`;
+  // teintée partout : une forme pleine derrière chaque plaque, puis le même verre de haut en bas
+  const plaque = (d, clip, flou) => `<path d="${d}" fill="url(#${k}d)" filter="url(#${k}vo)"/><g clip-path="url(#${k}${clip})">` +
+    `<path d="${d}" fill="url(#${k}d)"/><g filter="url(#${k}flou)">${flou}</g><path d="${d}" fill="url(#${k}v)"/></g>` +
+    `<path d="${d}" fill="none" stroke="url(#${k}l)" stroke-width="12"/>`;
   const poignee = `<path d="M408 200v-30q0-62 64-62h80q64 0 64 62v30" fill="none" stroke="url(#${k}d)" stroke-width="48" stroke-linecap="round"/>`;
   const dessus = `<g transform="translate(0 110)"><g transform="rotate(${(-22 * ouv).toFixed(2)} 200 300)">` +
     poignee + plaque(COUVERCLE, 'c2', reflet + poignee) + '</g></g>';
   const barres = [362, 486, 610].map(x => `<rect x="${x}" y="562" width="52" height="280" rx="26" fill="#fff" opacity=".92" filter="url(#${k}f2)"/>`).join('');
-  const defs = degrade('bg', bg0, bg1) + degrade('d', '#2fc9ba', '#0d7f78') + degrade('v', '#7ef0e2', '#13a597', ...teintes) +
-    degrade('l', '#ffffff', '#ffffff', .95, .45) +
+  const contour = [[0, .67], [.1875, .41], [.375, .12], [.7, .12], [.85, .23], [1, .39]]      // le trait des autres icônes
+    .map(([o, a]) => `<stop offset="${o}" stop-color="#ffffff" stop-opacity="${a}"/>`).join('');
+  const defs = degrade('d', '#2fc9ba', '#0d7f78') + degrade('v', '#7ef0e2', '#13a597', .45, .5) +
+    `<linearGradient id="${k}l" x1="0" y1="0" x2="1" y2="1">${contour}</linearGradient>` +
     `<filter id="${k}flou" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter>` +
     ombre('f1', 8, 10, .25) + ombre('f2', 6, 10, .2) + ombre('vo', 14, 18, .30) +
     `<clipPath id="${k}c1"><path d="${VERRE}"/></clipPath><clipPath id="${k}c2"><path d="${COUVERCLE}"/></clipPath>` +
