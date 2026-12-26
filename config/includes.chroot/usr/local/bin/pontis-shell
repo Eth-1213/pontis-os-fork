@@ -241,15 +241,15 @@ def interface():
             flux = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
             return self.surface(GdkPixbuf.Pixbuf.new_from_stream_at_scale(flux, t, t, True, None))
 
-        def icone(self, icone, taille, place=None):
+        def icone(self, icone, taille, plaque=False):
             """Icône d'application. Celles des autres logiciels n'ont pas nos marges : on les réduit un peu.
 
-            place : donne la position à l'écran d'un widget ; nos icônes y sont alors posées sur un verre flou."""
+            plaque : nos icônes sont alors posées sur leur plaque, foncée en thème sombre, blanche en thème clair."""
             theme = Gtk.IconTheme.get_default()
             noms = icone.get_names() if isinstance(icone, Gio.ThemedIcon) else []
             a_nous = any(n.startswith("pontis-") for n in noms)
-            if a_nous and place:
-                image = self.icone_en_verre(noms[0], taille, place)
+            if a_nous and plaque:
+                image = self.icone_sur_plaque(noms[0], taille)
                 if image:
                     return image
             t = taille if a_nous else round(taille * .86)
@@ -266,8 +266,8 @@ def interface():
             image.set_size_request(taille, taille)
             return image
 
-        def icone_en_verre(self, nom, taille, place):
-            """La plaque de verre des menus, éclaircie, puis le dessin seul par-dessus. None si le dessin n'existe pas."""
+        def icone_sur_plaque(self, nom, taille):
+            """Une plaque pleine avec le reflet du verre, puis le dessin seul. None si le dessin n'existe pas."""
             info = Gtk.IconTheme.get_default().lookup_icon_for_scale(nom + "-verre", taille, self.echelle,
                                                                      Gtk.IconLookupFlags.FORCE_SIZE)
             try:
@@ -276,23 +276,20 @@ def interface():
                 dessin = None
             if not dessin:
                 return None
-            nuit = "/clair-" not in os.path.realpath(info.get_filename() or "")
+            # le dossier d'icônes dit le thème (ou le choix fait dans les Paramètres)
+            blanche = "/clair-" in os.path.realpath(info.get_filename() or "")
 
             def peindre(w, cr):
                 # les mêmes proportions que sur la maquette : la plaque fait 128/150 du dessin
                 cote = taille * 128 / 150
                 marge = (taille - cote) / 2
-                x = (w.get_allocated_width() - taille) / 2
-                y = (w.get_allocated_height() - taille) / 2
-                ecran_x, ecran_y = place(w)
-                cr.translate(x, y)
+                cr.translate((w.get_allocated_width() - taille) / 2, (w.get_allocated_height() - taille) / 2)
                 cr.save()
                 cr.translate(marge, marge)
-                self.verre.dessiner(cr, cote, cote, cote * .188, ecran_x + x + marge, ecran_y + y + marge, not nuit)
-                # un peu plus claire que la barre du dock et la fenêtre, pour ne pas s'y confondre
                 verre.rectangle(cr, 0, 0, cote, cote, cote * .188)
-                cr.set_source_rgba(1, 1, 1, .17)
+                cr.set_source_rgb(*((1, 1, 1) if blanche else (.114, .114, .118)))
                 cr.fill()
+                verre.reflet(cr, 0, 0, cote, cote, cote * .188, .6 if blanche else 1)
                 cr.restore()
                 cr.set_source_surface(dessin, 0, 0)
                 cr.paint()
@@ -586,13 +583,8 @@ def interface():
                 point.get_style_context().add_class("ouvert" if ouvert else "ferme")
                 b.add(point)
                 boite.add(self.bouton(b, action, aide))
-            def sur_le_dock(w):
-                l, h = boite.get_allocated_width(), boite.get_allocated_height()
-                x, y = w.translate_coordinates(boite, 0, 0) or (0, 0)
-                return (self.largeur - l) / 2 + x, self.hauteur - 12 - h + y
-
-            images = {"*": self.icone(Gio.ThemedIcon.new("pontis-apps"), taille, sur_le_dock)}
-            images.update((c, self.icone(self.infos[c].get_icon(), taille, sur_le_dock)) for c in epingles + autres)
+            images = {"*": self.icone(Gio.ThemedIcon.new("pontis-apps"), taille, True)}
+            images.update((c, self.icone(self.infos[c].get_icon(), taille, True)) for c in epingles + autres)
             ajouter(images["*"], txt["applications"], lambda _b: self.basculer_apps(), False)
             for c in epingles + autres:
                 fs = groupes.get(c, [])
@@ -861,8 +853,7 @@ def interface():
             self.images = []
             for i, (nom, _mots, _onglet, cle) in enumerate(self.vus):
                 b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-                self.images.append(self.icone(self.infos[cle].get_icon(), 72,
-                                              lambda w: w.translate_coordinates(self.panneau, 0, 0) or (0, 0)))
+                self.images.append(self.icone(self.infos[cle].get_icon(), 72, True))
                 b.add(self.images[-1])
                 b.add(Gtk.Label(label=nom, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1, hexpand=True))
                 bouton = self.bouton(b, lambda _b, i=i: self.ouvrir_choix(i), nom)

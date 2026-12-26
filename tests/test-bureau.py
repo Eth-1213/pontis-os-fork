@@ -29,7 +29,7 @@ for mode in ("clair", "sombre"):
 assert [couleurs.famille(c) for c in ("#3b82f6", "#f59e0b", "#8b5cf6", "#808080")] == ["bleu", "jaune", "violet", "graphite"] \
     or couleurs.famille("#f59e0b") == "orange"
 assert couleurs.encre("#2ec4b6") == "#000000" and couleurs.encre("#822ee1") == "#ffffff"
-assert couleurs.variante("auto", True, "#2ec4b6") == "sombre-turquoise"      # fond foncé dans les deux thèmes
+assert couleurs.variante("auto", True, "#2ec4b6") == "clair-turquoise"       # plaques blanches en thème clair
 assert couleurs.variante("auto", False, "#2ec4b6") == "sombre-turquoise"
 assert couleurs.variante("clair", False, "#ec1927") == "clair-rouge"
 
@@ -48,8 +48,8 @@ with tempfile.TemporaryDirectory() as t:
     lien = Path(t, ".local/share/icons/Pontis/courant")
     css = Path(t, ".config/pontis/pulsar.css")
     assert style("--init") == 0 and os.readlink(lien).endswith("/sombre-turquoise") and "#1d1d1e" in css.read_text()
-    assert style("PontisClair") == 0 and os.readlink(lien).endswith("/sombre-turquoise") and "panel #ffffff" in css.read_text()
-    assert style("--accent-color", "#822ee1") == 0 and os.readlink(lien).endswith("/sombre-violet")
+    assert style("PontisClair") == 0 and os.readlink(lien).endswith("/clair-turquoise") and "panel #ffffff" in css.read_text()
+    assert style("--accent-color", "#822ee1") == 0 and os.readlink(lien).endswith("/clair-violet")
     assert style("--icones", "sombre") == 0 and os.readlink(lien).endswith("/sombre-violet")
     assert style("--icones", "nimporte") == 2 and style("--accent-color", "rouge") == 2
     menu = ET.parse(Path(t, ".config/labwc/menu.xml"))

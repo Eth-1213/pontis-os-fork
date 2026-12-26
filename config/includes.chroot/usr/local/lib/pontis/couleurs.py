@@ -38,6 +38,6 @@ def encre(couleur):
 
 
 def variante(mode, clair, couleur):
-    """Dossier des icônes à utiliser : en automatique, fond foncé dans les deux thèmes, comme sur le verre."""
-    sombre = mode != "clair"
+    """Dossier des icônes à utiliser : en automatique, plaques foncées en thème sombre, blanches en thème clair."""
+    sombre = mode == "sombre" or (mode != "clair" and not clair)
     return ("sombre-" if sombre else "clair-") + famille(couleur)
