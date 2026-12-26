@@ -568,16 +568,13 @@ class Icones(Gtk.DrawingArea):
         return [("nouveau_dossier", self.nouveau_dossier),
                 ("ranger", self.ranger), ("aligner_grille", self.basculer_grille, self.grille), None,
                 ("fond_ecran", lambda: lancer("pontis-parametres", "fond")),
-                ("apparence", lambda: lancer("pontis-parametres", "apparence")), None,
-                ("applications", lambda: lancer("pontis-shell", "apps")),
-                ("rechercher", lambda: lancer("pontis-quicksearch")),
-                ("parametres", lambda: lancer("pontis-parametres"))]
+                ("apparence", lambda: lancer("pontis-parametres", "apparence"))]
 
     def montrer_menu(self, p, ev):
         menu = Gtk.Menu()
         menu.get_style_context().add_class("menu-bureau")
         icones = dict(nouveau_dossier="folder-plus", ranger="broom", aligner_grille="grid-four", fond_ecran="image",
-                      apparence="palette", applications="squares-four", rechercher="magnifying-glass-bold", parametres="gear-six",
+                      apparence="palette",
                       ouvrir="arrow-square-out", renommer="pencil-simple", mettre_corbeille="trash")
         for entree in self.entrees_menu(p):
             if entree is None:

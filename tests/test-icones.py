@@ -47,8 +47,7 @@ assert icones.renommer(bureau / "neuf.txt", "vieux.txt") and not icones.renommer
 assert not icones.renommer(bureau / "vieux.txt", "a/b") and (bureau / "vieux.txt").read_text() == "n"
 # Clic droit : sur le fond, les commandes du système ; sur un fichier, les siennes
 assert [e and e[0] for e in icones.entrees_menu(None)] == ["nouveau_dossier", "ranger", "aligner_grille", None,
-                                                             "fond_ecran", "apparence", None,
-                                                             "applications", "rechercher", "parametres"]
+                                                             "fond_ecran", "apparence"]
 icones.choix = {str(bureau / "b2.txt")}
 assert [e and e[0] for e in icones.entrees_menu(bureau / "b2.txt")] == ["ouvrir", "renommer", None, "mettre_corbeille"]
 icones.nouveau_dossier(); attendre()
