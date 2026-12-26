@@ -87,8 +87,8 @@ def lire_bluetooth():
 
 
 def icone_appareil(nom):
-    for motif, icone in ((r"head|casque|airpod|bud|écouteur", "headphones-fill"), (r"mouse|souris", "mouse-bold"),
-                         (r"keyboard|clavier|keys", "keyboard-bold"), (r"phone|téléphone|pixel|galaxy", "device-mobile-bold"),
+    for motif, icone in ((r"head|casque|airpod|bud|écouteur", "headphones-fill"), (r"mouse|souris", "mouse-fill"),
+                         (r"keyboard|clavier|keys", "keyboard-fill"), (r"phone|téléphone|pixel|galaxy", "device-mobile-fill"),
                          (r"speaker|enceinte|sound", "speaker-hifi-fill")):
         if re.search(motif, nom, re.I):
             return icone
