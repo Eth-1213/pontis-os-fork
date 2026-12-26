@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 TAR = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst")
@@ -177,10 +178,13 @@ def interface():
     #archives button:hover { background: alpha(@accent,.24); }
     """
 
+    import verre
+
     class Archives(Gtk.ApplicationWindow):
         def __init__(self, app, archive=None):
             super().__init__(application=app, title="Archives", default_width=760, default_height=520)
             self.set_name("archives"); self.archive = None
+            verre.fenetre(self)
             self.store = Gtk.ListStore(str, str, int)
             vue = Gtk.TreeView(model=self.store)
             for titre, col in (("Nom", 0), ("Taille", 1)):

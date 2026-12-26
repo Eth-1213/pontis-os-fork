@@ -5,6 +5,7 @@ from pathlib import Path
 import pwd
 import signal
 import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 PROC = Path("/proc")
@@ -97,10 +98,13 @@ def interface():
     """
     PID, NOM, UTIL, CPU, MEM, MEMKO, CMD = range(7)
 
+    import verre
+
     class Taches(Gtk.ApplicationWindow):
         def __init__(self, app):
             super().__init__(application=app, title="Tâches", default_width=880, default_height=560)
             self.set_name("taches")
+            verre.fenetre(self)
             self.moi = utilisateur(os.getuid())
             self.avant, self.total_avant = instantane(), total_cpu()[1]
             self.store = Gtk.ListStore(int, str, str, float, str, int, str)

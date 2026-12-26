@@ -6,6 +6,7 @@ import operator
 import os
 from pathlib import Path
 import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 BINAIRES = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
@@ -88,10 +89,13 @@ def interface():
     """
     TOUCHES = [["C", "(", ")", "÷"], ["7", "8", "9", "×"], ["4", "5", "6", "−"], ["1", "2", "3", "+"], ["0", ",", "⌫", "="]]
 
+    import verre
+
     class Calculatrice(Gtk.ApplicationWindow):
         def __init__(self, app):
             super().__init__(application=app, title="Calculatrice", default_width=320, default_height=480, resizable=True)
             self.set_name("calculatrice")
+            verre.fenetre(self)
             self.set_titlebar(Gtk.HeaderBar(show_close_button=True, title="Calculatrice"))
             self.historique = Gtk.Label(xalign=1, margin_end=14, ellipsize=1); self.historique.get_style_context().add_class("historique")
             self.champ = Gtk.Entry(xalign=1, hexpand=True, margin=6)

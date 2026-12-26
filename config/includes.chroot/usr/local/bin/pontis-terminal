@@ -43,6 +43,7 @@ class Terminal(Gtk.ApplicationWindow):
     def __init__(self, app, dossier, commande):
         super().__init__(application=app, title="Terminal", default_width=900, default_height=560)
         self.set_name("terminal")
+        verre.fenetre(self)
         self.taille = 12
         self.onglets = Gtk.Notebook(scrollable=True, show_border=False)
         self.onglets.connect("switch-page", lambda n, page, i: self.set_title(self.onglets.get_tab_label_text(page) or "Terminal"))
@@ -52,7 +53,9 @@ class Terminal(Gtk.ApplicationWindow):
         entete = Gtk.HeaderBar(show_close_button=True, title="Terminal")
         entete.pack_start(nouveau)
         self.set_titlebar(entete)
-        self.add(self.onglets)
+        marge = Gtk.Box()                                      # le texte loin des coins ronds
+        self.onglets.set_property("margin", 8)
+        marge.pack_start(self.onglets, True, True, 0); self.add(marge)
         self.connect("key-press-event", self.touche)
         self.nouvel_onglet(dossier, commande)
         self.show_all()

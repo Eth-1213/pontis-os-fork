@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg", ".ico", ".avif"}
@@ -49,10 +50,13 @@ def interface():
     #visionneuse entry { background: alpha(@ink,.08); color: @ink; border: none; border-radius: 10px; box-shadow: none; }
     """
 
+    import verre
+
     class Visionneuse(Gtk.ApplicationWindow):
         def __init__(self, app, chemin=None):
             super().__init__(application=app, title="Visionneuse", default_width=960, default_height=680)
             self.set_name("visionneuse")
+            verre.fenetre(self)
             self.chemin, self.type = None, None
             self.pixbuf, self.document, self.page = None, None, 0
             self.rotation, self.zoom, self.ajuste = 0, 1.0, True

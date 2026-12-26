@@ -203,6 +203,7 @@ def interface():
         def __init__(self, app, page=None):
             super().__init__(application=app, title=t["titre"], default_width=900, default_height=620)
             self.set_name("parametres"); self.affichage = False
+            verre.fenetre(self)
             self.set_titlebar(Gtk.HeaderBar(show_close_button=True, title=t["titre"]))
             self.pile = Gtk.Stack(); self.lateral = Gtk.ListBox()
             self.lateral.get_style_context().add_class("lateral")

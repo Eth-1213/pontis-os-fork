@@ -139,6 +139,54 @@ def plaque(cr, flou, x, y, l, h, r, nuit=None):
         cr.set_source_rgba(gris, gris, gris, force)
         cr.paint()
     cr.restore()
+    reflet(cr, 0, 0, l, h, r)
+
+
+def reflet(cr, x, y, l, h, r, force=1.0):
+    """Le fin trait de verre : la lumière entre en haut à gauche et ressort en bas à droite."""
+    if l < 4 or h < 4:
+        return
+    teintes = cairo.LinearGradient(0, 0, 2, 0)          # 0 : coin haut gauche ; 2 : coin bas droit
+    for place, clarte in ((0, .67), (.375, .41), (.75, .05), (1.4, .05), (1.7, .23), (2, .39)):
+        teintes.add_color_stop_rgba(place / 2, 1, 1, 1, clarte * force)
+    teintes.set_matrix(cairo.Matrix(1 / l, 0, 1 / h, 1, 0, 0))
+    cr.save()
+    cr.translate(x, y)
+    cr.translate(.65, .65)
+    rectangle(cr, 0, 0, l - 1.3, h - 1.3, max(0, r - .65))
+    cr.set_source(teintes)
+    cr.set_line_width(1.2)
+    cr.stroke()
+    cr.restore()
+
+
+CSS_FENETRE = """
+window.fen-pontis, window.fen-pontis.background { border-radius: 0 0 22px 22px; }
+window.fen-pontis decoration { border-radius: 22px; box-shadow: 0 10px 34px rgba(0,0,0,.45); }
+window.fen-pontis headerbar { background: FOND; color: ENCRE; border: none; box-shadow: none; border-radius: 22px 22px 0 0; padding: 6px 10px; }
+window.fen-pontis headerbar .title { color: ENCRE; text-shadow: none; }
+window.fen-pontis.maximized, window.fen-pontis.maximized decoration, window.fen-pontis.maximized headerbar { border-radius: 0; }
+"""
+_fenetres = Gtk.CssProvider()
+
+
+def fenetre(win):
+    """Une fenêtre comme Fichiers : coins ronds, barre de titre fondue et trait de verre par-dessus."""
+    fond, encre = ("#1d1d1e", "#ffffff") if sombre() else ("#ffffff", "#000000")
+    _fenetres.load_from_data(CSS_FENETRE.replace("FOND", fond).replace("ENCRE", encre).encode())
+    Gtk.StyleContext.add_provider_for_screen(win.get_screen(), _fenetres, 900)
+    win.get_style_context().add_class("fen-pontis")
+
+    def trait(w, cr):
+        if w.is_maximized():
+            return False
+        # La fenêtre compte aussi son ombre : le bord visible est celui de la barre de titre et du contenu.
+        zones = [z.get_allocation() for z in (w.get_titlebar(), w.get_child()) if z and z.get_visible()]
+        if zones:
+            x, y = min(a.x for a in zones), min(a.y for a in zones)
+            reflet(cr, x, y, max(a.x + a.width for a in zones) - x, max(a.y + a.height for a in zones) - y, 22)
+        return False
+    win.connect_after("draw", trait)
 
 
 CSS_MENU = """

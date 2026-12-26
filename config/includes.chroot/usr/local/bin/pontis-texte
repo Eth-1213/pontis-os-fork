@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../lib/pontis"))
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 
@@ -51,10 +52,13 @@ def interface():
     #texte .etat { color: alpha(@ink,.65); padding: 4px 12px; }
     """
 
+    import verre
+
     class Texte(Gtk.ApplicationWindow):
         def __init__(self, app, chemin=None):
             super().__init__(application=app, default_width=860, default_height=600)
             self.set_name("texte")
+            verre.fenetre(self)
             self.chemin, self.encodage = None, "utf-8"
             self.tampon = GtkSource.Buffer()
             self.tampon.set_highlight_matching_brackets(True)
