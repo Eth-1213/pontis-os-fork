@@ -260,7 +260,11 @@ def ligne_menu(texte, icone=None, fin=None):
     boite.pack_start(symbole(icone), False, False, 0)
     boite.pack_start(Gtk.Label(label=texte, xalign=0), True, True, 0)
     if fin:
-        r = Gtk.Label(label=fin)
+        r = Gtk.Box(spacing=4)
+        if fin.startswith("⊞ "):                        # la touche Windows, dessinée : quatre carrés
+            r.pack_start(symbole("touche-windows", 11), False, False, 0)
+            fin = fin[2:]
+        r.pack_start(Gtk.Label(label=fin), False, False, 0)
         r.set_opacity(.55)
         boite.pack_end(r, False, False, 0)
     ligne.add(boite)
