@@ -18,7 +18,7 @@ import verre  # noqa: E402
 
 DESSINS = verre.DESSINS
 HAUT = 62                                                   # sous la barre
-LARGEURS = {"wifi": 300, "son": 300, "lum": 300, "pile": 300, "heure": 320, "marche": 240}
+LARGEURS = {"bluetooth": 300, "wifi": 300, "son": 300, "lum": 300, "pile": 300, "heure": 320, "marche": 240}
 NOIR, BLANC = "#000000", "#ffffff"
 
 CSS = """
@@ -77,6 +77,24 @@ def lire_wifi(rescanner=False):
     return dict(present=True, actif=actif, reseaux=reseaux[:5], connus=systeme.wifi_connus() if actif else set())
 
 
+def lire_bluetooth():
+    present = systeme.lancer(["bluetoothctl", "list"], delai=5)
+    if present[0] != 0 or "Controller" not in present[1]:
+        return dict(present=False, actif=False, appareils=[])
+    actif = systeme.bluetooth_actif()
+    appareils = systeme.bluetooth_liste() if actif else []
+    return dict(present=True, actif=actif, appareils=[a for a in appareils if a["paired"]][:5])
+
+
+def icone_appareil(nom):
+    for motif, icone in ((r"head|casque|airpod|bud|écouteur", "headphones-fill"), (r"mouse|souris", "mouse-bold"),
+                         (r"keyboard|clavier|keys", "keyboard-bold"), (r"phone|téléphone|pixel|galaxy", "device-mobile-bold"),
+                         (r"speaker|enceinte|sound", "speaker-hifi-fill")):
+        if re.search(motif, nom, re.I):
+            return icone
+    return "bluetooth-bold"
+
+
 def lire_son():
     sorties = systeme.audio_liste()["sorties"]
     return dict(sorties=sorties, courant=next((s for s in sorties if s["defaut"]), sorties[0] if sorties else None))
@@ -87,7 +105,7 @@ def lire_pile():
     return dict(batterie=systeme.batterie_lire(), profil=profil[1].strip() if profil[0] == 0 else None)
 
 
-LECTURES = {"wifi": lire_wifi, "son": lire_son, "pile": lire_pile, "lum": lambda: dict(ecran=systeme.luminosite_lire())}
+LECTURES = {"bluetooth": lire_bluetooth, "wifi": lire_wifi, "son": lire_son, "pile": lire_pile, "lum": lambda: dict(ecran=systeme.luminosite_lire())}
 
 
 class Panneaux:
@@ -387,6 +405,26 @@ class Panneaux:
             self.rang(icone_reseau(r["signal"]), r["ssid"], choisir, sous=t["connecte"] if r["actif"] else None,
                       allume=r["actif"], fin=fin)
         self.lien(t["reglages_reseau"], "reseau")
+
+    def f_bluetooth(self, d):
+        t = self.txt
+        if not d.get("present"):
+            self.tete("Bluetooth")
+            self.vide(t["pas_de_bluetooth"])
+            return self.lien(t["reglages_bluetooth"], "bluetooth")
+        actif = d["actif"]
+        self.tete("Bluetooth", self.bouton(self.bascule(actif), lambda: self.agir(lambda: systeme.bluetooth_activer(not actif)), "nu"))
+        if not actif:
+            self.vide(t["bluetooth_coupe"])
+        elif not d["appareils"]:
+            self.vide(t["aucun_appareil"])
+        for a in d["appareils"]:
+            relie = a["connected"]
+            self.rang(icone_appareil(a["nom"]), a["nom"],
+                      lambda a=a: self.agir(lambda: systeme.bluetooth_agir("deconnecter" if a["connected"] else "connecter", a["mac"])),
+                      sous=t["connecte"] if relie else None, allume=relie,
+                      fin=image("check-bold", 17, verre.accent(), self.bureau.echelle) if relie else None)
+        self.lien(t["reglages_bluetooth"], "bluetooth")
 
     def f_son(self, d):
         t = self.txt

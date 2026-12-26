@@ -437,11 +437,12 @@ def interface():
             gauche.add(self.menus)
             batterie = systeme.batterie_lire()
             self.icones_barre = {}
-            for nom, aide, icone in (("wifi", "reseau", "wifi-high-fill"), ("son", "son", "speaker-high-fill"),
+            puce = os.path.isdir("/sys/class/bluetooth") and os.listdir("/sys/class/bluetooth")
+            for nom, aide, icone in (("wifi", "reseau", "wifi-high-fill"), ("bluetooth", "bluetooth", puce and "bluetooth-bold"), ("son", "son", "speaker-high-fill"),
                                      ("lum", "affichage", "sun-fill"),
                                      ("pile", "batterie", batterie and panneaux.icone_batterie(batterie)),
                                      ("recherche", "recherche", "magnifying-glass-bold"), ("marche", "eteindre", "power-bold")):
-                if not icone:                   # pas de batterie : pas d'icône
+                if not icone:                   # pas de batterie, pas de Bluetooth : pas d'icône
                     continue
                 action = ((lambda _b: self.commande("pontis-quicksearch")) if nom == "recherche"
                           else (lambda _b, n=nom: self.panneaux.basculer(n)))
