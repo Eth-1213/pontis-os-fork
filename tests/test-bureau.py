@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as t:
     css = Path(t, ".config/pontis/pulsar.css")
     assert style("--init") == 0 and os.readlink(lien).endswith("/sombre-turquoise") and "#1d1d1e" in css.read_text()
     assert style("PontisClair") == 0 and os.readlink(lien).endswith("/sombre-turquoise") and "panel #ffffff" in css.read_text()
-    assert style("--accent-color", "#822ee1") == 0 and os.readlink(lien).endswith("/clair-violet")
+    assert style("--accent-color", "#822ee1") == 0 and os.readlink(lien).endswith("/sombre-violet")
     assert style("--icones", "sombre") == 0 and os.readlink(lien).endswith("/sombre-violet")
     assert style("--icones", "nimporte") == 2 and style("--accent-color", "rouge") == 2
     menu = ET.parse(Path(t, ".config/labwc/menu.xml"))
