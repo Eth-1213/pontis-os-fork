@@ -36,12 +36,19 @@ def _config():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 
 
-def clavier_mac():
-    """Choisi dans les Réglages : sous une machine virtuelle, rien ne dit que le clavier est celui d'un Mac."""
-    try:
-        return (_config() / "clavier").read_text().strip() == "mac"
-    except OSError:
-        return False
+def clavier_mac(racine="/"):
+    """Détecté tout seul : puce Apple (même dans UTM), machine Apple, ou clavier Apple branché."""
+    def lire(chemin):
+        try:
+            return (Path(racine) / chemin).read_text(errors="replace")
+        except OSError:
+            return ""
+    if re.search(r"CPU implementer\s*:\s*0x61\b", lire("proc/cpuinfo")):
+        return True
+    if lire("sys/class/dmi/id/sys_vendor").startswith("Apple"):
+        return True
+    return any("Vendor=05ac" in bloc and re.search(r"Handlers=.*\bkbd\b", bloc) and "keyboard" in bloc.lower()
+               for bloc in lire("proc/bus/input/devices").split("\n\n"))
 
 
 def sombre():
