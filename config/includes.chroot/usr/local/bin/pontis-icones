@@ -597,7 +597,7 @@ class Icones(Gtk.DrawingArea):
     def dessiner_trait(self, zone, cr, cle):
         ligne = zone.get_ancestor(Gtk.MenuItem)
         actif = ligne is None or ligne.get_sensitive()
-        encre = "#ffffff" if theme_sombre() and not (ligne and ligne.get_state_flags() & Gtk.StateFlags.PRELIGHT) else "#000000"
+        encre = "#000000" if ligne and ligne.get_state_flags() & Gtk.StateFlags.PRELIGHT else "#ffffff"
         dessin.peindre(cr, trait(cle, encre, zone.get_scale_factor()), 8, 8, alpha=1 if actif else .4)
 
     def montrer_menu(self, p, ev):

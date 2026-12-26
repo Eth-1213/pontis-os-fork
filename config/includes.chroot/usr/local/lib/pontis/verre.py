@@ -1,4 +1,4 @@
-"""Le verre du clic droit, partout pareil : un flou sous un voile, comme les chiffres de l'heure à la connexion.
+"""Le verre, partout pareil : un flou sous un voile, comme le champ du mot de passe de la connexion. Texte blanc.
 
 Hors des applications (barre, dock, notifications…), c'est le fond d'écran qui est flouté. Dans une application
 (menus, cartes), c'est son propre contenu : elle se redessine à part, sans capture de l'écran. GPL-3.0."""
@@ -15,8 +15,9 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 from fonds import du_theme  # noqa: E402
 
 PAS = 8                                  # la photo floutée est calculée huit fois plus petite
-VOILES = ((0, .30), (1, .66))            # thème clair
-VOILES_SOMBRES = ((0, .30), (.09, .66))  # thème sombre : le même flou, sous un voile foncé
+VOILES = ((0, .38),)                     # thème clair : la photo du jour, à peine assombrie ; texte blanc
+VOILES_SOMBRES = ((0, .30), (1, .18))    # thème sombre : la recette du champ du mot de passe
+VOILES_DEDANS = ((0, .30), (1, .66))     # thème clair, sur le contenu blanc d'une application : texte noir
 DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
 _photos, _menus = {}, Gtk.CssProvider()
 
@@ -121,7 +122,7 @@ def rectangle(cr, x, y, l, h, r):
     cr.close_path()
 
 
-def plaque(cr, flou, x, y, l, h, r, nuit=None):
+def plaque(cr, flou, x, y, l, h, r, nuit=None, dedans=False):
     """La plaque de verre de l × h à l'origine ; x, y : sa place dans l'image floutée."""
     cr.save()
     rectangle(cr, 0, 0, l, h, r)
@@ -135,7 +136,8 @@ def plaque(cr, flou, x, y, l, h, r, nuit=None):
         cr.get_source().set_extend(cairo.EXTEND_PAD)
         cr.paint()
         cr.restore()
-    for gris, force in VOILES_SOMBRES if (sombre() if nuit is None else nuit) else VOILES:
+    jour = VOILES_DEDANS if dedans else VOILES
+    for gris, force in VOILES_SOMBRES if (sombre() if nuit is None else nuit) else jour:
         cr.set_source_rgba(gris, gris, gris, force)
         cr.paint()
     cr.restore()
@@ -197,13 +199,13 @@ CSS_MENU = """
 .verre-fond, .verre-fond decoration { background: transparent; border: none; box-shadow: none; margin: 0; padding: 0; }
 menu.verre-menu { background: transparent; border: none; box-shadow: none; border-radius: 18px; padding: 6px; }
 menu.verre-menu menuitem { border-radius: 12px; border: none; }
-menu.verre-menu menuitem label, menu.verre-menu menuitem arrow { color: #000000; text-shadow: none; }
+menu.verre-menu menuitem label, menu.verre-menu menuitem arrow { color: #ffffff; text-shadow: none; }
 menu.verre-menu menuitem:hover { background: ACCENT; }
+menu.verre-menu menuitem:hover label, menu.verre-menu menuitem:hover arrow { color: #000000; }
 menu.verre-menu menuitem:disabled label { opacity: .4; }
-menu.verre-menu separator { background: alpha(black,.14); min-height: 1px; margin: 4px 8px; }
-menu.verre-menu.nuit menuitem label, menu.verre-menu.nuit menuitem arrow { color: #ffffff; }
-menu.verre-menu.nuit menuitem:hover label, menu.verre-menu.nuit menuitem:hover arrow { color: #000000; }
-menu.verre-menu.nuit separator { background: alpha(white,.14); }
+menu.verre-menu separator { background: alpha(white,.18); min-height: 1px; margin: 4px 8px; }
+menu.verre-menu.jour menuitem label, menu.verre-menu.jour menuitem arrow { color: #000000; }
+menu.verre-menu.jour separator { background: alpha(black,.14); }
 """
 
 
@@ -225,8 +227,8 @@ def habiller_menu(menu, fenetre=None):
     Gtk.StyleContext.add_provider_for_screen(haut.get_screen(), _menus, 900)     # passe avant les styles des applis
     haut.get_style_context().add_class("verre-fond")
     menu.get_style_context().add_class("verre-menu")
-    if sombre():
-        menu.get_style_context().add_class("nuit")
+    if fenetre and not sombre():
+        menu.get_style_context().add_class("jour")
     visuel = haut.get_screen().get_rgba_visual()
     if visuel and not haut.get_realized():
         haut.set_visual(visuel)
@@ -239,6 +241,6 @@ def habiller_menu(menu, fenetre=None):
         if fenetre and fenetre.get_window():
             fx, fy = fenetre.get_window().get_origin()[1:]
             x, y = x - fx + ax, y - fy + ay
-        plaque(cr, flou, x, y, m.get_allocated_width(), m.get_allocated_height(), 18)
+        plaque(cr, flou, x, y, m.get_allocated_width(), m.get_allocated_height(), 18, dedans=bool(fenetre))
         return False
     menu.connect("draw", dessiner)

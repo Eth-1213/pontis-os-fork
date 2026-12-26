@@ -394,7 +394,7 @@ def interface():
 
             def plaque(w, cr):
                 x, y = w.translate_coordinates(self, 0, 0)
-                verre.plaque(cr, flou, x, y, w.get_allocated_width(), w.get_allocated_height(), 26)
+                verre.plaque(cr, flou, x, y, w.get_allocated_width(), w.get_allocated_height(), 26, dedans=True)
                 return False
             voile.connect("draw", peindre_voile)
             fond.connect("draw", agrandir)

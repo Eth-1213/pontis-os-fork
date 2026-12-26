@@ -331,7 +331,7 @@ if __name__ == "__main__":
     couleurs = style.read_text() if style.exists() else """
         @define-color panel #1d1d1e; @define-color ink #ffffff; @define-color accent #2ec4b6;
     """
-    css.load_from_data((couleurs + """
+    css.load_from_data((couleurs + "@define-color ink #ffffff;\n" + """
         #pulsar { background: transparent; border: none; border-radius:24px; padding:18px; }
         #pulsar label, #pulsar entry { color:@ink; }
         #pulsar entry { font-size:22px; min-height:44px; background:transparent; border:none; box-shadow:none; }

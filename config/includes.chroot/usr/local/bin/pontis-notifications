@@ -303,7 +303,8 @@ def interface():
 
     css = Gtk.CssProvider()
     style = CONFIG / "pulsar.css"
-    css.load_from_data(((style.read_text() if style.exists() else STYLE) + CSS).encode())
+    css.load_from_data(((style.read_text() if style.exists() else STYLE)
+                        + "@define-color ink #ffffff;\n" + CSS).encode())
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
     return GLib, Gio, Service
 

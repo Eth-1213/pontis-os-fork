@@ -200,9 +200,10 @@ def interface():
             base = ("@define-color panel #1d1d1e; @define-color ink #ffffff; "
                     "@define-color accent #2ec4b6; @define-color accentink #000000;\n")
             self.clair = "panel #ffffff" in couleurs
-            onglet = "@define-color tabs rgba(255,255,255,%s);\n" % (.69 if self.clair else .11)
+            # sur le verre, le texte est blanc dans les deux thèmes
+            onglet = "@define-color ink #ffffff;\n@define-color tabs rgba(255,255,255,.11);\n"
             self.css.load_from_data((base + couleurs + onglet + CSS).encode())
-            self.encre = "#000000" if self.clair else "#ffffff"
+            self.encre = "#ffffff"
             zone = self.moniteur.get_geometry()
             self.largeur, self.hauteur, self.origine = zone.width, zone.height, (zone.x, zone.y)
             self.echelle = self.moniteur.get_scale_factor()

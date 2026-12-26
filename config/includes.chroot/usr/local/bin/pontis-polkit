@@ -120,7 +120,7 @@ def interface():
             visuel = self.get_screen().get_rgba_visual()
             if visuel:
                 self.set_visual(visuel)
-            encre = "#ffffff" if verre.sombre() else "#000000"
+            encre = "#ffffff"                              # sur le verre : blanc dans les deux thèmes
             style.load_from_data((f"#polkit label, #polkit entry, #polkit button {{ color: {encre}; text-shadow: none; }}"
                                   f"#polkit entry, #polkit button {{ background: alpha({encre},.10); border: none; box-shadow: none; border-radius: 10px; }}"
                                   f"#polkit button.suggested-action {{ background: {verre.accent()}; }}"
