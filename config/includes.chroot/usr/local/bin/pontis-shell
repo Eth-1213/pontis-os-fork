@@ -482,21 +482,15 @@ def interface():
 
         # -- menus
         def ouvrir_menu(self, bouton, lignes):
-            """lignes : (texte, action, raccourci affiché) ou None pour un trait."""
+            """lignes : (texte, action, raccourci affiché, icône) ou None pour un trait."""
             m = Gtk.Menu(name="menu-pontis")
             m.get_toplevel().get_style_context().add_class("menu-pontis")
             for l in lignes:
                 if l is None:
                     m.append(Gtk.SeparatorMenuItem())
                     continue
-                texte, action, raccourci = l
-                ligne, b = Gtk.MenuItem(), Gtk.Box(spacing=32)
-                b.pack_start(Gtk.Label(label=texte, xalign=0), True, True, 0)
-                if raccourci:
-                    r = Gtk.Label(label=raccourci)
-                    r.get_style_context().add_class("raccourci")
-                    b.pack_end(r, False, False, 0)
-                ligne.add(b)
+                texte, action, raccourci, icone = l
+                ligne = verre.ligne_menu(texte, icone, raccourci)
                 ligne.connect("activate", lambda _l, a=action: a())
                 m.append(ligne)
             m.show_all()
@@ -511,29 +505,33 @@ def interface():
             m.popup_at_widget(bouton, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, Gtk.get_current_event())
 
         def menu_pontis(self, b):
-            self.ouvrir_menu(b, [(txt["apropos"], lambda: self.commande("pontis-parametres", "apropos"), ""), None,
-                                 (txt["parametres"], lambda: self.commande("pontis-parametres"), ""),
-                                 ("Store…", lambda: self.lancer("pontis-hub"), ""), None, *self.lignes_session()])
+            self.ouvrir_menu(b, [(txt["apropos"], lambda: self.commande("pontis-parametres", "apropos"), "", "info"), None,
+                                 (txt["parametres"], lambda: self.commande("pontis-parametres"), "", "gear-six"),
+                                 ("Store…", lambda: self.lancer("pontis-hub"), "", "bag-fill"), None, *self.lignes_session()])
 
         def lignes_session(self):
-            return [(txt["verrouiller"], lambda: self.commande("pontis-verrouiller"), "⊞ L"),
-                    (txt["deconnexion"], lambda: self.commande("pontis-fermer-session"), ""), None,
-                    (txt["redemarrer"], lambda: self.commande("systemctl", "reboot"), ""),
-                    (txt["eteindre"], lambda: self.commande("systemctl", "poweroff"), "")]
+            return [(txt["verrouiller"], lambda: self.commande("pontis-verrouiller"), "⊞ L", "lock-simple-fill"),
+                    (txt["deconnexion"], lambda: self.commande("pontis-fermer-session"), "", "sign-out"), None,
+                    (txt["redemarrer"], lambda: self.commande("systemctl", "reboot"), "", "arrow-clockwise"),
+                    (txt["eteindre"], lambda: self.commande("systemctl", "poweroff"), "", "power-bold")]
 
         def menu_session(self, b):
             self.ouvrir_menu(b, self.lignes_session())
 
         def menu_fichier(self, b):
             cle = self.actif and self.cle_de(self.actif)
-            nouvelle = [(txt["nouvelle"], lambda: self.lancer(cle), ""), None] if cle else []
-            self.ouvrir_menu(b, [*nouvelle, (txt["fermer"], lambda: self.agir(lambda f: f.close(Gtk.get_current_event_time())), "Alt F4")])
+            nouvelle = [(txt["nouvelle"], lambda: self.lancer(cle), "", "app-window"), None] if cle else []
+            self.ouvrir_menu(b, [*nouvelle, (txt["fermer"], lambda: self.agir(lambda f: f.close(Gtk.get_current_event_time())), "Alt F4", "x")])
 
         def menu_edition(self, b):
             terminal = self.actif and self.cle_de(self.actif) == "pontis-terminal"
 
+            icones = dict(annuler="arrow-counter-clockwise", retablir="arrow-clockwise", couper="scissors", copier="copy",
+                          coller="clipboard", tout_choisir="selection-all")
+
             def ligne(nom, touche, maj=False):
-                return (txt[nom], lambda: self.touche(touche, maj), ("Ctrl ⇧ " if maj else "Ctrl ") + touche.upper())
+                raccourci = ("Ctrl ⇧ " if maj else "Ctrl ") + touche.upper()
+                return (txt[nom], lambda: self.touche(touche, maj), raccourci, icones[nom])
             if terminal:        # dans un terminal, Ctrl C arrête le programme
                 return self.ouvrir_menu(b, [ligne("copier", "c", True), ligne("coller", "v", True)])
             self.ouvrir_menu(b, [ligne("annuler", "z"), ligne("retablir", "z", True), None, ligne("couper", "x"),
@@ -551,9 +549,9 @@ def interface():
         def menu_affichage(self, b):
             f = self.actif
             if f:
-                self.ouvrir_menu(b, [(txt["reduire"], lambda: self.agir(lambda f: f.set_minimized(True)), ""),
-                                     (txt["agrandir"], lambda: self.agir(lambda f: f.set_maximized(not f.is_maximized())), ""),
-                                     (txt["plein"], lambda: self.agir(lambda f: f.set_fullscreen(not f.is_fullscreen())), "")])
+                self.ouvrir_menu(b, [(txt["reduire"], lambda: self.agir(lambda f: f.set_minimized(True)), "", "minus"),
+                                     (txt["agrandir"], lambda: self.agir(lambda f: f.set_maximized(not f.is_maximized())), "", "arrows-out-simple"),
+                                     (txt["plein"], lambda: self.agir(lambda f: f.set_fullscreen(not f.is_fullscreen())), "", "corners-out")])
 
         # -- dock
         def remplir_dock(self):
@@ -992,11 +990,6 @@ CSS = """
 #grille button label { font-size: 13px; }
 #vide { padding: 40px 0; color: alpha(@ink,.62); }
 .menu-pontis, .menu-pontis decoration { background: transparent; border: none; box-shadow: none; }
-#menu-pontis { padding: 6px; }
-#menu-pontis menuitem { padding: 6px 12px; border-radius: 8px; min-width: 170px; }
-#menu-pontis menuitem label { font-family: Inter, sans-serif; font-size: 14px; text-shadow: none; }
-#menu-pontis menuitem .raccourci { opacity: .55; font-size: 12px; }
-#menu-pontis separator { min-height: 1px; margin: 5px 10px; }
 """
 if __name__ == "__main__":
     sys.exit(interface()().run(sys.argv))

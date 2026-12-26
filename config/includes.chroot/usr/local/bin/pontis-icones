@@ -30,27 +30,6 @@ import verre
 CASE_L, CASE_H = 104, 100
 HAUT, BAS, DROITE = 66, 102, 16        # la place des barres du haut et du dock
 IMAGES = "png jpg jpeg gif webp bmp svg tif tiff".split()
-TRAITS = {"nouveau_dossier": '<path d="M2 5h5l2 2h9v10H2z"/>',
-          "ranger": '<path d="M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z"/>',
-          "aligner_grille": '<path d="M3 7h14M3 13h14M7 3v14M13 3v14"/>',
-          "fond_ecran": '<path d="M2 4h16v12H2zM2 14l5-5 4 4 3-3 4 4"/>',
-          "apparence": '<circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="{c}"/>',
-          "applications": '<circle cx="6" cy="6" r="2.5"/><circle cx="14" cy="6" r="2.5"/><circle cx="6" cy="14" r="2.5"/><circle cx="14" cy="14" r="2.5"/>',
-          "rechercher": '<circle cx="9" cy="9" r="6"/><path d="M14 14l4 4"/>',
-          "parametres": '<path d="M3 6h14M3 14h14"/><circle cx="8" cy="6" r="2.2"/><circle cx="13" cy="14" r="2.2"/>',
-          "ouvrir": '<path d="M7 4h9v9M16 4l-9 9M13 16H4V7"/>',
-          "renommer": '<path d="M4 16l1-4 9-9 3 3-9 9z"/>',
-          "mettre_corbeille": '<path d="M4 6h12M8 6V4h4v2M6 6l1 11h6l1-11"/>'}
-
-
-def trait(cle, couleur, echelle=1):
-    """Le petit symbole d'une ligne de menu."""
-    dedans = TRAITS[cle].replace("{c}", couleur)
-    return dessin.surface_svg(f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 20 20" fill="none" '
-                              f'stroke="{couleur}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{dedans}</svg>',
-                              16, 16, echelle)
-
-
 PAGES = {"pdf": ("PDF", "#e5484d", "lignes"), "txt": ("TXT", "#8e8e93", "lignes"), "md": ("MD", "#8e8e93", "lignes"),
          "mp3": ("MP3", "#2ec4b6", "note"), "zip": ("ZIP", "#c98a2b", "zip")}
 
@@ -594,29 +573,18 @@ class Icones(Gtk.DrawingArea):
                 ("rechercher", lambda: lancer("pontis-quicksearch")),
                 ("parametres", lambda: lancer("pontis-parametres"))]
 
-    def dessiner_trait(self, zone, cr, cle):
-        ligne = zone.get_ancestor(Gtk.MenuItem)
-        actif = ligne is None or ligne.get_sensitive()
-        encre = "#000000" if ligne and ligne.get_state_flags() & Gtk.StateFlags.PRELIGHT else "#ffffff"
-        dessin.peindre(cr, trait(cle, encre, zone.get_scale_factor()), 8, 8, alpha=1 if actif else .4)
-
     def montrer_menu(self, p, ev):
         menu = Gtk.Menu()
         menu.get_style_context().add_class("menu-bureau")
+        icones = dict(nouveau_dossier="folder-plus", ranger="sort-ascending", aligner_grille="grid-four", fond_ecran="image",
+                      apparence="palette", applications="squares-four", rechercher="magnifying-glass-bold", parametres="gear-six",
+                      ouvrir="arrow-square-out", renommer="pencil-simple", mettre_corbeille="trash")
         for entree in self.entrees_menu(p):
             if entree is None:
                 menu.append(Gtk.SeparatorMenuItem())
                 continue
-            boite = Gtk.Box(spacing=10)
-            symbole = Gtk.DrawingArea(valign=Gtk.Align.CENTER)
-            symbole.set_size_request(16, 16)
-            symbole.connect("draw", self.dessiner_trait, entree[0])
-            boite.pack_start(symbole, False, False, 0)
-            boite.pack_start(Gtk.Label(label=self.t[entree[0]], xalign=0), True, True, 0)
-            if len(entree) > 2 and entree[2]:
-                boite.pack_end(Gtk.Label(label="\u2713"), False, False, 0)
-            ligne = Gtk.MenuItem()
-            ligne.add(boite)
+            coche = "\u2713" if len(entree) > 2 and entree[2] else None
+            ligne = verre.ligne_menu(self.t[entree[0]], icones[entree[0]], coche)
             ligne.set_sensitive(entree[1] is not None)
             ligne.connect("activate", lambda _l, a=entree[1]: a())
             menu.append(ligne)
@@ -628,8 +596,6 @@ class Icones(Gtk.DrawingArea):
 
 
 CSS = """
-.menu-bureau menuitem { padding: 6px 14px; min-width: 170px; }
-.menu-bureau menuitem label { font: 600 13px Inter; }
 popover.nom-bureau { background-color: @panel; border: 1px solid alpha(@ink,.14); border-radius: 14px; }
 .nom-bureau entry { background: alpha(@ink,.08); color: @ink; border: 1px solid @accent; border-radius: 9px;
                     box-shadow: none; }

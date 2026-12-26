@@ -5,7 +5,6 @@ import re
 import subprocess
 import threading
 import time
-from pathlib import Path
 
 import cairo
 import gi
@@ -17,9 +16,7 @@ import historique  # noqa: E402
 import systeme  # noqa: E402
 import verre  # noqa: E402
 
-DESSINS = Path("/usr/share/pontis/barre")
-if not DESSINS.is_dir():                                    # depuis le dépôt, pendant les essais
-    DESSINS = Path(__file__).resolve().parents[3] / "share/pontis/barre"
+DESSINS = verre.DESSINS
 HAUT = 62                                                   # sous la barre
 LARGEURS = {"wifi": 300, "son": 300, "lum": 300, "pile": 300, "heure": 320, "marche": 240}
 NOIR, BLANC = "#000000", "#ffffff"

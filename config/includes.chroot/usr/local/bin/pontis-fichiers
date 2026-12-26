@@ -99,6 +99,13 @@ def poids(chemin):
     return total
 
 
+# les noms de symboles des menus de Fichiers → les icônes pleines communes à tous les menus
+ICONES_MENU = {"checkmark": "check-bold", "archivebox": "archive", "doc_on_doc": "copy", "folder_badge_plus": "folder-plus",
+               "info_circle": "info", "pencil": "pencil-simple", "square_on_square": "app-window", "eye": "eye", "trash": "trash",
+               "arrow_counterclockwise": "arrow-counter-clockwise", "xmark": "x", "arrow_up_right_square": "arrow-square-out",
+               "doc_on_clipboard": "clipboard", "square_grid_3x2": "sort-ascending", "macwindow": "app-window",
+               "square_grid_2x2": "squares-four"}
+
 class Element:
     def __init__(self, nom, chemin, est_dossier=False, taille=-1, date=0, lieu="", app=None):
         self.nom, self.chemin, self.dossier = nom, chemin, est_dossier
@@ -1316,20 +1323,11 @@ class Fichiers(Gtk.ApplicationWindow):
                     menu.append(Gtk.SeparatorMenuItem())
                     continue
                 cle, action, icone = entree[:3]
-                item = Gtk.MenuItem()
-                boite = Gtk.Box(spacing=10)
                 if len(entree) > 3:
                     icone = "checkmark" if entree[3] else None
-                case = Gtk.Box()
-                case.set_size_request(17, 17)
-                if icone == "checkmark":
-                    case.add(Gtk.Label(label="✓"))
-                elif icone:
-                    case.add(Gtk.Image.new_from_surface(
-                        dessin.symbole(icone, self.couleurs["ink"], 16, self.get_scale_factor())))
-                boite.pack_start(case, False, False, 0)
-                boite.pack_start(Gtk.Label(label=self.t.get(cle, cle), xalign=0), True, True, 0)
-                item.add(boite)
+                if cle == "couper":
+                    icone = "scissors"
+                item = verre.ligne_menu(self.t.get(cle, cle), ICONES_MENU.get(icone, icone))
                 if isinstance(action, list):
                     item.set_submenu(construire(action))
                 elif action is None:

@@ -20,6 +20,9 @@ VOILES_REEL = ((0, .38),)                # idem quand le flou est réel (Wayfire
 VOILES_SOMBRES = ((0, .48), (1, .10))    # thème sombre : le verre du mot de passe, en plus foncé
 VOILES_DEDANS = ((0, .30), (1, .66))     # thème clair, sur le contenu blanc d'une application : texte noir
 DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
+DESSINS = Path("/usr/share/pontis/barre")
+if not DESSINS.is_dir():                 # depuis le dépôt, pendant les essais
+    DESSINS = Path(__file__).resolve().parents[3] / "share/pontis/barre"
 _photos, _menus = {}, Gtk.CssProvider()
 
 
@@ -199,14 +202,15 @@ def fenetre(win, habiller=True):
 
 CSS_MENU = """
 .verre-fond, .verre-fond decoration { background: transparent; border: none; box-shadow: none; margin: 0; padding: 0; }
-menu.verre-menu { background: transparent; border: none; box-shadow: none; border-radius: 18px; padding: 6px; }
-menu.verre-menu menuitem { border-radius: 12px; border: none; }
+menu.verre-menu { background: transparent; border: none; box-shadow: none; border-radius: 22px; padding: 8px; }
+menu.verre-menu menuitem { border-radius: 11px; border: none; padding: 7px 14px 7px 10px; min-width: 190px; color: #ffffff; }
 menu.verre-menu menuitem label, menu.verre-menu menuitem arrow { color: #ffffff; text-shadow: none; }
-menu.verre-menu menuitem:hover { background: ACCENT; }
+menu.verre-menu menuitem label { font-family: Inter, sans-serif; font-size: 13.5px; font-weight: 500; }
+menu.verre-menu menuitem:hover { background: ACCENT; color: #000000; }
 menu.verre-menu menuitem:hover label, menu.verre-menu menuitem:hover arrow { color: #000000; }
 menu.verre-menu menuitem:disabled label { opacity: .4; }
-menu.verre-menu separator { background: alpha(white,.18); min-height: 1px; margin: 4px 8px; }
-menu.verre-menu.jour menuitem label, menu.verre-menu.jour menuitem arrow { color: #000000; }
+menu.verre-menu separator { background: alpha(white,.18); min-height: 1px; margin: 6px 12px; }
+menu.verre-menu.jour menuitem, menu.verre-menu.jour menuitem label, menu.verre-menu.jour menuitem arrow { color: #000000; }
 menu.verre-menu.jour separator { background: alpha(black,.14); }
 """
 
@@ -222,12 +226,53 @@ def decalage_sous_souris(fenetre):
     return (x, y) if zone == haut else (0, 0)
 
 
+def symbole(nom, taille=17):
+    """Une icône pleine (Phosphor) dans la couleur du texte de sa rangée : blanche, noire au survol."""
+    zone = Gtk.DrawingArea(valign=Gtk.Align.CENTER)
+    zone.set_size_request(taille, taille)
+    if not nom:
+        return zone
+    cache = {}
+
+    def peindre(w, cr):
+        echelle = w.get_scale_factor()
+        if echelle not in cache:
+            t = taille * echelle
+            svg = (DESSINS / f"{nom}.svg").read_text().replace("<svg ", f'<svg width="{t}" height="{t}" ', 1)
+            lecteur = GdkPixbuf.PixbufLoader()
+            lecteur.write(svg.encode())
+            lecteur.close()
+            cache[echelle] = Gdk.cairo_surface_create_from_pixbuf(lecteur.get_pixbuf(), echelle, None)
+        etat = w.get_state_flags()
+        couleur = w.get_style_context().get_color(etat)
+        alpha = .4 if etat & Gtk.StateFlags.INSENSITIVE else 1
+        cr.set_source_rgba(couleur.red, couleur.green, couleur.blue, alpha)
+        cr.mask_surface(cache[echelle], 0, 0)
+        return False
+    zone.connect("draw", peindre)
+    return zone
+
+
+def ligne_menu(texte, icone=None, fin=None):
+    """Une rangée de menu : petite icône, texte, et à droite un raccourci ou une coche (fin)."""
+    ligne, boite = Gtk.MenuItem(), Gtk.Box(spacing=10)
+    boite.pack_start(symbole(icone), False, False, 0)
+    boite.pack_start(Gtk.Label(label=texte, xalign=0), True, True, 0)
+    if fin:
+        r = Gtk.Label(label=fin)
+        r.set_opacity(.55)
+        boite.pack_end(r, False, False, 0)
+    ligne.add(boite)
+    return ligne
+
+
 def habiller_menu(menu, fenetre=None):
     """Met un Gtk.Menu en verre. `fenetre` : l'application sous le menu ; sans elle, c'est le fond d'écran."""
     _menus.load_from_data(CSS_MENU.replace("ACCENT", accent()).encode())
     haut = menu.get_toplevel()
     Gtk.StyleContext.add_provider_for_screen(haut.get_screen(), _menus, 900)     # passe avant les styles des applis
     haut.get_style_context().add_class("verre-fond")
+    menu.set_reserve_toggle_size(False)                      # pas de vide à gauche des icônes
     menu.get_style_context().add_class("verre-menu")
     if fenetre and not sombre():
         menu.get_style_context().add_class("jour")
