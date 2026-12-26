@@ -60,7 +60,8 @@ function plaquer([seul, sombre]) {
       let habille = habiller(dessin, true, c);
       // le verre du Store montre la plaque à travers : en clair elle doit y être blanche, sinon le sac reste sombre
       if (!sombre && f === 'store.svg') habille = habille.replace('stop-color="#3b3b3d"', 'stop-color="#ffffff"').replace('stop-color="#171718"', 'stop-color="#dfe6e8"')
-        .replace(/(stop-color="#[0-9a-f]{6}" stop-opacity=")0\.58"/, '$10.85"').replace('stop-opacity="0.66"', 'stop-opacity="0.95"');
+        .replace('stop-color="#c6fdf6" stop-opacity="0.58"', 'stop-color="#7ef0e2" stop-opacity="0.82"')
+        .replace('stop-color="#3fd3c3" stop-opacity="0.66"', 'stop-color="#13a597" stop-opacity="0.86"');
       const svg = habille.replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`)
         .replace('drop-shadow(0 5px 7px #0003)', 'drop-shadow(0 3px 4px #0003)');
       // Deux images par dessin : « -verre », le dessin seul (le dock et la fenêtre Applications dessinent leur
