@@ -17,7 +17,7 @@ from fonds import du_theme  # noqa: E402
 PAS = 8                                  # la photo floutée est calculée huit fois plus petite
 VOILES = ((1, .36),)                     # thème clair : un voile blanc sur la photo de nuit ; texte blanc
 VOILES_REEL = ((0, .38),)                # idem quand le flou est réel (Wayfire) : c'est le jour qu'on voit dessous
-VOILES_SOMBRES = ((0, .30), (1, .18))    # thème sombre : la recette du champ du mot de passe
+VOILES_SOMBRES = ((0, .48), (1, .10))    # thème sombre : le verre du mot de passe, en plus foncé
 VOILES_DEDANS = ((0, .30), (1, .66))     # thème clair, sur le contenu blanc d'une application : texte noir
 DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
 _photos, _menus = {}, Gtk.CssProvider()
