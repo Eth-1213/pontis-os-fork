@@ -267,7 +267,7 @@ def interface():
             return image
 
         def icone_en_verre(self, nom, taille, place):
-            """La plaque de verre des menus, puis le dessin seul par-dessus. None si le dessin n'existe pas."""
+            """La plaque de verre des menus, éclaircie, puis le dessin seul par-dessus. None si le dessin n'existe pas."""
             info = Gtk.IconTheme.get_default().lookup_icon_for_scale(nom + "-verre", taille, self.echelle,
                                                                      Gtk.IconLookupFlags.FORCE_SIZE)
             try:
@@ -289,6 +289,10 @@ def interface():
                 cr.save()
                 cr.translate(marge, marge)
                 self.verre.dessiner(cr, cote, cote, cote * .188, ecran_x + x + marge, ecran_y + y + marge, not nuit)
+                # un peu plus claire que la barre du dock et la fenêtre, pour ne pas s'y confondre
+                verre.rectangle(cr, 0, 0, cote, cote, cote * .188)
+                cr.set_source_rgba(1, 1, 1, .17)
+                cr.fill()
                 cr.restore()
                 cr.set_source_surface(dessin, 0, 0)
                 cr.paint()
