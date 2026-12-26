@@ -48,7 +48,7 @@ CSS = """
 
 def dessin(nom, taille, couleur=BLANC, echelle=1):
     """Une icône de la barre (Phosphor), dans la couleur voulue : surface cairo à l'échelle de l'écran."""
-    svg = (DESSINS / f"{nom}.svg").read_text().replace('fill="currentColor"', f'fill="{couleur}"')
+    svg = (DESSINS / f"{nom}.svg").read_text().replace("currentColor", couleur)
     t = taille * echelle
     svg = svg.replace("<svg ", f'<svg width="{t}" height="{t}" ', 1)
     flux = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
