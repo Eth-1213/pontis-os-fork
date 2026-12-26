@@ -155,6 +155,17 @@ menu.verre-menu.nuit separator { background: alpha(white,.14); }
 """
 
 
+def decalage_sous_souris(fenetre):
+    """La place, dans la fenêtre, de la zone cliquée : sous Wayland la position d'un menu est comptée depuis elle."""
+    affichage = Gdk.Display.get_default()
+    zone = affichage.get_default_seat().get_pointer().get_window_at_position()[0]
+    haut, x, y = fenetre.get_window(), 0, 0
+    while zone and haut and zone != haut:
+        px, py = zone.get_position()
+        x, y, zone = x + px, y + py, zone.get_parent()
+    return (x, y) if zone == haut else (0, 0)
+
+
 def habiller_menu(menu, fenetre=None):
     """Met un Gtk.Menu en verre. `fenetre` : l'application sous le menu ; sans elle, c'est le fond d'écran."""
     _menus.load_from_data(CSS_MENU.replace("ACCENT", accent()).encode())
@@ -168,13 +179,14 @@ def habiller_menu(menu, fenetre=None):
     if visuel and not haut.get_realized():
         haut.set_visual(visuel)
     flou = None if reel() else contenu_flou(fenetre) if fenetre else fond_ecran()
+    ax, ay = decalage_sous_souris(fenetre) if fenetre and flou else (0, 0)
 
     def dessiner(m, cr):
         ici = m.get_toplevel().get_window()
         x, y = ici.get_origin()[1:] if ici else (0, 0)          # là où le menu a vraiment été posé
         if fenetre and fenetre.get_window():
             fx, fy = fenetre.get_window().get_origin()[1:]
-            x, y = x - fx, y - fy
+            x, y = x - fx + ax, y - fy + ay
         plaque(cr, flou, x, y, m.get_allocated_width(), m.get_allocated_height(), 18)
         return False
     menu.connect("draw", dessiner)
