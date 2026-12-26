@@ -58,6 +58,19 @@ attendre(.6)
 icones.poser({"b2.txt": (400, 300)}); attendre(.6)
 def place(nom):
     return dict(zip((p.name for p in icones.elements), icones.positions()))[nom]
+# Le fantôme montré pendant un déplacement est la case où l'icône tombe vraiment
+icones.choix, icones.prise = {str(bureau / "b2.txt")}, place("b2.txt")
+annonce = icones.cases(icones.deplacees(700, 420))["b2.txt"]
+icones.annoncer({"b2.txt": annonce})
+if os.environ.get("PONTIS_APERCU"):
+    attendre(); import cairo
+    image = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1280, 800); cr = cairo.Context(image)
+    cr.set_source_rgb(.04, .13, .27); cr.paint(); icones.draw(cr); image.write_to_png(os.environ["PONTIS_APERCU"])
+icones.poser(icones.deplacees(700, 420)); attendre(.6)
+assert place("b2.txt") == annonce
+icones.annoncer({})
+icones.choix = set()
+icones.poser({"b2.txt": (400, 300)}); attendre(.6)
 assert place("b2.txt") == m.cellule(400, 300, 1280, 800) and len(set(icones.positions())) == len(icones.elements)
 icones.poser({"b10.txt": (400, 300)}); attendre(.6)
 assert place("b10.txt") != place("b2.txt")                      # jamais l'un sur l'autre avec la grille

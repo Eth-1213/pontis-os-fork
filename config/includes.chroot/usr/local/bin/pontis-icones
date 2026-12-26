@@ -125,6 +125,7 @@ class Icones(Gtk.DrawingArea):
         self.ouverts = {}                        # fichiers ouverts d'ici : leur fenêtre revient dans l'icône
         self.en_vol, self.retours, self.suivi_vols = set(), {}, None
         self.appui = self.cadre = self.vise = self.menu = None
+        self.fantomes = {}                       # pendant un déplacement : {nom: case où il va tomber}
         self.animer = Gtk.Settings.get_default().get_property("gtk-enable-animations")
         self.accent, self.clair = "#2ec4b6", False
         self.fond = "/usr/share/wallpapers/Pontis/pont.png"
@@ -145,7 +146,7 @@ class Icones(Gtk.DrawingArea):
         self.cibles = Gtk.TargetList.new([Gtk.TargetEntry.new("text/uri-list", 0, 0)])
         self.drag_dest_set(0, [Gtk.TargetEntry.new("text/uri-list", 0, 0)], Gdk.DragAction.MOVE | Gdk.DragAction.COPY)
         self.connect("drag-motion", self.survol)
-        self.connect("drag-leave", lambda *_: self.viser(None))
+        self.connect("drag-leave", lambda *_: (self.viser(None), self.annoncer({})))
         self.connect("drag-drop", self.lacher)
         self.connect("drag-data-received", self.recevoir)
         self.connect("drag-begin", self.image_glissee)
@@ -219,11 +220,11 @@ class Icones(Gtk.DrawingArea):
         except OSError as erreur:
             print(erreur, file=sys.stderr)
 
-    def poser(self, noms_places):
-        """Donne une place à ces noms ({nom: (x, y)}) ; les icônes glissent jusqu'à elle."""
+    def cases(self, noms_places):
+        """Où tomberont ces noms ({nom: (x, y)}) : la case la plus proche, ou la libre d'à côté."""
         largeur, hauteur = self.get_allocated_width(), self.get_allocated_height()
-        avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
-        prises = [pos for n, pos in avant.items() if n not in noms_places]
+        prises = [pos for p, pos in zip(self.elements, self.positions()) if p.name not in noms_places]
+        trouvees = {}
         for nom, (x, y) in noms_places.items():
             if self.grille:
                 x, y = cellule(x, y, largeur, hauteur)
@@ -231,6 +232,14 @@ class Icones(Gtk.DrawingArea):
                     x, y = min((c for c in places(400, largeur, hauteur) if c not in prises and c[0] >= 0),
                                key=lambda c: math.dist(c, (x, y)))
                 prises.append((x, y))
+            trouvees[nom] = (x, y)
+        return trouvees
+
+    def poser(self, noms_places):
+        """Donne une place à ces noms ({nom: (x, y)}) ; les icônes glissent jusqu'à elle."""
+        largeur, hauteur = self.get_allocated_width(), self.get_allocated_height()
+        avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
+        for nom, (x, y) in self.cases(noms_places).items():
             self.poses[nom] = [round(largeur - x), round(y)]
         # les autres restent où ils sont
         for nom, (x, y) in avant.items():
@@ -316,6 +325,15 @@ class Icones(Gtk.DrawingArea):
                     cr.fill()
                 dessin.peindre(cr, image, cx, y + 34, taille, a * presente, 0, .8)
             self.nom(cr, p.name, cx, y + 74, choisi, a)
+        for p in self.elements:                             # le fantôme, là où l'icône va se ranger
+            if p.name not in self.fantomes:
+                continue
+            x, y = self.fantomes[p.name]
+            image, _photo = self.surface(p)
+            ex = image.get_device_scale()[0]
+            taille = min(1, 64 * ex / image.get_width(), 60 * ex / image.get_height())
+            dessin.peindre(cr, image, x + CASE_L / 2, y + 34, taille, .38, 0, 0)
+            self.nom(cr, p.name, x + CASE_L / 2, y + 74, False, .38)
         if self.cadre:
             x0, y0, x1, y1 = self.cadre
             dessin.rectangle(cr, min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0), 8)
@@ -423,6 +441,17 @@ class Icones(Gtk.DrawingArea):
             self.vise = chemin
             self.queue_draw()
 
+    def annoncer(self, fantomes):
+        if fantomes != self.fantomes:
+            self.fantomes = fantomes
+            self.queue_draw()
+
+    def deplacees(self, x, y):
+        """Les places demandées si l'on lâche là les icônes choisies."""
+        dx, dy = x - self.prise[0], y - self.prise[1]
+        return {p.name: (px + dx, py + dy) for p, (px, py) in zip(self.elements, self.positions())
+                if str(p) in self.choix}
+
     def survol(self, _w, contexte, x, y, instant):
         p = self.sous(x, y)
         self.viser(str(p) if p and p.is_dir() and str(p) not in self.choix else None)
@@ -431,6 +460,11 @@ class Icones(Gtk.DrawingArea):
         action = Gdk.DragAction.COPY if ctrl else Gdk.DragAction.MOVE
         if not self.vise and Gtk.drag_get_source_widget(contexte) is self:
             action = Gdk.DragAction.MOVE                 # simple changement de place
+        chez_soi = self.grille and not self.vise and action == Gdk.DragAction.MOVE and \
+            Gtk.drag_get_source_widget(contexte) is self
+        actuelles = {p.name: pos for p, pos in zip(self.elements, self.positions())}
+        cases = self.cases(self.deplacees(x, y)) if chez_soi else {}
+        self.annoncer({n: c for n, c in cases.items() if c != actuelles[n]})
         Gdk.drag_status(contexte, action, instant)
         return True
 
@@ -445,15 +479,14 @@ class Icones(Gtk.DrawingArea):
         copie = contexte.get_selected_action() == Gdk.DragAction.COPY
         destination = self.destination
         if destination == self.dossier and Gtk.drag_get_source_widget(contexte) is self:
-            dx, dy = x - self.prise[0], y - self.prise[1]
-            self.poser({p.name: (px + dx, py + dy) for p, (px, py) in zip(self.elements, self.positions())
-                        if str(p) in self.choix})
+            self.poser(self.deplacees(x, y))
         else:
             def travail():
                 arrivees = deposer(sources, destination, copie)
                 GLib.idle_add(self.accueillir, arrivees, x, y)
             threading.Thread(target=travail, daemon=True).start()
         self.viser(None)
+        self.annoncer({})
         Gtk.drag_finish(contexte, True, False, instant)
 
     def accueillir(self, arrivees, x, y):
