@@ -54,7 +54,10 @@ function plaquer([seul, sombre]) {
     const dossier = path.join(SORTIE, (sombre ? 'sombre-' : 'clair-') + c); fs.mkdirSync(dossier, { recursive: true });
     for (const f of dessins) {
       // en clair comme en sombre, les mêmes dessins : seule la plaque change
-      const svg = habiller(fs.readFileSync(path.join(__dirname, f), 'utf8'), true, c).replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`)
+      let dessin = fs.readFileSync(path.join(__dirname, f), 'utf8');
+      // sur la plaque blanche, l'écran translucide du Terminal tournerait au gris : on le veut noir
+      if (!sombre && f === 'terminal.svg') dessin = dessin.replace(/(stop-color="#000000" stop-opacity=")[0-9.]+"/g, '$11"');
+      const svg = habiller(dessin, true, c).replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`)
         .replace('drop-shadow(0 5px 7px #0003)', 'drop-shadow(0 3px 4px #0003)');
       // Deux images par dessin : « -verre », le dessin seul (le dock et la fenêtre Applications dessinent leur
       // plaque dessous), et l'icône entière avec sa plaque, pour tous les autres endroits.
