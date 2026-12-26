@@ -63,6 +63,26 @@ Rectangle {
         }
     }
 
+    /* le fin trait de verre, comme sur le bureau (verre.py) : la lumière entre en haut à gauche, ressort en bas à droite */
+    component Reflet: Canvas {
+        property real rayon: height / 2
+        anchors.fill: parent
+        onPaint: {
+            var c = getContext("2d")
+            c.clearRect(0, 0, width, height)
+            var a = 1 / width, b = 1 / height, t = 2 / (a * a + b * b)
+            var g = c.createLinearGradient(0, 0, a * t, b * t)
+            var teintes = [[0, .67], [.375, .41], [.75, .05], [1.4, .05], [1.7, .23], [2, .39]]
+            for (var i = 0; i < teintes.length; i++)
+                g.addColorStop(teintes[i][0] / 2, Qt.rgba(1, 1, 1, teintes[i][1]))
+            c.strokeStyle = g
+            c.lineWidth = 1.2
+            c.beginPath()
+            c.roundedRect(.65, .65, width - 1.3, height - 1.3, rayon - .65, rayon - .65)
+            c.stroke()
+        }
+    }
+
     Instantiator {
         model: userModel
         delegate: QtObject { Component.onCompleted: {
@@ -177,6 +197,7 @@ Rectangle {
                     text: page.compte[1].charAt(0).toUpperCase()
                     color: "white"; font.pixelSize: 40; font.bold: true
                 }
+                Reflet {}
                 MouseArea {                  // plusieurs comptes : toucher le rond passe au suivant
                     anchors.fill: parent
                     enabled: page.comptes.length > 1
@@ -194,6 +215,7 @@ Rectangle {
                 x: 500; y: 646; width: 280; height: 48
 
                 Verre { anchors.fill: parent; gauche: 500; haut: 646; rayon: height / 2 }
+                Reflet {}
                 TextMetrics { id: majuscule; font.pixelSize: 17; text: "M" }
                 TextInput {
                     id: mdp
