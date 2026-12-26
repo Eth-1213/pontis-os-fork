@@ -1,0 +1,6 @@
+#!/bin/sh
+# Lance la session d'essai Wayfire (à côté de la session habituelle, qui ne change pas).
+export PONTIS_FLOU=reel XDG_CURRENT_DESKTOP=Wayfire
+export WAYFIRE_PLUGIN_PATH=/usr/local/lib/pontis/wayfire
+export LD_LIBRARY_PATH="/usr/local/lib/pontis/wayfire${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec wayfire -c /usr/local/share/pontis/wayfire/wayfire.ini "$@"

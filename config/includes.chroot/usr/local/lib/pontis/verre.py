@@ -21,6 +21,11 @@ DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
 _photos, _menus = {}, Gtk.CssProvider()
 
 
+def reel():
+    """Le gestionnaire de fenêtres floute lui-même (Wayfire) : on ne pose que les voiles, sans photo."""
+    return os.environ.get("PONTIS_FLOU") == "reel"
+
+
 def _config():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "pontis"
 
@@ -47,6 +52,8 @@ def fond_actuel():
 
 def photo_floue(chemin, largeur, hauteur):
     """Le fond d'écran cadré comme à l'écran, très flouté. Gardé en mémoire : le calcul prend un moment."""
+    if reel():
+        return None
     l, h = max(1, largeur // PAS), max(1, hauteur // PAS)
     cle = (str(chemin), l, h)
     if cle in _photos:
@@ -160,7 +167,7 @@ def habiller_menu(menu, fenetre=None):
     visuel = haut.get_screen().get_rgba_visual()
     if visuel and not haut.get_realized():
         haut.set_visual(visuel)
-    flou = contenu_flou(fenetre) if fenetre else fond_ecran()
+    flou = None if reel() else contenu_flou(fenetre) if fenetre else fond_ecran()
 
     def dessiner(m, cr):
         ici = m.get_toplevel().get_window()

@@ -134,6 +134,7 @@ def interface():
             self.clic = self.ouverture = None
             self.pret = self.actif = self.panneau = self.attente = self.menu = None
             self.clair, self.onglet, self.index, self.vus, self.boutons = False, "toutes", 0, [], []
+            self.suivre_vols()
 
         # -- démarrage
         def do_command_line(self, ligne):
@@ -620,6 +621,41 @@ def interface():
                         self.noter_places(self.bas.get_child())
                 return False
             GLib.timeout_add_seconds(8, oublier)
+
+        def suivre_vols(self):
+            """Sous Wayfire, le dock en verre ne peut pas être recouvert : il efface lui-même l'icône envolée."""
+            if not verre.reel():
+                return
+            PLACES.mkdir(parents=True, exist_ok=True)
+            self.moniteur_vols = Gio.File.new_for_path(str(PLACES)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.moniteur_vols.set_rate_limit(0)
+
+            def change(_moniteur, fichier, autre, _type):
+                if "vol" not in (fichier.get_basename(), autre and autre.get_basename()):
+                    return
+                try:
+                    sens, debut, duree, portrait = (PLACES / "vol").read_text().rstrip("\n").split(" ", 3)
+                except (OSError, ValueError):
+                    return
+                for cle, fenetres, image in self.places:
+                    icone = self.infos[cle].get_icon() if fenetres is not None else Gio.ThemedIcon.new("pontis-apps")
+                    if self.portrait(icone) == portrait:
+                        self.voler_icone(image, sens == "ouvre", float(debut), float(duree))
+            self.moniteur_vols.connect("changed", change)
+
+        def voler_icone(self, image, ouvre, debut, duree):
+            def doux(u):
+                u = min(1, max(0, u))
+                return u * u * (3 - 2 * u)
+
+            def pas(*_):
+                t = (time.monotonic() * 1000 - debut) / duree
+                if t >= 1 or not (PLACES / "vol").exists():
+                    image.set_opacity(1)
+                    return False
+                image.set_opacity(1 - (1 - doux((t - .26) / .49) if ouvre else doux(t / .12)))
+                return True
+            image.add_tick_callback(pas)
 
         def noter_places(self, boite):
             """Donne à l'animation des fenêtres (pontis-fenetres.c) la place et l'image de chaque icône."""
