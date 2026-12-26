@@ -15,7 +15,8 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 from fonds import du_theme  # noqa: E402
 
 PAS = 8                                  # la photo floutée est calculée huit fois plus petite
-VOILES = ((0, .38),)                     # thème clair : la photo du jour, à peine assombrie ; texte blanc
+VOILES = ((1, .36),)                     # thème clair : un voile blanc sur la photo de nuit ; texte blanc
+VOILES_REEL = ((0, .38),)                # idem quand le flou est réel (Wayfire) : c'est le jour qu'on voit dessous
 VOILES_SOMBRES = ((0, .30), (1, .18))    # thème sombre : la recette du champ du mot de passe
 VOILES_DEDANS = ((0, .30), (1, .66))     # thème clair, sur le contenu blanc d'une application : texte noir
 DEFAUT = "/usr/share/wallpapers/Pontis/pont.png"
@@ -55,6 +56,7 @@ def photo_floue(chemin, largeur, hauteur):
     """Le fond d'écran cadré comme à l'écran, très flouté. Gardé en mémoire : le calcul prend un moment."""
     if reel():
         return None
+    chemin = du_theme(str(chemin), True)         # le verre reprend les lumières de la photo de nuit
     l, h = max(1, largeur // PAS), max(1, hauteur // PAS)
     cle = (str(chemin), l, h)
     if cle in _photos:
@@ -136,7 +138,7 @@ def plaque(cr, flou, x, y, l, h, r, nuit=None, dedans=False):
         cr.get_source().set_extend(cairo.EXTEND_PAD)
         cr.paint()
         cr.restore()
-    jour = VOILES_DEDANS if dedans else VOILES
+    jour = VOILES_DEDANS if dedans else VOILES_REEL if reel() else VOILES
     for gris, force in VOILES_SOMBRES if (sombre() if nuit is None else nuit) else jour:
         cr.set_source_rgba(gris, gris, gris, force)
         cr.paint()
