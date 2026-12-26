@@ -314,6 +314,16 @@ class Interrupteur(Gtk.Switch):
         if not self.suivi:
             self.suivi = self.add_tick_callback(self.avancer)
 
+    def reprendre(self, autre):
+        """Une fenêtre redessinée en plein mouvement : le nouvel interrupteur le finit."""
+        if autre:
+            self.de, self.quand, self.place = autre
+            if not self.suivi:
+                self.suivi = self.add_tick_callback(self.avancer)
+
+    def mouvement(self):
+        return (self.de, self.quand, self.place) if self.quand else None
+
     def avancer(self, *_):
         if self.quand is None:
             self.suivi = 0

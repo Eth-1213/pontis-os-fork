@@ -1,6 +1,7 @@
 """Les fenêtres en verre de la barre du haut : une par icône (Wi-Fi, son, écran, batterie, horloge, extinction).
 
 Une seule est ouverte à la fois. Elle se ferme avec Échap, un clic à côté ou un second clic sur son icône. GPL-3.0."""
+import os
 import re
 import subprocess
 import threading
@@ -18,6 +19,7 @@ import verre  # noqa: E402
 
 DESSINS = verre.DESSINS
 HAUT = 62                                                   # sous la barre
+GLISSE = .45                                                # le temps que met une fenêtre à changer de taille
 LARGEURS = {"bluetooth": 300, "wifi": 300, "son": 300, "lum": 300, "pile": 300, "heure": 320, "marche": 240}
 NOIR, BLANC = "#000000", "#ffffff"
 
@@ -115,6 +117,7 @@ class Panneaux:
         self.bureau, self.txt = bureau, txt
         self.fenetre = self.ouvert = self.carte = self.feuille = self.effet = None
         self.mois, self.tour = None, 0
+        self.inter = self.entete = self.pied = None
         self.css = Gtk.CssProvider()
 
     # -- ouvrir, fermer
@@ -194,11 +197,8 @@ class Panneaux:
                                      margin_start=x, margin_top=HAUT)
         carte.set_size_request(largeur, -1)
 
-        def peindre(w, cr):
-            a = w.get_allocation()
-            b.verre.dessiner(cr, a.width, a.height, 22, a.x, a.y, b.clair)
-            return False
-        carte.connect("draw", peindre)
+        carte.glisse = None
+        carte.connect("draw", self.peindre_carte)
         f.add(carte)
         self.effet = verre.MiseAuPoint(f, carte)
         f.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.fermer(doucement=True) or True))
@@ -206,6 +206,96 @@ class Panneaux:
         # la barre reste cliquable : la fenêtre ne prend les clics que sous elle
         f.connect("realize", lambda w: w.get_window().input_shape_combine_region(
             cairo.Region(cairo.RectangleInt(0, HAUT - 6, b.largeur, b.hauteur - HAUT + 6)), 0, 0))
+
+    # -- la fenêtre change de taille : elle glisse, l'ancien contenu s'efface et le nouveau apparaît
+    def peindre_carte(self, carte, cr):
+        a, b, g = carte.get_allocation(), self.bureau, carte.glisse
+        if not g:
+            b.verre.dessiner(cr, a.width, a.height, 22, a.x, a.y, b.clair)
+            return False
+        p = g["p"]
+        e = 4 * p ** 3 if p < .5 else 1 - (-2 * p + 2) ** 3 / 2
+        h = g["h0"] + (g["h1"] - g["h0"]) * e
+        cr.save()
+        b.verre.dessiner(cr, a.width, h, 22, a.x, a.y, b.clair)
+        cr.restore()
+
+        def haut_de(w):
+            place = w.translate_coordinates(carte, 0, 0) if w else None
+            return place[1] if place else None
+        feuille, entete, pied = g["feuille"], g["entete"], haut_de(g["pied"])
+        tete = haut_de(entete)
+        tete = tete + entete.get_allocated_height() if tete is not None else 0
+        bas = g["h1"] - pied if pied is not None else 14        # le lien vers les réglages suit le bord
+
+        def morceau(y, hauteur, dessiner, opacite=1.0, decale=0.0):
+            if hauteur <= 0 or opacite <= 0:
+                return
+            cr.save()
+            cr.rectangle(0, y, a.width, hauteur)
+            cr.clip()
+            cr.push_group()
+            cr.translate(0, decale)
+            dessiner()
+            cr.pop_group_to_source()
+            cr.paint_with_alpha(opacite)
+            cr.restore()
+
+        def nouveau():
+            carte.propagate_draw(feuille, cr)
+
+        def ancien():
+            cr.set_source_surface(g["photo"], 0, 0)
+            cr.paint()
+        if g["h1"] < g["h0"]:
+            reste, arrive = (.65 - e) / .65, (e - .55) / .45
+        else:
+            reste, arrive = (.45 - e) / .45, (e - .35) / .65
+        morceau(tete, min(h, g["h0"]) - g["bas"] - tete, ancien, max(0, min(1, reste)))
+        morceau(tete, min(h, g["h1"]) - bas - tete, nouveau, max(0, min(1, arrive)))
+        morceau(0, tete, nouveau)
+        morceau(h - bas, bas, nouveau, decale=h - g["h1"])
+        return True
+
+    def photo(self):
+        """Ce que la fenêtre montre, avant d'être redessinée."""
+        carte = self.carte
+        if not (self.feuille and carte.get_mapped() and verre.animations()):
+            return None
+        a, echelle, g = carte.get_allocation(), self.bureau.echelle, carte.glisse
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, a.width * echelle, a.height * echelle)
+        image.set_device_scale(echelle, echelle)
+        carte.propagate_draw(self.feuille, cairo.Context(image))
+        hauteur = a.height
+        if g:                                               # déjà en train de glisser : on repart d'où elle est
+            p = g["p"]
+            e = 4 * p ** 3 if p < .5 else 1 - (-2 * p + 2) ** 3 / 2
+            hauteur = round(g["h0"] + (g["h1"] - g["h0"]) * e)
+        pied = self.pied.translate_coordinates(carte, 0, 0) if self.pied else None
+        return dict(photo=image, h0=hauteur, bas=a.height - pied[1] if pied and not g else 50 if pied else 14)
+
+    def glisser(self, avant):
+        carte, largeur = self.carte, LARGEURS[self.ouvert]
+        carte.glisse = None
+        carte.set_size_request(largeur, -1)
+        h1 = self.feuille.get_preferred_height_for_width(largeur)[1]
+        if abs(h1 - avant["h0"]) < 2:
+            return
+        g = carte.glisse = dict(avant, h1=h1, p=0.0, feuille=self.feuille, entete=self.entete, pied=self.pied)
+        carte.set_size_request(largeur, max(h1, avant["h0"]))
+        duree = GLISSE * float(os.environ.get("PONTIS_LENTEUR") or 1)
+        debut = time.monotonic()
+
+        def pas(w, _horloge):
+            if w.glisse is not g:                           # un nouveau contenu a pris la suite
+                return False
+            g["p"] = min(1.0, (time.monotonic() - debut) / duree)
+            if g["p"] >= 1:
+                w.glisse = None
+                w.set_size_request(largeur, -1)
+            w.queue_draw()
+            return w.glisse is g
+        carte.add_tick_callback(pas)
 
     def clic_dehors(self, _f, ev):
         a = self.carte.get_allocation()
@@ -215,13 +305,20 @@ class Panneaux:
         return False
 
     def remplir(self, donnees):
+        avant, mouvement = None, None
         if self.feuille:
+            avant = self.photo()
+            mouvement = self.inter.mouvement() if self.inter else None
             self.feuille.destroy()
-        self.donnees = donnees
-        self.feuille = Gtk.Box(name="feuille", orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        self.donnees, self.inter, self.entete, self.pied = donnees, None, None, None
+        self.feuille = Gtk.Box(name="feuille", orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.START)
         getattr(self, "f_" + self.ouvert)(donnees)
         self.carte.add(self.feuille)
         self.carte.show_all()
+        if self.inter:
+            self.inter.reprendre(mouvement)
+        if avant:
+            self.glisser(avant)
 
     # -- les pièces
     def ajouter(self, widget):
@@ -245,7 +342,7 @@ class Panneaux:
         ligne.pack_start(self.texte(titre, "titre-feuille"), True, True, 0)
         if fin:
             ligne.pack_end(fin, False, False, 0)
-        self.ajouter(ligne)
+        self.entete = self.ajouter(ligne)
 
     def trait(self):
         self.ajouter(Gtk.Box(name="ligne"))
@@ -293,15 +390,8 @@ class Panneaux:
         """action(voulu) : lancée quand on actionne l'interrupteur ; le temps de le voir glisser, puis la suite."""
         inter = verre.Interrupteur(active=allumee, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, can_focus=False)
         inter.connect("notify::active", lambda w, _p: action(w.get_active()))
+        self.inter = inter
         return inter
-
-    def glisser_puis(self, action):
-        """Une commande d'interrupteur : la fenêtre n'est relue qu'une fois le bouton arrivé."""
-        def faire():
-            debut = time.monotonic()
-            action()
-            time.sleep(max(0, verre.Interrupteur.DUREE - (time.monotonic() - debut)))
-        self.agir(faire)
 
     def curseur(self, nom_icone, valeur, changer):
         """La grande réglette blanche avec son icône. changer(valeur de 0 à 100) au fil du glissement."""
@@ -353,11 +443,12 @@ class Panneaux:
         return self.ajouter(zone)
 
     def lien(self, titre, page):
-        self.trait()
+        self.pied = self.ajouter(Gtk.Box(orientation=Gtk.Orientation.VERTICAL))
+        self.pied.add(Gtk.Box(name="ligne"))
         ligne = Gtk.Box(height_request=28)
         ligne.pack_start(self.texte(titre, "fort"), True, True, 0)
         ligne.pack_end(image("caret-right-bold", 13, BLANC, self.bureau.echelle), False, False, 0)
-        self.ajouter(self.bouton(ligne, lambda: self.partir("pontis-parametres", page), "lien"))
+        self.pied.add(self.bouton(ligne, lambda: self.partir("pontis-parametres", page), "lien"))
 
     def partir(self, *commande):
         self.fermer()
@@ -382,7 +473,7 @@ class Panneaux:
             self.vide(t["pas_de_wifi"])
             return self.lien(t["reglages_reseau"], "reseau")
         actif = d["actif"]
-        self.tete("Wi-Fi", self.bascule(actif, lambda oui: self.glisser_puis(lambda: systeme.wifi_activer(oui))))
+        self.tete("Wi-Fi", self.bascule(actif, lambda oui: self.agir(lambda: systeme.wifi_activer(oui))))
         if not actif:
             self.vide(t["wifi_coupe"])
         elif not d["reseaux"]:
@@ -410,7 +501,7 @@ class Panneaux:
             self.vide(t["pas_de_bluetooth"])
             return self.lien(t["reglages_bluetooth"], "bluetooth")
         actif = d["actif"]
-        self.tete("Bluetooth", self.bascule(actif, lambda oui: self.glisser_puis(lambda: systeme.bluetooth_activer(oui))))
+        self.tete("Bluetooth", self.bascule(actif, lambda oui: self.agir(lambda: systeme.bluetooth_activer(oui))))
         if not actif:
             self.vide(t["bluetooth_coupe"])
         elif not d["appareils"]:
@@ -486,7 +577,7 @@ class Panneaux:
             if b:
                 self.trait()
             econome = d["profil"] == "power-saver"
-            inter = self.bascule(econome, lambda oui: self.glisser_puis(lambda: systeme.lancer(
+            inter = self.bascule(econome, lambda oui: self.agir(lambda: systeme.lancer(
                 ["powerprofilesctl", "set", "power-saver" if oui else "balanced"])))
             self.rang("leaf-fill", t["economie"], lambda: inter.set_active(not inter.get_active()), fin=inter)
         self.lien(t["reglages_energie"], "energie")
