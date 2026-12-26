@@ -26,7 +26,7 @@ function habiller(t, sombre, couleur) {
       .replace(/stop-color="#13a597" stop-opacity="0\.92"/g, 'stop-color="#13a597" stop-opacity="0.96"')
       .replace(/(960\.0 512\.0Z"[^>]*stroke="#fff[f]*"[^>]*?)\/>/g, '$1 opacity=".16"/>');
   }
-  return t.replace(/#(7ef0e2|2fc9ba|13a597|0d7f78|128b82|0c6f68|04443f|1fb3a5)/g, h => teinte(h, couleur));
+  return t.replace(/#(b4fbf2|7ef0e2|2fc9ba|13a597|0d7f78|128b82|0c6f68|04443f|1fb3a5)/g, h => teinte(h, couleur));
 }
 
 // Dans le dessin ouvert : retire la plaque du fond et son contour (seul), ou leur donne la couleur et le reflet.
