@@ -29,6 +29,23 @@ function habiller(t, sombre, couleur) {
   return t.replace(/#(7ef0e2|2fc9ba|13a597|0d7f78|128b82|0c6f68|04443f|1fb3a5)/g, h => teinte(h, couleur));
 }
 
+// Dans le dessin ouvert : retire la plaque du fond et son contour (seul), ou les remplace par du verre sans flou.
+function plaquer([seul, sombre]) {
+  const svg = document.querySelector('svg'), groupe = svg.querySelector(':scope > g[clip-path]');
+  const fond = groupe.firstElementChild, trait = svg.lastElementChild;
+  if (seul) { fond.remove(); trait.remove(); groupe.removeAttribute('clip-path'); return; }
+  fond.setAttribute('fill', sombre ? '#27292e' : '#ffffff'); fond.setAttribute('fill-opacity', sombre ? '.86' : '.8');
+  const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'linearGradient');
+  g.id = 'bord'; g.setAttribute('x2', '1'); g.setAttribute('y2', '1');
+  for (const [o, a] of [[0, .67], [.1875, .41], [.375, .05], [.7, .05], [.85, .23], [1, .39]]) {
+    const s = document.createElementNS(NS, 'stop');
+    s.setAttribute('offset', o); s.setAttribute('stop-color', '#ffffff'); s.setAttribute('stop-opacity', a); g.append(s);
+  }
+  svg.querySelector('defs').append(g);
+  trait.setAttribute('stroke', 'url(#bord)'); trait.setAttribute('stroke-width', '12');
+  trait.removeAttribute('stroke-opacity'); trait.removeAttribute('opacity');
+}
+
 (async () => {
   for (const c in COULEURS) console.log(c, teinte('#2ec4b6', c));
   const nav = await chromium.launch(), page = await nav.newPage({ viewport: { width: TAILLE, height: TAILLE } });
@@ -38,8 +55,13 @@ function habiller(t, sombre, couleur) {
     for (const f of dessins) {
       const svg = habiller(fs.readFileSync(path.join(__dirname, f), 'utf8'), sombre, c).replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`)
         .replace('drop-shadow(0 5px 7px #0003)', 'drop-shadow(0 3px 4px #0003)');
-      await page.setContent(`<body style="margin:0;background:transparent;line-height:0;overflow:hidden">${svg}</body>`);
-      await page.screenshot({ path: path.join(dossier, 'pontis-' + f.replace('.svg', '.png')), omitBackground: true });
+      // Deux images par dessin : « -verre », le dessin seul (le dock et la fenêtre Applications posent leur verre
+      // flou dessous), et l'icône entière avec une plaque sombre translucide, pour tous les autres endroits.
+      for (const [suite, seul] of [['', false], ['-verre', true]]) {
+        await page.setContent(`<body style="margin:0;background:transparent;line-height:0;overflow:hidden">${svg}</body>`);
+        await page.evaluate(plaquer, [seul, sombre]);
+        await page.screenshot({ path: path.join(dossier, 'pontis-' + f.replace('.svg', suite + '.png')), omitBackground: true });
+      }
     }
     for (const [suite, [ouv, monte]] of Object.entries(IMAGES)) {
       const svg = habiller(corbeille(sombre, ouv, monte), false, c).replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`);
