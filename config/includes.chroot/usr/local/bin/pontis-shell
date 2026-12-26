@@ -467,7 +467,7 @@ def interface():
 
         def lignes_session(self):
             return [(txt["verrouiller"], lambda: self.commande("pontis-verrouiller"), "⊞ L"),
-                    (txt["deconnexion"], lambda: self.commande("labwc", "--exit"), ""), None,
+                    (txt["deconnexion"], lambda: self.commande("pontis-fermer-session"), ""), None,
                     (txt["redemarrer"], lambda: self.commande("systemctl", "reboot"), ""),
                     (txt["eteindre"], lambda: self.commande("systemctl", "poweroff"), "")]
 

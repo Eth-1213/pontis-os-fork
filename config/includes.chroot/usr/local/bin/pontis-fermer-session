@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fermer la session, quel que soit le gestionnaire de fenêtres.
+case ${XDG_CURRENT_DESKTOP:-} in
+    Wayfire*) exec pkill -TERM -x -u "$(id -u)" wayfire ;;
+    *) exec labwc --exit ;;
+esac

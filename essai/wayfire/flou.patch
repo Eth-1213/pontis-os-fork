@@ -1,8 +1,0 @@
-Le flou ne doit suivre que le verre, pas les ombres portées (sinon un voile flou entoure les fenêtres).
---- a/blur-base.cpp
-+++ b/blur-base.cpp
-@@ -54,3 +54,3 @@
-     vec4 wp = get_pixel(uvpos[0]);
--    vec4 c = clamp(4.0 * wp.a, 0.0, 1.0) * bp;
-+    vec4 c = smoothstep(0.30, 0.45, wp.a) * bp;
-     gl_FragColor = wp + (1.0 - wp.a) * c;

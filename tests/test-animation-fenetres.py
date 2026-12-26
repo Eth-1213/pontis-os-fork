@@ -16,7 +16,8 @@ def essai(code, animation=True):
         # faux labwc : note s'il a reçu l'animation, et s'arrête avec le code voulu quand il l'a
         (t / "labwc").write_text(f'#!/bin/sh\nif [ -n "$LD_PRELOAD" ]; then echo avec "$@" >> {t}/j; {code}; fi\necho sans "$@" >> {t}/j\n')
         (t / "labwc").chmod(0o755)
-        env = {"PATH": f"{t}:{os.environ['PATH']}", "PONTIS_ANIMATION": str(t / "anim.so")}
+        env = {"PATH": f"{t}:{os.environ['PATH']}", "PONTIS_ANIMATION": str(t / "anim.so"), "PONTIS_SESSION": "labwc",
+               "HOME": str(t)}
         r = subprocess.run(["sh", B, "-s", "x"], env=env, stderr=subprocess.DEVNULL)
         return r.returncode, (t / "j").read_text().splitlines()
 

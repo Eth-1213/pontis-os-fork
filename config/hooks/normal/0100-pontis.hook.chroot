@@ -73,13 +73,16 @@ plymouth-set-default-theme pontis
 avant=$(mktemp); apres=$(mktemp)
 dpkg-query -W -f='${binary:Package}\n' | sort > "$avant"
 apt-get install -y --no-install-recommends gcc libc6-dev linux-libc-dev \
-    libwlroots-0.18-dev libcairo2-dev libwayland-bin wayland-protocols pkg-config
+    libwlroots-0.18-dev libcairo2-dev libwayland-bin wayland-protocols pkg-config \
+    g++ wayfire-dev libwf-config-dev libwf-utils-dev libglm-dev libgles-dev
 mkdir -p /usr/local/lib/pontis
 gcc -O3 -ffast-math -o /usr/local/lib/pontis/moteur-demarrage /usr/local/src/pontis-demarrage.c -lm -lpthread
 # Les grains du déverrouillage (pontis-deverrouillage).
 gcc -O3 -ffast-math -shared -fPIC -o /usr/local/lib/pontis/grains.so /usr/local/src/pontis-grains.c -lm
 # L'animation des fenêtres, chargée par pontis-bureau.
 sh /usr/local/src/pontis-fenetres.sh /usr/local/lib/pontis/fenetres.so
+# Les greffons Wayfire : le flou du verre et la même animation.
+sh /usr/local/src/pontis-wayfire.sh /usr/local/lib/pontis/wayfire
 dpkg-query -W -f='${binary:Package}\n' | sort > "$apres"
 ajoutes=$(comm -13 "$avant" "$apres")
 [ -z "$ajoutes" ] || apt-get purge -y $ajoutes
@@ -89,6 +92,13 @@ test -f /usr/local/lib/pontis/grains.so
 # Après le retrait des outils, elle doit encore trouver toutes ses bibliothèques.
 test -f /usr/local/lib/pontis/fenetres.so
 if ldd /usr/local/lib/pontis/fenetres.so | grep 'not found'; then exit 1; fi
+for greffon in anim flou; do
+  test -f /usr/local/lib/pontis/wayfire/libpontis-$greffon.so
+  if ldd /usr/local/lib/pontis/wayfire/libpontis-$greffon.so | grep 'not found'; then exit 1; fi
+done
+command -v wayfire >/dev/null
+# Une seule session à la page de connexion : celle de Pontis, qui choisit elle-même Wayfire ou labwc.
+dpkg-divert --local --rename --divert /usr/share/wayland-sessions/wayfire.desktop.debian --add /usr/share/wayland-sessions/wayfire.desktop
 systemctl enable pontis-demarrage.service
 # Pas de « Loading Linux… » à l'écran avant l'animation.
 sed -i 's/^quiet_boot="0"/quiet_boot="1"/' /etc/grub.d/10_linux

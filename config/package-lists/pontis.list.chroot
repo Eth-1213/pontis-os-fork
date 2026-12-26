@@ -64,6 +64,7 @@ pciutils
 wget
 bubblewrap
 labwc
+wayfire
 gir1.2-libxfce4windowing-0.0
 swaybg
 swayidle

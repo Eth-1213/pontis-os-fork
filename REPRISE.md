@@ -113,3 +113,14 @@ Reste : traduire l'intérieur des autres apps (encore en français), refaire le 
 - `pontis-shell` écrit la place des icônes dans `$XDG_RUNTIME_DIR/pontis-dock/` (et la ligne « clic » : une app lancée depuis la fenêtre Applications sort de l’icône cliquée, et la fenêtre s’efface). Si labwc plante, `pontis-bureau` le relance sans l'animation.
 - Qualité (24 décembre, même mouvement) : bords lissés, réductions par niveaux (texte et icônes nets), bulle du dock cachée au clic. Sans carte graphique, les pixels sont écrits directement (`plaquer_pixman`) : environ 4 ms par image en 1280×800, 18 ms au pire.
 - Testé avec labwc 0.8.3 et wlroots 0.18.2 de Debian 13, rendu logiciel (pixman), échelles 1 et 2, valgrind. Le dessin avec carte graphique n’est pas encore testé.
+
+## Gestionnaire de fenêtres : Wayfire, avec labwc en secours
+
+`pontis-bureau` lance Wayfire si l'ordinateur a une carte 3D (flou réel derrière la barre, le dock et les
+menus), sinon labwc ; si Wayfire s'arrête sur une erreur, labwc prend la suite. `PONTIS_SESSION=labwc` ou
+`wayfire` force le choix. Réglages : `usr/local/share/pontis/wayfire/`. Greffons (animation du dock, flou) :
+`usr/local/src/pontis-wayfire/`, compilés par le hook. Tout changement de l'animation est à faire dans
+`pontis-fenetres.c` (labwc) et dans `pontis-wayfire/anim.cpp` (Wayfire).
+`PONTIS_LENTEUR` ralentit l'animation ; `PONTIS_FIGE=fichier` l'arrête à un instant, pour les captures.
+
+À vérifier sur un vrai ordinateur : la fluidité (les essais ont été faits sans carte graphique).

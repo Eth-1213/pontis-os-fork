@@ -1,7 +1,54 @@
 #!/bin/sh
-# Session Pontis : labwc avec l'animation des fenêtres (usr/local/src/pontis-fenetres.c).
-# Si le bureau plante avec elle, il redémarre aussitôt sans elle, jusqu'à la prochaine session.
+# Session Pontis. Avec une carte graphique : Wayfire, qui floute vraiment derrière le verre.
+# Sans elle (ou si Wayfire s'arrête sur une erreur) : labwc avec l'animation des fenêtres
+# (usr/local/src/pontis-fenetres.c). PONTIS_SESSION=wayfire ou labwc force le choix.
 animation=${PONTIS_ANIMATION:-/usr/local/lib/pontis/fenetres.so}
+greffons=${PONTIS_GREFFONS:-/usr/local/lib/pontis/wayfire}
+reglages=${PONTIS_WAYFIRE:-/usr/local/share/pontis/wayfire}
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+systeme=${PONTIS_SYS:-/sys}
+
+# Une carte qui sait dessiner en 3D ; en machine virtuelle, seulement avec l'accélération 3D activée.
+carte_3d() {
+    for carte in "$systeme"/class/drm/card[0-9]*; do
+        pilote=$(basename "$(readlink -f "$carte/device/driver" 2>/dev/null)")
+        case $pilote in
+            i915|xe|amdgpu|radeon|nouveau|nvidia*|v3d|vc4|panfrost|panthor|msm|asahi) return 0 ;;
+            virtio_gpu|virtio-gpu) case $(cat "$carte/device/features" 2>/dev/null) in 1*) return 0 ;; esac ;;
+        esac
+    done
+    return 1
+}
+
+wayfire_voulu() {
+    case ${PONTIS_SESSION:-} in
+        labwc) return 1 ;;
+        wayfire) return 0 ;;
+    esac
+    command -v wayfire >/dev/null 2>&1 && [ -r "$greffons/libpontis-flou.so" ] && carte_3d
+}
+
+session_wayfire() (
+    mkdir -p "$config/pontis"
+    cp "$reglages/wayfire.ini" "$config/pontis/wayfire.ini" || exit 1
+    # la langue choisie à l'accueil est rangée pour labwc : on la reprend
+    if [ -r "$config/labwc/environment" ]; then
+        while IFS='=' read -r nom valeur; do
+            case $nom in LANG|LANGUAGE|LC_*|XKB_DEFAULT_*) export "$nom=$valeur" ;; esac
+        done < "$config/labwc/environment"
+    fi
+    export PONTIS_FLOU=reel XDG_CURRENT_DESKTOP=Wayfire:wlroots
+    export WAYFIRE_PLUGIN_PATH="$greffons"
+    exec wayfire -c "$config/pontis/wayfire.ini"
+)
+
+if wayfire_voulu; then
+    session_wayfire
+    code=$?
+    case $code in 0|130|143) exit "$code" ;; esac       # fin normale ou demandée
+    echo "pontis-bureau : Wayfire s'est arrêté ($code), reprise avec labwc" >&2
+fi
+
 if [ -r "$animation" ]; then
     LD_PRELOAD=$animation labwc "$@"
     code=$?

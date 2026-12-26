@@ -1,0 +1,20 @@
+#!/bin/sh
+# La même suite que /etc/xdg/labwc/autostart (tests/test-session.py le vérifie).
+export XDG_SESSION_TYPE=wayland
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PONTIS_FLOU
+pontis-deverrouillage
+xdg-user-dirs-update
+pontis-polkit &
+pontis-notifications &
+pontis-energie &
+pontis-style --init
+pontis-parametres --appliquer
+# Démarrage sur clé : pas de bureau d'essai, seulement la page « Installer » (le bureau si elle échoue).
+if grep -qw boot=live /proc/cmdline; then
+    { pontis-installation || pontis-shell; } &
+    exit 0
+fi
+pontis-shell &
+pontis-widgets &
+pontis-icones &
+pontis-bienvenue &

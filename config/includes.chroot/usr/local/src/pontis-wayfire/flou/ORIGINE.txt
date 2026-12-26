@@ -1,0 +1,3 @@
+Greffon « blur » de Wayfire 0.9.0 (https://github.com/WayfireWM/wayfire), licence MIT (voir LICENSE).
+Une seule ligne changée, dans blur-base.cpp : le flou suit le verre (opacité de plus de 0,3),
+pas les ombres portées, qui sinon entourent les fenêtres d'un voile flou.

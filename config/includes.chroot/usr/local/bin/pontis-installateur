@@ -151,7 +151,15 @@ def taille_disque(octets):
 
 def appliquer_clavier(disposition, variante):
     """Le clavier de la session suit le choix, pour que le mot de passe tapé soit le bon."""
-    dossier = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "labwc"
+    reglages = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    if os.environ.get("XDG_CURRENT_DESKTOP", "").startswith("Wayfire"):
+        # Wayfire relit son fichier dès qu'il change ; la section [input] est toujours la dernière
+        fichier = reglages / "pontis" / "wayfire.ini"
+        if fichier.exists():
+            avant = fichier.read_text().split("\n[input]\n")[0].rstrip("\n")
+            fichier.write_text(f"{avant}\n\n[input]\nxkb_layout = {disposition}\nxkb_variant = {variante}\n")
+        return
+    dossier = reglages / "labwc"
     fichier = dossier / "environment"
     lignes = fichier.read_text().splitlines() if fichier.exists() else []
     lignes = [l for l in lignes if not l.startswith(("XKB_DEFAULT_LAYOUT=", "XKB_DEFAULT_VARIANT="))]
