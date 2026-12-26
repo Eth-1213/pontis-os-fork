@@ -61,6 +61,7 @@ def place(nom):
 # Ctrl+Z après Clean Up : chacun retrouve sa place
 placees = icones.positions()
 icones.ranger(); attendre(.6); assert icones.positions() != placees
+assert min(x for x, _y in icones.positions()) == m.places(1, 1280, 800, True)[0][0] < 100     # rangées à gauche
 icones.ranger(); attendre(.6)
 class Touche:
     state, keyval = Gdk.ModifierType.CONTROL_MASK, Gdk.KEY_z
@@ -85,7 +86,7 @@ assert place("b10.txt") != place("b2.txt")                      # jamais l'un su
 icones.basculer_grille(); icones.poser({"b2.txt": (333, 251)}); attendre(.6)
 assert place("b2.txt") == (333, 251) and m.Icones(bureau).poses["b2.txt"] == [1280 - 333, 251]
 icones.basculer_grille(); attendre(.6); assert place("b2.txt") == m.cellule(333, 251, 1280, 800)
-icones.ranger(); attendre(.6); assert icones.positions() == m.places(len(icones.elements), 1280, 800)
+icones.ranger(); attendre(.6); assert icones.positions() == m.places(len(icones.elements), 1280, 800, True)
 # Ouverture : l'icône de départ est notée pour l'animation
 os.environ["XDG_RUNTIME_DIR"] = str(perso / "run"); (perso / "run").mkdir()
 icones.depart(bureau / "Zoo")

@@ -48,10 +48,13 @@ def lister(dossier):
         return []
 
 
-def places(nombre, largeur, hauteur):
-    """Coin haut gauche de chaque case : de haut en bas, puis une colonne plus à gauche."""
+def places(nombre, largeur, hauteur, gauche=False):
+    """Coin haut gauche de chaque case : de haut en bas, puis la colonne d'à côté.
+    On part de la droite, ou de la gauche après Clean Up. Les cases sont les mêmes dans les deux sens."""
     par_colonne = max(1, (hauteur - HAUT - BAS) // CASE_H)
-    return [(largeur - DROITE - CASE_L * (i // par_colonne + 1), HAUT + CASE_H * (i % par_colonne))
+    colonnes = max(1, (largeur - DROITE) // CASE_L)
+    return [(largeur - DROITE - CASE_L * (colonnes - i // par_colonne if gauche else i // par_colonne + 1),
+             HAUT + CASE_H * (i % par_colonne))
             for i in range(nombre)]
 
 
@@ -63,11 +66,11 @@ def cellule(x, y, largeur, hauteur):
     return largeur - DROITE - CASE_L * (colonne + 1), HAUT + CASE_H * rang
 
 
-def disposer(noms, poses, largeur, hauteur):
+def disposer(noms, poses, largeur, hauteur, gauche=False):
     """La place de chaque nom : celle qu'on lui a donnée (comptée depuis la droite), sinon la première libre."""
     fixes = {n: (min(max(0, largeur - poses[n][0]), largeur - CASE_L), min(max(HAUT, poses[n][1]), hauteur - BAS - CASE_H))
              for n in noms if n in poses}
-    libres = (c for c in places(len(noms) * 4 + 40, largeur, hauteur)
+    libres = (c for c in places(len(noms) * 4 + 40, largeur, hauteur, gauche)
               if not any(abs(c[0] - x) < CASE_L * .7 and abs(c[1] - y) < CASE_H * .7 for x, y in fixes.values()))
     return [fixes[n] if n in fixes else next(libres) for n in noms]
 
@@ -132,9 +135,11 @@ class Icones(Gtk.DrawingArea):
         self.fond = "/usr/share/wallpapers/Pontis/pont.png"
         self.memoire = Path(GLib.get_user_config_dir()) / "pontis/bureau.json"
         self.poses, self.grille, self.glissades, self.prise = {}, True, {}, (0, 0)
+        self.gauche = False                      # après Clean Up, les icônes partent du bord gauche
         try:
             garde = json.loads(self.memoire.read_text())
             self.poses, self.grille = dict(garde["places"]), bool(garde["grille"])
+            self.gauche = bool(garde.get("gauche"))
         except (OSError, ValueError, KeyError, TypeError):
             pass
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK |
@@ -212,12 +217,12 @@ class Icones(Gtk.DrawingArea):
 
     def positions(self):
         return disposer([p.name for p in self.elements], self.poses,
-                        self.get_allocated_width(), self.get_allocated_height())
+                        self.get_allocated_width(), self.get_allocated_height(), self.gauche)
 
     def retenir(self):
         try:
             self.memoire.parent.mkdir(parents=True, exist_ok=True)
-            self.memoire.write_text(json.dumps({"grille": self.grille, "places": self.poses}))
+            self.memoire.write_text(json.dumps({"grille": self.grille, "places": self.poses, "gauche": self.gauche}))
         except OSError as erreur:
             print(erreur, file=sys.stderr)
 
@@ -260,9 +265,9 @@ class Icones(Gtk.DrawingArea):
 
     def ranger(self):
         avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
-        if self.poses:                                # un second Clean Up n'efface pas ce qu'on peut retrouver
-            self.avant_rangement = dict(self.poses)
-        self.poses = {}
+        if self.poses or not self.gauche:             # un second Clean Up n'efface pas ce qu'on peut retrouver
+            self.avant_rangement = dict(self.poses), self.gauche
+        self.poses, self.gauche = {}, True
         self.glisser_depuis(avant)
         self.retenir()
         self.noter_places()
@@ -271,7 +276,7 @@ class Icones(Gtk.DrawingArea):
         if self.avant_rangement is None:
             return
         avant = {p.name: pos for p, pos in zip(self.elements, self.positions())}
-        self.poses, self.avant_rangement = self.avant_rangement, None
+        (self.poses, self.gauche), self.avant_rangement = self.avant_rangement, None
         self.glisser_depuis(avant)
         self.retenir()
         self.noter_places()
