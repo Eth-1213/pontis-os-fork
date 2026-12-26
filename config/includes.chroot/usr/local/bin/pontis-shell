@@ -516,7 +516,7 @@ def interface():
             return [(txt["verrouiller"], lambda: self.commande("pontis-verrouiller"), "⊞ L", "lock-simple-fill"),
                     (txt["deconnexion"], lambda: self.commande("pontis-fermer-session"), "", "sign-out"), None,
                     (txt["redemarrer"], lambda: self.commande("systemctl", "reboot"), "", "arrow-clockwise"),
-                    (txt["eteindre"], lambda: self.commande("systemctl", "poweroff"), "", "power-bold")]
+                    (txt["eteindre"], lambda: self.commande("systemctl", "poweroff"), "", "power-menu")]
 
         def menu_session(self, b):
             self.ouvrir_menu(b, self.lignes_session())
