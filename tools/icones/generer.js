@@ -57,7 +57,11 @@ function plaquer([seul, sombre]) {
       let dessin = fs.readFileSync(path.join(__dirname, f), 'utf8');
       // sur la plaque blanche, l'écran translucide du Terminal tournerait au gris : on le veut noir
       if (!sombre && f === 'terminal.svg') dessin = dessin.replace(/(stop-color="#000000" stop-opacity=")[0-9.]+"/g, '$11"');
-      const svg = habiller(dessin, true, c).replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`)
+      let habille = habiller(dessin, true, c);
+      // le verre du Store montre la plaque à travers : en clair elle doit y être blanche, sinon le sac reste sombre
+      if (!sombre && f === 'store.svg') habille = habille.replace('stop-color="#3b3b3d"', 'stop-color="#ffffff"').replace('stop-color="#171718"', 'stop-color="#dfe6e8"')
+        .replace(/(stop-color="#[0-9a-f]{6}" stop-opacity=")0\.58"/, '$10.85"').replace('stop-opacity="0.66"', 'stop-opacity="0.95"');
+      const svg = habille.replace('width="1024" height="1024"', `width="${TAILLE}" height="${TAILLE}"`)
         .replace('drop-shadow(0 5px 7px #0003)', 'drop-shadow(0 3px 4px #0003)');
       // Deux images par dessin : « -verre », le dessin seul (le dock et la fenêtre Applications dessinent leur
       // plaque dessous), et l'icône entière avec sa plaque, pour tous les autres endroits.
