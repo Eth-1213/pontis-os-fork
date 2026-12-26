@@ -289,22 +289,19 @@ class Panneaux:
             ligne.pack_end(fin, False, False, 0)
         return self.ajouter(self.bouton(ligne, action, "rang"))
 
-    def bascule(self, allumee):
-        zone = Gtk.DrawingArea(valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
-        zone.set_size_request(40, 23)
+    def bascule(self, allumee, action):
+        """action(voulu) : lancée quand on actionne l'interrupteur ; le temps de le voir glisser, puis la suite."""
+        inter = verre.Interrupteur(active=allumee, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER, can_focus=False)
+        inter.connect("notify::active", lambda w, _p: action(w.get_active()))
+        return inter
 
-        def peindre(_w, cr):
-            verre.rectangle(cr, 0, 0, 40, 23, 11.5)
-            if allumee:
-                Gdk.cairo_set_source_rgba(cr, self.accent())
-            else:
-                cr.set_source_rgba(1, 1, 1, .2)
-            cr.fill()
-            cr.arc(28.5 if allumee else 11.5, 11.5, 9.5, 0, 6.2832)
-            cr.set_source_rgb(1, 1, 1)
-            cr.fill()
-        zone.connect("draw", peindre)
-        return zone
+    def glisser_puis(self, action):
+        """Une commande d'interrupteur : la fenêtre n'est relue qu'une fois le bouton arrivé."""
+        def faire():
+            debut = time.monotonic()
+            action()
+            time.sleep(max(0, verre.Interrupteur.DUREE - (time.monotonic() - debut)))
+        self.agir(faire)
 
     def curseur(self, nom_icone, valeur, changer):
         """La grande réglette blanche avec son icône. changer(valeur de 0 à 100) au fil du glissement."""
@@ -385,7 +382,7 @@ class Panneaux:
             self.vide(t["pas_de_wifi"])
             return self.lien(t["reglages_reseau"], "reseau")
         actif = d["actif"]
-        self.tete("Wi-Fi", self.bouton(self.bascule(actif), lambda: self.agir(lambda: systeme.wifi_activer(not actif)), "nu"))
+        self.tete("Wi-Fi", self.bascule(actif, lambda oui: self.glisser_puis(lambda: systeme.wifi_activer(oui))))
         if not actif:
             self.vide(t["wifi_coupe"])
         elif not d["reseaux"]:
@@ -413,7 +410,7 @@ class Panneaux:
             self.vide(t["pas_de_bluetooth"])
             return self.lien(t["reglages_bluetooth"], "bluetooth")
         actif = d["actif"]
-        self.tete("Bluetooth", self.bouton(self.bascule(actif), lambda: self.agir(lambda: systeme.bluetooth_activer(not actif)), "nu"))
+        self.tete("Bluetooth", self.bascule(actif, lambda oui: self.glisser_puis(lambda: systeme.bluetooth_activer(oui))))
         if not actif:
             self.vide(t["bluetooth_coupe"])
         elif not d["appareils"]:
@@ -456,9 +453,11 @@ class Panneaux:
             self.trait()
         sombre = not self.bureau.clair
 
-        def changer():
-            self.partir("pontis-style", "PontisClair" if sombre else "Pontis")
-        self.rang("moon-fill", t["mode_sombre"], changer, fin=self.bascule(sombre))
+        def changer(_oui):
+            GLib.timeout_add(int(verre.Interrupteur.DUREE * 1000),
+                             lambda: self.partir("pontis-style", "PontisClair" if sombre else "Pontis"))
+        inter = self.bascule(sombre, changer)
+        self.rang("moon-fill", t["mode_sombre"], lambda: inter.set_active(not inter.get_active()), fin=inter)
         self.lien(t["reglages_affichage"], "ecran")
 
     def f_pile(self, d):
@@ -487,8 +486,9 @@ class Panneaux:
             if b:
                 self.trait()
             econome = d["profil"] == "power-saver"
-            self.rang("leaf-fill", t["economie"], lambda: self.agir(lambda: systeme.lancer(
-                ["powerprofilesctl", "set", "balanced" if econome else "power-saver"])), fin=self.bascule(econome))
+            inter = self.bascule(econome, lambda oui: self.glisser_puis(lambda: systeme.lancer(
+                ["powerprofilesctl", "set", "power-saver" if oui else "balanced"])))
+            self.rang("leaf-fill", t["economie"], lambda: inter.set_active(not inter.get_active()), fin=inter)
         self.lien(t["reglages_energie"], "energie")
 
     def f_heure(self, _d):

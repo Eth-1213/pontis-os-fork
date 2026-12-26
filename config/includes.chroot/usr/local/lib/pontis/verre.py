@@ -296,6 +296,82 @@ def animations():
     return bool(reglages and reglages.get_property("gtk-enable-animations"))
 
 
+class Interrupteur(Gtk.Switch):
+    """L'interrupteur de Pontis : bouton blanc allongé, qui s'étire en glissant. Le même partout."""
+    LARGEUR, HAUTEUR, DUREE = 56, 26, .42
+
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.place = 1.0 if self.get_active() else 0.0       # 0 : éteint, 1 : allumé
+        self.de, self.quand, self.suivi = self.place, None, 0
+        self.connect("notify::active", self.partir)
+
+    def partir(self, *_):
+        if not animations() or not self.get_mapped():
+            self.quand, self.place = None, 1.0 if self.get_active() else 0.0
+            return self.queue_draw()
+        self.de, self.quand = self.place, time.monotonic()
+        if not self.suivi:
+            self.suivi = self.add_tick_callback(self.avancer)
+
+    def avancer(self, *_):
+        if self.quand is None:
+            self.suivi = 0
+            return False
+        lenteur = float(os.environ.get("PONTIS_LENTEUR") or 1)
+        p = min(1.0, (time.monotonic() - self.quand) / (self.DUREE * lenteur))
+        e = 4 * p ** 3 if p < .5 else 1 - (-2 * p + 2) ** 3 / 2
+        but = 1.0 if self.get_active() else 0.0
+        self.place = self.de + (but - self.de) * e
+        self.queue_draw()
+        if p < 1:
+            return True
+        self.quand, self.suivi = None, 0
+        return False
+
+    def do_get_preferred_width(self):
+        return self.LARGEUR, self.LARGEUR
+
+    def do_get_preferred_height(self):
+        return self.HAUTEUR, self.HAUTEUR
+
+    def do_draw(self, cr):
+        x = (self.get_allocated_width() - self.LARGEUR) / 2
+        y = (self.get_allocated_height() - self.HAUTEUR) / 2
+        if not self.quand:
+            self.place = 1.0 if self.get_active() else 0.0
+        v, allume = self.place, Gdk.RGBA()
+        allume.parse(accent())
+        eteint = (.30, .337, .388)
+        opacite = 1 if self.is_sensitive() else .45
+        rectangle(cr, x, y, self.LARGEUR, self.HAUTEUR, self.HAUTEUR / 2)
+        cr.set_source_rgba(*(a + (b - a) * v for a, b in zip(eteint, (allume.red, allume.green, allume.blue))), opacite)
+        cr.fill()
+        # le bouton s'étire et s'affine au milieu de sa course
+        elan = 1 - abs(2 * v - 1) if self.quand else 0
+        gauche, droite = 2 + 18 * v, 36 + 18 * v
+        if self.get_active():
+            gauche, droite = gauche - 7 * elan, droite + 5 * elan
+        else:
+            gauche, droite = gauche - 5 * elan, droite + 7 * elan
+        gauche, droite = max(2, gauche), min(self.LARGEUR - 2, droite)
+        h = 22 - 4 * elan
+        for marge, ombre in ((2, .07), (1, .13)):
+            rectangle(cr, x + gauche - marge, y + (self.HAUTEUR - h) / 2 - marge + 1.5,
+                      droite - gauche + 2 * marge, h + 2 * marge, h / 2 + marge)
+            cr.set_source_rgba(0, 0, 0, ombre * opacite)
+            cr.fill()
+        rectangle(cr, x + gauche, y + (self.HAUTEUR - h) / 2, droite - gauche, h, h / 2)
+        cr.set_source_rgba(1, 1, 1, opacite)
+        cr.fill()
+        if self.has_visible_focus():
+            rectangle(cr, x - 2, y - 2, self.LARGEUR + 4, self.HAUTEUR + 4, self.HAUTEUR / 2 + 2)
+            cr.set_source_rgba(1, 1, 1, .7)
+            cr.set_line_width(1.5)
+            cr.stroke()
+        return True
+
+
 class MiseAuPoint:
     """Anime tout ce qu'une fenêtre (menu, fenêtre de la barre) dessine. centre : le widget autour duquel on zoome."""
 

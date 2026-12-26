@@ -692,7 +692,7 @@ def interface():
         def p_reseau(self):
             v = self.page("Réseau")
             entete = Gtk.Box(spacing=10)
-            self.wifi_interrupteur = Gtk.Switch(active=False, valign=Gtk.Align.CENTER)
+            self.wifi_interrupteur = verre.Interrupteur(active=False, valign=Gtk.Align.CENTER)
             self.wifi_interrupteur.connect("state-set", lambda sw, etat: self.basculer(lambda: systeme.wifi_activer(etat), self.maj_wifi))
             entete.pack_start(Gtk.Label(label="Wi-Fi"), False, False, 0); entete.pack_start(self.wifi_interrupteur, False, False, 0)
             v.pack_start(entete, False, False, 0)
@@ -743,7 +743,7 @@ def interface():
         def p_bluetooth(self):
             v = self.page("Bluetooth")
             entete = Gtk.Box(spacing=10)
-            self.bt_interrupteur = Gtk.Switch(valign=Gtk.Align.CENTER)
+            self.bt_interrupteur = verre.Interrupteur(valign=Gtk.Align.CENTER)
             self.bt_interrupteur.connect("state-set", lambda sw, etat: self.basculer(lambda: systeme.bluetooth_activer(etat), self.maj_bluetooth))
             entete.pack_start(Gtk.Label(label="Bluetooth"), False, False, 0); entete.pack_start(self.bt_interrupteur, False, False, 0)
             v.pack_start(entete, False, False, 0)
@@ -925,7 +925,7 @@ def interface():
             for cle, nom in (("normal", "Normale"), ("90", "90°"), ("180", "180°"), ("270", "270°")):
                 rotation.append(cle, nom)
             rotation.set_active_id(e["transform"]) if e["transform"] in ("normal", "90", "180", "270") else rotation.set_active(0)
-            allume = Gtk.Switch(active=e["actif"], valign=Gtk.Align.CENTER, halign=Gtk.Align.START)
+            allume = verre.Interrupteur(active=e["actif"], valign=Gtk.Align.CENTER, halign=Gtk.Align.START)
             grille = Gtk.Grid(row_spacing=6, column_spacing=12)
             for i, (nom, widget) in enumerate((("Résolution", resolution), ("Fréquence", frequence), ("Taille de l’affichage", echelle),
                                                ("Rotation", rotation), ("Allumé", allume))):
@@ -1068,7 +1068,7 @@ def interface():
             self.rangee(v, [(n, lambda m=m: self.changer_veille(m)) for n, m in VEILLES])
             self.etat_veille = self.texte(v, "", True); self.maj_veille(courant)
             self.texte(v, "Notifications")
-            silence = Gtk.Switch(active=(CONFIG / "ne-pas-deranger").exists(), halign=Gtk.Align.START)
+            silence = verre.Interrupteur(active=(CONFIG / "ne-pas-deranger").exists(), halign=Gtk.Align.START)
             silence.connect("state-set", lambda sw, etat: subprocess.run(["pontis-notifications", "--silence", "on" if etat else "off"], check=False) and False)
             ligne = Gtk.Box(spacing=10); ligne.pack_start(Gtk.Label(label="Ne pas déranger"), False, False, 0); ligne.pack_start(silence, False, False, 0)
             v.pack_start(ligne, False, False, 0)
