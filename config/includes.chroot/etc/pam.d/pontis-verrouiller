@@ -1,0 +1,3 @@
+# Ecran verrouille de Pontis : la verification ordinaire du systeme, sans dependre d un autre service.
+@include common-auth
+@include common-account

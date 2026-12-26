@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Pontis Verrouiller — écran de verrouillage aux couleurs de Pulsar.
+"""Pontis Verrouiller — écran de verrouillage, à l'image de la page de connexion.
 
-Ce programme NE vérifie PAS le mot de passe lui-même : il habille swaylock, qui
-utilise le protocole Wayland ext-session-lock (l'écran reste verrouillé même si
-le programme plante) et PAM pour l'authentification.
+L'écran est dessiné par lib/pontis/verrou_ecran.py (protocole Wayland ext-session-lock : il reste
+verrouillé même si le programme plante ; mot de passe vérifié par PAM). swaylock reste le secours :
+si notre écran ne peut pas se lancer, ou s'il plante, c'est lui qui prend la place.
 
 Usage : pontis-verrouiller [--attendre]
   --attendre   reste au premier plan jusqu'au déverrouillage (sinon swaylock se détache)
@@ -74,16 +74,70 @@ def arguments(theme, attendre=False, image=None):
 
 
 def deja_verrouille():
-    return subprocess.run(["pgrep", "-x", "swaylock"], stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL).returncode == 0
+    return any(subprocess.run(["pgrep", *quoi], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              stdin=subprocess.DEVNULL).returncode == 0
+               for quoi in (["-x", "swaylock"], ["-f", "pontis-verrouiller --ecran"]))
+
+
+def surveiller(prevenir):
+    """Notre écran dans un processus à part ; prevenir(code) dès que l'écran est couvert.
+    S'il échoue ou plante, swaylock prend la place : on ne reste jamais devant un écran noir."""
+    lecture, ecriture = os.pipe()
+    enfant = subprocess.Popen([sys.executable, os.path.realpath(__file__), "--ecran", str(ecriture)],
+                              pass_fds=[ecriture], stdin=subprocess.DEVNULL)
+    os.close(ecriture)
+    with os.fdopen(lecture, "rb") as tuyau:
+        couvert = tuyau.read(1) == b"1"
+    if couvert:
+        prevenir(0)
+    code = enfant.wait()
+    if code == 0:
+        return 0
+    cmd = arguments(lire_theme(), image=fond_image())           # « -f » : rend la main une fois verrouillé
+    code = subprocess.run(cmd, stdin=subprocess.DEVNULL).returncode
+    if not couvert:
+        prevenir(code)
+    return code
+
+
+def notre_ecran(attendre):
+    if attendre:
+        return surveiller(lambda _code: None)
+    lecture, ecriture = os.pipe()          # sans --attendre : on rend la main quand l'écran est couvert
+    if os.fork() == 0:
+        os.close(lecture)
+        os.setsid()
+
+        def prevenir(code):
+            os.write(ecriture, bytes([code & 255]))
+            os.close(ecriture)
+        os._exit(surveiller(prevenir))
+    os.close(ecriture)
+    with os.fdopen(lecture, "rb") as tuyau:
+        reponse = tuyau.read(1)
+    return reponse[0] if reponse else 0
+
+
+def ecran(descripteur):
+    import verrou_ecran
+
+    def couvert():
+        os.write(descripteur, b"1")
+        os.close(descripteur)
+    return verrou_ecran.lancer(couvert)
 
 
 def main(argv):
     if "--aide" in argv or "-h" in argv:
         print(__doc__)
         return 0
+    if argv[:1] == ["--ecran"]:
+        return ecran(int(argv[1]))
     if deja_verrouille():
         return 0  # ne jamais empiler deux verrous
+    import verrou_ecran
+    if verrou_ecran.possible():
+        return notre_ecran(attendre="--attendre" in argv)
     if not shutil.which("swaylock"):
         subprocess.run(["notify-send", "Verrouillage impossible", "swaylock n'est pas installé."], check=False)
         print("pontis-verrouiller : swaylock introuvable", file=sys.stderr)

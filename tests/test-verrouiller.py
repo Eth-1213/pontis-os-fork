@@ -41,4 +41,19 @@ assert v.main([]) == 0 and not (d / "args").exists(), "ne doit pas empiler deux 
 # swaylock absent
 v.shutil.which = lambda n: None
 assert v.main([]) == 1 and (d / "notif").exists()
+# notre écran : les images du pont choisi, sinon Londres ; et un mauvais compte n'ouvre jamais
+sys.path.insert(0, str(rac / "config/includes.chroot/usr/local/lib/pontis"))
+import verrou_ecran as e
+th = d / "theme"; (th / "ponts").mkdir(parents=True)
+for n in ("fond", "devant", "flou"):
+    (th / f"{n}.png").write_bytes(b"x")
+(th / "theme.conf.user").write_text("[General]\npont=ada\nnuit=true\n")
+assert [p.name for p in e.image_choisie(th)] == ["fond.png", "devant.png", "flou.png"], "pont absent : Londres"
+for n in ("ada-nuit-fond.jpg", "ada-nuit-devant.png", "ada-nuit-flou.jpg"):
+    (th / "ponts" / n).write_bytes(b"x")
+assert [p.name for p in e.image_choisie(th)] == ["ada-nuit-fond.jpg", "ada-nuit-devant.png", "ada-nuit-flou.jpg"]
+os.environ.pop("WAYLAND_DISPLAY", None)
+assert not e.possible(), "sans Wayland : swaylock"
+assert e.mot_de_passe_juste("compte-qui-n-existe-pas", "x") is False
+assert (rac / "config/includes.chroot/etc/pam.d/pontis-verrouiller").read_text().count("@include common-auth") == 1
 print("OK verrouiller")
