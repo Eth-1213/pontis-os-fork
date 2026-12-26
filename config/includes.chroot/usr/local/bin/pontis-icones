@@ -576,7 +576,7 @@ class Icones(Gtk.DrawingArea):
     def montrer_menu(self, p, ev):
         menu = Gtk.Menu()
         menu.get_style_context().add_class("menu-bureau")
-        icones = dict(nouveau_dossier="folder-plus", ranger="sort-ascending", aligner_grille="grid-four", fond_ecran="image",
+        icones = dict(nouveau_dossier="folder-plus", ranger="broom", aligner_grille="grid-four", fond_ecran="image",
                       apparence="palette", applications="squares-four", rechercher="magnifying-glass-bold", parametres="gear-six",
                       ouvrir="arrow-square-out", renommer="pencil-simple", mettre_corbeille="trash")
         for entree in self.entrees_menu(p):
