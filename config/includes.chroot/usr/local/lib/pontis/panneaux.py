@@ -551,7 +551,7 @@ class Panneaux:
         t = self.txt
         self.rang("lock-simple-fill", t["verrouiller"], lambda: self.partir("pontis-verrouiller"))
         self.rang("moon-fill", t["veille"], lambda: self.partir("systemctl", "suspend"))
-        self.rang("sign-out-bold", t["deconnexion"], lambda: self.partir("pontis-fermer-session"))
+        self.rang("sign-out", t["deconnexion"], lambda: self.partir("pontis-fermer-session"))
         self.trait()
-        self.rang("arrow-clockwise-bold", t["redemarrer"], lambda: self.partir("systemctl", "reboot"))
-        self.rang("power-bold", t["eteindre"], lambda: self.partir("systemctl", "poweroff"))
+        self.rang("arrow-clockwise", t["redemarrer"], lambda: self.partir("systemctl", "reboot"))
+        self.rang("power-menu", t["eteindre"], lambda: self.partir("systemctl", "poweroff"))
