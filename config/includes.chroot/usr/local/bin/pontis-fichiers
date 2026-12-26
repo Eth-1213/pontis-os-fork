@@ -100,7 +100,7 @@ def poids(chemin):
 
 
 # les noms de symboles des menus de Fichiers → les icônes pleines communes à tous les menus
-ICONES_MENU = {"checkmark": "check-bold", "archivebox": "archive", "doc_on_doc": "copy", "folder_badge_plus": "folder-plus",
+ICONES_MENU = {"checkmark": "check-bold", "archivebox": "archive", "arrows_in": "arrows-in", "doc_on_doc": "copy", "folder_badge_plus": "folder-plus",
                "info_circle": "info", "pencil": "pencil-simple", "square_on_square": "duplicate", "eye": "eye", "trash": "trash",
                "arrow_counterclockwise": "arrow-counter-clockwise", "xmark": "x", "arrow_up_right_square": "arrow-square-out",
                "doc_on_clipboard": "clipboard", "square_grid_3x2": "sort-ascending", "macwindow": "window-new",
@@ -1371,7 +1371,7 @@ class Fichiers(Gtk.ApplicationWindow):
     def menu_partage(self, bouton):
         choix = [c for c in self.selection() if not c.startswith(("trash:", "app:"))]
         entrees = self.vers_usb(choix) if choix else []
-        entrees += [("compresser", (lambda: self.archives("--compresser", *choix)) if choix else None, "archivebox"),
+        entrees += [("compresser", (lambda: self.archives("--compresser", *choix)) if choix else None, "arrows_in"),
                     ("copier_emplacement", lambda: self.copier_texte(choix or [str(self.dossier)]), "doc_on_doc")]
         self.montrer_menu(entrees, bouton=bouton)
 
@@ -1424,7 +1424,7 @@ class Fichiers(Gtk.ApplicationWindow):
                     ("dupliquer", self.dupliquer if self.lieu == "dossier" else None, "square_on_square")]
         if un and e.nom.lower().endswith(ARCHIVES):
             entrees.append(("extraire", lambda: self.archives("--extraire", e.chemin), "archivebox"))
-        entrees += [("compresser", lambda: self.archives("--compresser", *choix), "archivebox"), None,
+        entrees += [("compresser", lambda: self.archives("--compresser", *choix), "arrows_in"), None,
                     ("couper", None if fixe else lambda: self.mettre_en_presse(True), None),
                     ("copier", lambda: self.mettre_en_presse(False), "doc_on_doc")]
         if un and e.dossier:
