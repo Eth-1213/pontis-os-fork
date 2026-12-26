@@ -95,14 +95,14 @@ class Panneaux:
 
     def __init__(self, bureau, txt):
         self.bureau, self.txt = bureau, txt
-        self.fenetre = self.ouvert = self.carte = self.feuille = None
+        self.fenetre = self.ouvert = self.carte = self.feuille = self.effet = None
         self.mois, self.tour = None, 0
         self.css = Gtk.CssProvider()
 
     # -- ouvrir, fermer
     def basculer(self, nom):
         if self.ouvert == nom:
-            return self.fermer()
+            return self.fermer(doucement=True)
         self.fermer()
         self.ouvert, self.mois = nom, None
         self.marquer(True)
@@ -129,20 +129,28 @@ class Panneaux:
                 self.creer()
             self.remplir(donnees)
             if premier:
-                self.apparaitre()
+                self.fenetre.show_all()
+                if verre.animations():
+                    self.effet.lancer(True)
                 if nom == "wifi" and donnees.get("actif"):   # puis on cherche les réseaux, sans faire attendre
                     self.lire(rescanner=True)
             return False
         threading.Thread(target=travail, daemon=True).start()
 
-    def fermer(self):
+    def fermer(self, doucement=False):
+        """doucement : la personne ferme la fenêtre, on l'anime. Sinon (autre fenêtre, commande), tout de suite."""
         self.tour += 1
         if self.ouvert:
             self.marquer(False)
         self.ouvert = None
-        if self.fenetre:
-            self.fenetre.destroy()
-        self.fenetre = self.carte = self.feuille = None
+        fenetre, effet = self.fenetre, self.effet
+        self.fenetre = self.carte = self.feuille = self.effet = None
+        if fenetre and doucement and verre.animations():
+            fenetre.input_shape_combine_region(cairo.Region())        # les clics passent déjà à travers
+            Layer.set_keyboard_mode(fenetre, Layer.KeyboardMode.NONE)
+            effet.lancer(False, fenetre.destroy)
+        elif fenetre:
+            fenetre.destroy()
         return False
 
     def marquer(self, oui):
@@ -174,7 +182,8 @@ class Panneaux:
             return False
         carte.connect("draw", peindre)
         f.add(carte)
-        f.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.fermer() or True))
+        self.effet = verre.MiseAuPoint(f, carte)
+        f.connect("key-press-event", lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.fermer(doucement=True) or True))
         f.connect("button-press-event", self.clic_dehors)
         # la barre reste cliquable : la fenêtre ne prend les clics que sous elle
         f.connect("realize", lambda w: w.get_window().input_shape_combine_region(
@@ -183,25 +192,9 @@ class Panneaux:
     def clic_dehors(self, _f, ev):
         a = self.carte.get_allocation()
         if ev.window == self.fenetre.get_window() and not (a.x <= ev.x < a.x + a.width and a.y <= ev.y < a.y + a.height):
-            self.fermer()
+            self.fermer(doucement=True)
             return True
         return False
-
-    def apparaitre(self):
-        """La carte descend de quelques points en apparaissant."""
-        carte, debut = self.carte, time.monotonic()
-        if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
-            return self.fenetre.show_all()
-        carte.set_opacity(0)
-
-        def pas(w, _horloge):
-            t = min(1, (time.monotonic() - debut) / .16)
-            doux = 1 - (1 - t) ** 3
-            w.set_opacity(doux)
-            w.set_margin_top(HAUT - round(8 * (1 - doux)))
-            return t < 1
-        carte.add_tick_callback(pas)
-        self.fenetre.show_all()
 
     def remplir(self, donnees):
         if self.feuille:

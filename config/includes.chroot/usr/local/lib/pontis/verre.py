@@ -4,6 +4,7 @@ Hors des applications (barre, dock, notifications…), c'est le fond d'écran qu
 (menus, cartes), c'est son propre contenu : elle se redessine à part, sans capture de l'écran. GPL-3.0."""
 import os
 import re
+import time
 from pathlib import Path
 
 import cairo
@@ -266,6 +267,203 @@ def ligne_menu(texte, icone=None, fin=None):
     return ligne
 
 
+# ---------------- « Mise au point » : on arrive de plus grand et flou, on repart pareil ----------------
+OUVERTURE, FERMETURE = .34, .22          # secondes
+
+
+def animations():
+    reglages = Gtk.Settings.get_default()
+    return bool(reglages and reglages.get_property("gtk-enable-animations"))
+
+
+class MiseAuPoint:
+    """Anime tout ce qu'une fenêtre (menu, fenêtre de la barre) dessine. centre : le widget autour duquel on zoome."""
+
+    def __init__(self, haut, centre):
+        self.haut, self.centre = haut, centre
+        self.t = self.battement = None
+        self.dedans = False
+        self.image = None                # ce que la fenêtre montrait au dernier dessin
+        self.garder = False
+        haut.connect("draw", self.dessiner)
+
+    def lancer(self, ouvre, fini=None):
+        if self.battement:
+            self.haut.remove_tick_callback(self.battement)
+        lenteur = float(os.environ.get("PONTIS_LENTEUR") or 1)        # pour regarder le mouvement de près
+        duree, debut = (OUVERTURE if ouvre else FERMETURE) * lenteur, time.monotonic()
+        self.t = 0 if ouvre else 1
+
+        def pas(w, _horloge):
+            u = min(1, (time.monotonic() - debut) / duree)
+            self.t = u if ouvre else 1 - u
+            w.queue_draw()
+            if u < 1:
+                return True
+            self.battement = None
+            if ouvre:
+                self.t = None            # ouvert : GTK redessine normalement
+            if fini:
+                fini()
+            return False
+        self.battement = self.haut.add_tick_callback(pas)
+        self.haut.queue_draw()
+
+    def dessiner(self, w, cr):
+        if self.dedans or (self.t is None and not self.garder):
+            return False
+        l, h, echelle = w.get_allocated_width(), w.get_allocated_height(), w.get_scale_factor()
+        image = cairo.ImageSurface(cairo.FORMAT_ARGB32, l * echelle, h * echelle)
+        image.set_device_scale(echelle, echelle)
+        self.dedans = True
+        w.draw(cairo.Context(image))
+        self.dedans = False
+        self.image = image
+        if self.t is None:
+            cr.save()
+            cr.set_operator(cairo.OPERATOR_SOURCE)
+            cr.set_source_surface(image, 0, 0)
+            cr.paint()
+            cr.restore()
+            return True
+        net = 1 - (1 - self.t) ** 3
+        reduit = 1 + 14 * (1 - net) / 2.5                      # le flou : l'image réduite puis regrandie
+        if reduit > 1.15:
+            petit = cairo.ImageSurface(cairo.FORMAT_ARGB32, max(1, round(l / reduit)), max(1, round(h / reduit)))
+            c = cairo.Context(petit)
+            c.scale(petit.get_width() / l, petit.get_height() / h)
+            c.set_source_surface(image, 0, 0)
+            c.get_source().set_filter(cairo.FILTER_GOOD)
+            c.paint()
+            image, ex, ey = petit, l / petit.get_width(), h / petit.get_height()
+        else:
+            ex = ey = 1
+        milieu = self.centre.translate_coordinates(w, self.centre.get_allocated_width() // 2,
+                                                   self.centre.get_allocated_height() // 2) or (l / 2, h / 2)
+        cr.save()
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        zoom = 1 + .12 * (1 - net)
+        cr.translate(*milieu)
+        cr.scale(zoom, zoom)
+        cr.translate(-milieu[0], -milieu[1])
+        cr.scale(ex, ey)
+        cr.set_source_surface(image, 0, 0)
+        cr.get_source().set_filter(cairo.FILTER_BILINEAR)
+        cr.paint_with_alpha(net)
+        cr.restore()
+        return True
+
+
+def fantome(image, parent, x, y, l, h):
+    """Le système retire un menu d'un coup quand on clique à côté : une copie reste à sa place et s'en va en douceur."""
+    import gi
+    gi.require_version("GtkLayerShell", "0.1")
+    from gi.repository import GtkLayerShell as Layer
+    if not Layer.is_layer_window(parent):          # dans une application, on ne connaît pas la place à l'écran
+        return
+    for bord, decale in ((Layer.Edge.LEFT, "x"), (Layer.Edge.TOP, "y")):
+        if Layer.get_anchor(parent, bord):
+            x, y = (x + Layer.get_margin(parent, bord), y) if decale == "x" else (x, y + Layer.get_margin(parent, bord))
+    f = Gtk.Window()
+    Layer.init_for_window(f)
+    Layer.set_namespace(f, "pontis-menu")
+    Layer.set_layer(f, Layer.Layer.OVERLAY)
+    Layer.set_exclusive_zone(f, -1)
+    for bord, marge in ((Layer.Edge.LEFT, x), (Layer.Edge.TOP, y)):
+        Layer.set_anchor(f, bord, True)
+        Layer.set_margin(f, bord, marge)
+    visuel = f.get_screen().get_rgba_visual()
+    if visuel:
+        f.set_visual(visuel)
+    f.set_app_paintable(True)
+    dessin = Gtk.DrawingArea()
+    dessin.set_size_request(l, h)
+
+    def peindre(_w, cr):
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_surface(image, 0, 0)
+        cr.paint()
+        return True
+    dessin.connect("draw", peindre)
+    f.add(dessin)
+    effet = MiseAuPoint(f, dessin)
+    f.show_all()
+    f.input_shape_combine_region(cairo.Region())
+    effet.lancer(False, f.destroy)
+
+
+def animer_menu(menu):
+    """Ouverture et fermeture d'un Gtk.Menu. GTK ferme un menu d'un coup : on prend le clic et Échap avant lui."""
+    haut = menu.get_toplevel()
+    effet = MiseAuPoint(haut, menu)
+    effet.garder = True
+    etat = dict(ferme=False)
+
+    def fermer(ensuite):
+        etat["ferme"] = True
+
+        def fini():
+            ensuite()
+            menu.popdown()
+        effet.lancer(False, fini)
+
+    def dehors(ev):
+        fenetre = menu.get_window()
+        if not fenetre:
+            return True
+        _ok, x, y = fenetre.get_origin()
+        a = menu.get_allocation()
+        return not (x + a.x <= ev.x_root < x + a.x + a.width and y + a.y <= ev.y_root < y + a.y + a.height)
+
+    def relache(_m, _ev):
+        if etat["ferme"]:
+            return True
+        ligne = menu.get_selected_item()
+        if not ligne or dehors(_ev) or ligne.get_submenu() or not ligne.get_sensitive():
+            return False
+        fermer(ligne.activate)
+        return True
+
+    def presse(_m, ev):
+        if etat["ferme"]:
+            return True
+        if not dehors(ev):
+            return False
+        sous = [i.get_submenu() for i in menu.get_children() if i.get_submenu()]
+        if any(s.get_mapped() for s in sous):
+            return False
+        fermer(lambda: None)
+        return True
+
+    def touche(_m, ev):
+        if ev.keyval != Gdk.KEY_Escape or etat["ferme"]:
+            return etat["ferme"]
+        fermer(lambda: None)
+        return True
+
+    def apparait(_m):
+        etat["ferme"] = False
+        effet.lancer(True)
+    def disparait(_m):
+        attache = menu.get_attach_widget()
+        fenetre = haut.get_window()
+        if etat["ferme"] or effet.image is None or attache is None or fenetre is None:
+            return
+        _ok, x, y = fenetre.get_origin()
+        e = effet.image.get_device_scale()[0]                  # à cet instant, le menu lui-même n'a plus de taille
+        fantome(effet.image, attache.get_toplevel(), x, y,
+                int(effet.image.get_width() / e), int(effet.image.get_height() / e))
+
+    menu.connect("map", apparait)
+    menu.connect("hide", disparait)
+    menu.connect("button-release-event", relache)
+    menu.connect("button-press-event", presse)
+    menu.connect("key-press-event", touche)
+
+
 def habiller_menu(menu, fenetre=None):
     """Met un Gtk.Menu en verre. `fenetre` : l'application sous le menu ; sans elle, c'est le fond d'écran."""
     _menus.load_from_data(CSS_MENU.replace("ACCENT", accent()).encode())
@@ -291,3 +489,5 @@ def habiller_menu(menu, fenetre=None):
         plaque(cr, flou, x, y, m.get_allocated_width(), m.get_allocated_height(), 18, dedans=bool(fenetre))
         return False
     menu.connect("draw", dessiner)
+    if animations():
+        animer_menu(menu)
