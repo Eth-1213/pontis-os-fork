@@ -103,7 +103,7 @@ def poids(chemin):
 ICONES_MENU = {"checkmark": "check-bold", "archivebox": "archive", "doc_on_doc": "copy", "folder_badge_plus": "folder-plus",
                "info_circle": "info", "pencil": "pencil-simple", "square_on_square": "app-window", "eye": "eye", "trash": "trash",
                "arrow_counterclockwise": "arrow-counter-clockwise", "xmark": "x", "arrow_up_right_square": "arrow-square-out",
-               "doc_on_clipboard": "clipboard", "square_grid_3x2": "sort-ascending", "macwindow": "app-window",
+               "doc_on_clipboard": "clipboard", "square_grid_3x2": "sort-ascending", "macwindow": "cards",
                "square_grid_2x2": "squares-four"}
 
 class Element:
